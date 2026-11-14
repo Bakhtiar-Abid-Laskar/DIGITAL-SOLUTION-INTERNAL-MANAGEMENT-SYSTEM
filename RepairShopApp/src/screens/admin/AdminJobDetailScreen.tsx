@@ -2,6 +2,7 @@ import React, { useCallback, useState } from 'react';
 import { View, StyleSheet, Text } from 'react-native';
 import { AppPressable } from '../../components/common/AppPressable';
 import { useFocusEffect, useNavigation, useRoute } from '@react-navigation/native';
+import { ChevronRight } from 'lucide-react-native';
 
 import { supabase } from '../../lib/supabase';
 import { Job, JobMaterial } from '../../types/job';
@@ -9,6 +10,7 @@ import { mapErrorToUserMessage } from '../../utils/errorMessages';
 import { useRealtimeSubscription } from '../../hooks/useRealtimeSubscription';
 
 import JobDetailShell from '../../components/jobs/JobDetailShell';
+import JobDetailActions, { ExistingInvoiceSummary } from '../../components/jobs/JobDetailActions';
 import SectionLabel from '../../components/common/SectionLabel';
 import TechnicianPicker from '../../components/jobs/TechnicianPicker';
 import { SkeletonList } from '../../components/common/SkeletonCard';
@@ -17,8 +19,6 @@ import LineItemTable from '../../components/shared/LineItemTable';
 import AppHeader from '../../components/common/AppHeader';
 import { colors, radius, spacing, shadow, typography } from '../../tokens';
 import { useToast } from '../../context/ToastContext';
-import { ChevronRight } from 'lucide-react-native';
-
 
 export default function AdminJobDetailScreen() {
   const route = useRoute<any>();
@@ -30,6 +30,7 @@ export default function AdminJobDetailScreen() {
   const [error, setError] = useState<string | null>(null);
   const [job, setJob] = useState<(Job & { technician_name?: string }) | null>(null);
   const [materials, setMaterials] = useState<JobMaterial[]>([]);
+  const [existingInvoice, setExistingInvoice] = useState<ExistingInvoiceSummary | null>(null);
   const [showTechPicker, setShowTechPicker] = useState(false);
   const [feedbackMsg, setFeedbackMsg] = useState<string | null>(null);
 
@@ -55,9 +56,9 @@ export default function AdminJobDetailScreen() {
 
       const allTechNames = [
         jobData.technician?.name,
-        ...(jobTechsData || []).map((jt: any) => jt.technician?.name)
+        ...(jobTechsData || []).map((jt: any) => jt.technician?.name),
       ].filter(Boolean);
-      
+
       const uniqueTechNames = Array.from(new Set(allTechNames)).join(', ');
 
       setJob({ ...jobData, technician_name: uniqueTechNames || 'Unassigned' });
@@ -69,6 +70,15 @@ export default function AdminJobDetailScreen() {
 
       if (matsError) throw matsError;
       setMaterials(matsData || []);
+
+      // Check if an invoice already exists for this job
+      const { data: invData } = await supabase
+        .from('invoices')
+        .select('id, invoice_number, status, payment_status')
+        .eq('job_id', jobId)
+        .maybeSingle();
+
+      setExistingInvoice(invData || null);
     } catch (err: any) {
       setError(mapErrorToUserMessage(err));
     } finally {
@@ -78,6 +88,7 @@ export default function AdminJobDetailScreen() {
 
   useRealtimeSubscription('jobs', fetchJobDetails, jobId ? `id=eq.${jobId}` : undefined);
   useRealtimeSubscription('job_materials', fetchJobDetails, jobId ? `job_id=eq.${jobId}` : undefined);
+  useRealtimeSubscription('invoices', fetchJobDetails, jobId ? `job_id=eq.${jobId}` : undefined);
 
   useFocusEffect(
     useCallback(() => {
@@ -87,19 +98,27 @@ export default function AdminJobDetailScreen() {
 
   const handleReassign = async (technicianIds: string[]) => {
     try {
-      // Clear old techs
+      const primaryId = technicianIds.length > 0 ? technicianIds[0] : null;
+
+      const { error: updateError } = await supabase
+        .from('jobs')
+        .update({ technician_id: primaryId })
+        .eq('id', jobId);
+
+      if (updateError) throw updateError;
+
+      // Clear old secondary techs
       await supabase.from('job_technicians').delete().eq('job_id', jobId);
-      
-      // Insert new techs
-      if (technicianIds.length > 0) {
-        const techs = technicianIds.map(id => ({
+
+      // Insert new secondary techs
+      if (technicianIds.length > 1) {
+        const additionalTechs = technicianIds.slice(1).map((id) => ({
           job_id: jobId,
-          technician_id: id
+          technician_id: id,
         }));
-        const { error: additionalError } = await supabase.from('job_technicians').insert(techs);
+        const { error: additionalError } = await supabase.from('job_technicians').insert(additionalTechs);
         if (additionalError) throw additionalError;
       }
-
 
       setFeedbackMsg('Technician reassigned successfully.');
       setTimeout(() => setFeedbackMsg(null), 3000);
@@ -109,32 +128,36 @@ export default function AdminJobDetailScreen() {
     }
   };
 
-  const lineItems = React.useMemo(() => materials.map(m => ({
-    id: m.id,
-    name: m.material_name,
-    qty: m.quantity,
-    cost: m.total_cost / (m.quantity || 1),
-  })), [materials]);
-
-  if (loading) return (
-    <View style={styles.container}>
-      <AppHeader title="Job Details" showBack={true} />
-      <SkeletonList count={3} />
-    </View>
-  );
-  if (error || !job) return (
-    <View style={styles.container}>
-      <AppHeader title="Error" showBack={true} />
-      <ErrorState message={error || 'Job not found'} onRetry={fetchJobDetails} />
-    </View>
+  const lineItems = React.useMemo(
+    () =>
+      materials.map((m) => ({
+        id: m.id,
+        name: m.material_name,
+        qty: m.quantity,
+        cost: m.total_cost / (m.quantity || 1),
+      })),
+    [materials]
   );
 
+  if (loading)
+    return (
+      <View style={styles.container}>
+        <AppHeader title="Job Details" showBack={true} />
+        <SkeletonList count={3} />
+      </View>
+    );
 
+  if (error || !job)
+    return (
+      <View style={styles.container}>
+        <AppHeader title="Error" showBack={true} />
+        <ErrorState message={error || 'Job not found'} onRetry={fetchJobDetails} />
+      </View>
+    );
 
   return (
     <View style={styles.container}>
       <JobDetailShell job={job} feedbackMessage={feedbackMsg}>
-
         {/* Materials */}
         <SectionLabel title="MATERIALS" />
         <View style={{ marginHorizontal: spacing.lg }}>
@@ -150,12 +173,12 @@ export default function AdminJobDetailScreen() {
         {/* Technician reassignment */}
         <SectionLabel title="ASSIGNED TECHNICIAN" />
         <AppPressable
-          style={[styles.card, styles.techCard, { marginBottom: spacing.xl }]}
+          style={[styles.card, styles.techCard, { marginBottom: spacing.lg }]}
           onPress={() => setShowTechPicker(true)}
         >
           <View style={{ flex: 1 }}>
             <Text style={styles.rowLabel}>Technician</Text>
-            <Text style={[styles.rowValue, { marginTop: 4 }]}>
+            <Text style={[styles.rowValueText, { marginTop: 4, ...typography.h3, textAlign: 'left' }]}>
               {job.technician_name || 'Unassigned'}
             </Text>
           </View>
@@ -165,12 +188,21 @@ export default function AdminJobDetailScreen() {
           </View>
         </AppPressable>
 
+        {/* Unified Actions section */}
+        <JobDetailActions
+          job={job}
+          materials={materials}
+          existingInvoice={existingInvoice}
+        />
       </JobDetailShell>
 
       <TechnicianPicker
         visible={showTechPicker}
         onClose={() => setShowTechPicker(false)}
-        onSelect={(ids) => { setShowTechPicker(false); handleReassign(ids); }}
+        onSelect={(ids) => {
+          setShowTechPicker(false);
+          handleReassign(ids);
+        }}
       />
     </View>
   );
@@ -199,10 +231,13 @@ const styles = StyleSheet.create({
   rowLabel: {
     ...typography.caption,
     color: colors.textSecondary,
+    flex: 1,
   },
-  rowValue: {
-    ...typography.h3,
+  rowValueText: {
+    ...typography.bodyBold,
     color: colors.textPrimary,
+    flex: 2,
+    textAlign: 'right',
   },
   reassignBtn: {
     flexDirection: 'row',

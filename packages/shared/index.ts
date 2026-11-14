@@ -13,3 +13,4 @@ export * from './src/jobCardTemplate';
 export * from './src/payrollEngine';
 export * from './src/jobMaterials';
 export * from './src/salaryConfig';
+export * from './src/jobDetailPermissions';
