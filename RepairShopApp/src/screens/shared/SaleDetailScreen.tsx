@@ -150,6 +150,7 @@ export default function SaleDetailScreen() {
         <ItemizedBillTotals
           subtotal={Number(invoice.subtotal) || 0}
           totalTax={Number(invoice.total_tax) || 0}
+          roundOff={Number(invoice.round_off) || 0}
           grandTotal={Number(invoice.grand_total) || 0}
         />
 

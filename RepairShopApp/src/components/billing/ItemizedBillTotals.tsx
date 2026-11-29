@@ -1,11 +1,12 @@
 import React, { useState } from 'react';
-import { View, Text, StyleSheet, TextInput } from 'react-native';
+import { View, Text, StyleSheet, TextInput, Platform } from 'react-native';
 import { formatCurrency } from '@repairshop/shared';
 import { colors, radius, spacing, typography, shadow } from '../../tokens';
 
 interface ItemizedBillTotalsProps {
   subtotal: number;
   totalTax: number;
+  roundOff?: number;
   grandTotal: number;
   editable?: boolean;
   onUpdateGrandTotal?: (newTotal: number) => void;
@@ -14,11 +15,17 @@ interface ItemizedBillTotalsProps {
 export default function ItemizedBillTotals({
   subtotal,
   totalTax,
+  roundOff = 0,
   grandTotal,
   editable = false,
   onUpdateGrandTotal,
 }: ItemizedBillTotalsProps) {
   const [grandTotalInput, setGrandTotalInput] = useState<string | null>(null);
+
+  const formattedRoundOff =
+    roundOff !== 0
+      ? `${roundOff > 0 ? '+' : ''}${roundOff.toFixed(2)}`
+      : '+0.00';
 
   return (
     <View style={styles.card}>
@@ -34,6 +41,14 @@ export default function ItemizedBillTotals({
       <View style={styles.row}>
         <Text style={styles.label}>Total Tax (Per-Line Computed)</Text>
         <Text style={styles.value}>{formatCurrency(totalTax)}</Text>
+      </View>
+
+      {/* Round Off */}
+      <View style={styles.row}>
+        <Text style={styles.label}>Round Off</Text>
+        <Text style={[styles.value, styles.roundOffValue]}>
+          {formattedRoundOff}
+        </Text>
       </View>
 
       {/* Divider */}
@@ -102,60 +117,60 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
-    marginBottom: spacing.xs,
+    paddingVertical: spacing.xs,
   },
   label: {
-    fontSize: 13,
+    ...typography.body,
     color: colors.textSecondary,
   },
   value: {
-    fontSize: 13,
-    fontWeight: '600',
+    ...typography.bodyBold,
     color: colors.textPrimary,
+  },
+  roundOffValue: {
+    color: colors.textSecondary,
+    fontFamily: Platform.OS === 'ios' ? 'Courier' : 'monospace',
   },
   divider: {
     height: 1,
     backgroundColor: '#E2E8F0',
-    marginVertical: spacing.sm,
+    marginVertical: spacing.xs,
   },
   totalRow: {
-    marginBottom: 0,
-    paddingTop: 2,
+    paddingTop: spacing.xs,
   },
   totalLabel: {
-    fontSize: 14,
-    fontWeight: '700',
+    ...typography.h3,
     color: colors.textPrimary,
-    letterSpacing: 0.5,
+    fontWeight: '800',
   },
   totalValue: {
-    fontSize: 22,
+    ...typography.h2,
+    color: colors.primary,
     fontWeight: '800',
-    color: colors.textPrimary,
   },
   totalInputContainer: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: '#F8FAFC',
-    borderRadius: radius.md,
     borderWidth: 1.5,
     borderColor: colors.primary,
+    borderRadius: radius.md,
+    backgroundColor: '#F8FAFC',
     paddingHorizontal: spacing.sm,
-    paddingVertical: 2,
-    minWidth: 120,
+    height: 38,
   },
   currencySymbol: {
-    fontSize: 18,
-    fontWeight: '800',
+    ...typography.h3,
     color: colors.primary,
-    marginRight: 4,
+    fontWeight: '700',
+    marginRight: 2,
   },
   totalInput: {
-    fontSize: 20,
-    fontWeight: '800',
+    ...typography.h3,
     color: colors.primary,
-    textAlign: 'right',
+    fontWeight: '800',
     minWidth: 90,
-    paddingVertical: 2,
+    textAlign: 'right',
+    paddingVertical: 0,
   },
 });

@@ -44,8 +44,40 @@ export function calculateGrandTotal(
   const d = Number(discount) || 0;
   const base = p + l;
   const withTax = base * (1 + t / 100);
-  const final = withTax - d;
-  return roundMoney(Math.max(0, final)); // Prevent negative totals
+  const exact = roundMoney(Math.max(0, withTax - d));
+  return roundToNearestTen(exact).grandTotal;
+}
+
+
+/**
+ * Rounds exact total to the nearest 10 rupees, with half (e.g. 5.00) rounding up.
+ * Implemented using integer paise arithmetic to avoid floating-point inaccuracies.
+ *
+ * Examples:
+ * - 1121 -> 1120 (roundOff: -1.00)
+ * - 3328 -> 3330 (roundOff: +2.00)
+ * - 1125 -> 1130 (roundOff: +5.00)
+ * - 1124.99 -> 1120 (roundOff: -4.99)
+ * - 1120 -> 1120 (roundOff: 0.00)
+ * - 13056.70 -> 13060.00 (roundOff: +3.30)
+ */
+export function roundToNearestTen(exactRupees: number): {
+  exactTotal: number;
+  grandTotal: number;
+  roundOff: number;
+} {
+  const exactPaise = Math.round((Number(exactRupees) || 0) * 100);
+  if (exactPaise <= 0) {
+    return { exactTotal: 0, grandTotal: 0, roundOff: 0 };
+  }
+  const roundedPaise = Math.floor((exactPaise + 500) / 1000) * 1000;
+  const roundOffPaise = roundedPaise - exactPaise;
+
+  return {
+    exactTotal: Math.round(exactPaise) / 100,
+    grandTotal: Math.round(roundedPaise) / 100,
+    roundOff: Math.round(roundOffPaise) / 100,
+  };
 }
 
 export function roundMoney(value: number): number {
@@ -140,7 +172,8 @@ export function calculateItemizedGrandTotal(items: ItemizedBillLine[], discount 
   const subtotal = calculateItemizedSubtotal(items);
   const tax = calculateItemizedTaxAmount(items);
   const d = roundMoney(Number(discount) || 0);
-  return roundMoney(Math.max(0, subtotal + tax - d));
+  const exact = roundMoney(Math.max(0, subtotal + tax - d));
+  return roundToNearestTen(exact).grandTotal;
 }
 
 export interface BillingTotalsParams {
@@ -155,6 +188,8 @@ export interface BillingTotalsResult {
   subtotal: number;
   taxAmount: number;
   discount: number;
+  exactTotal: number;
+  roundOff: number;
   grandTotal: number;
 }
 
@@ -164,22 +199,26 @@ export interface BillingTotalsResult {
 export function calculateBillingTotals(params: BillingTotalsParams): BillingTotalsResult {
   const discount = roundMoney(Number(params.discount) || 0);
 
+  let subtotal = 0;
+  let taxAmount = 0;
+
   if (params.items && params.items.length > 0) {
-    const subtotal = calculateItemizedSubtotal(params.items);
-    const taxAmount = calculateItemizedTaxAmount(params.items);
-    const grandTotal = roundMoney(Math.max(0, subtotal + taxAmount - discount));
-    return { subtotal, taxAmount, discount, grandTotal };
+    subtotal = calculateItemizedSubtotal(params.items);
+    taxAmount = calculateItemizedTaxAmount(params.items);
+  } else {
+    const parts = Number(params.partsTotal) || 0;
+    const labour = Number(params.labourCharge) || 0;
+    const tax = Number(params.taxPercent) || 0;
+    subtotal = roundMoney(parts + labour);
+    taxAmount = roundMoney(calculateTaxAmount(parts, labour, tax));
   }
 
-  const parts = Number(params.partsTotal) || 0;
-  const labour = Number(params.labourCharge) || 0;
-  const tax = Number(params.taxPercent) || 0;
-  const subtotal = roundMoney(parts + labour);
-  const taxAmount = roundMoney(calculateTaxAmount(parts, labour, tax));
-  const grandTotal = calculateGrandTotal(parts, labour, tax, discount);
+  const exactTotal = roundMoney(Math.max(0, subtotal + taxAmount - discount));
+  const { grandTotal, roundOff } = roundToNearestTen(exactTotal);
 
-  return { subtotal, taxAmount, discount, grandTotal };
+  return { subtotal, taxAmount, discount, exactTotal, roundOff, grandTotal };
 }
+
 
 export interface LineItem {
   id: string;
@@ -203,6 +242,8 @@ export interface BillRecalcResult {
   sgst: number;
   igst: number;
   billTax: number;
+  exactTotal: number;
+  roundOff: number;
   grandTotal: number;
 }
 
@@ -277,7 +318,8 @@ export function recalcBill(
   const billTax = roundMoney(
     computedItems.reduce((acc, it) => acc + it.taxAmount, 0)
   );
-  const grandTotal = roundMoney(billSubtotal + billTax);
+  const exactTotal = roundMoney(billSubtotal + billTax);
+  const { grandTotal, roundOff } = roundToNearestTen(exactTotal);
 
   const isIntra = taxRegime === 'intra' || taxRegime === 'intra_state';
   const cgst = isIntra ? roundMoney(billTax / 2) : 0;
@@ -291,6 +333,8 @@ export function recalcBill(
     sgst,
     igst,
     billTax,
+    exactTotal,
+    roundOff,
     grandTotal,
   };
 }
@@ -315,6 +359,8 @@ export function reverseCalcBillFromGrandTotal(
       sgst: 0,
       igst: 0,
       billTax: 0,
+      exactTotal: 0,
+      roundOff: 0,
       grandTotal: 0,
     };
   }
@@ -338,6 +384,8 @@ export function reverseCalcBillFromGrandTotal(
       sgst,
       igst,
       billTax,
+      exactTotal: grandTotal,
+      roundOff: 0,
       grandTotal,
     };
   }
@@ -403,10 +451,11 @@ export function reverseCalcBillFromGrandTotal(
     sgst,
     igst,
     billTax,
+    exactTotal: grandTotal,
+    roundOff: 0,
     grandTotal,
   };
 }
-
 
 /**
  * Converts a numeric amount to Indian English currency words.

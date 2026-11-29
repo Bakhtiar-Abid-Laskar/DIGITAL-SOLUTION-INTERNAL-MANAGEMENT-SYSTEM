@@ -36,6 +36,29 @@ CREATE TABLE IF NOT EXISTS public.job_material_serials (
   CONSTRAINT uq_job_material_serials_entry UNIQUE (job_material_id, serial_number)
 );
 
+-- Ensure columns & constraint exist if table was already created by an earlier/manual migration
+ALTER TABLE public.job_material_serials
+  ADD COLUMN IF NOT EXISTS job_id UUID REFERENCES public.jobs(id) ON DELETE CASCADE,
+  ADD COLUMN IF NOT EXISTS serial_id UUID REFERENCES public.inventory_unit_serials(id) ON DELETE SET NULL;
+
+UPDATE public.job_material_serials jms
+SET job_id = jm.job_id
+FROM public.job_materials jm
+WHERE jms.job_material_id = jm.id
+  AND jms.job_id IS NULL;
+
+DO $$
+BEGIN
+  IF NOT EXISTS (
+    SELECT 1 FROM pg_constraint
+    WHERE conname = 'uq_job_material_serials_entry'
+      AND conrelid = 'public.job_material_serials'::regclass
+  ) THEN
+    ALTER TABLE public.job_material_serials
+      ADD CONSTRAINT uq_job_material_serials_entry UNIQUE (job_material_id, serial_number);
+  END IF;
+END $$;
+
 CREATE INDEX IF NOT EXISTS idx_job_material_serials_job 
   ON public.job_material_serials (job_id);
 

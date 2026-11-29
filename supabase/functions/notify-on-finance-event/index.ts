@@ -187,7 +187,9 @@ serve(async (req: Request) => {
 
     // ── 5. DIRECT ACTION: SEND INVOICE PDF TO CUSTOMER ───────────────────────
     if (payload.type === 'SEND_INVOICE_PDF' || payload.action === 'SEND_INVOICE_PDF') {
-      const { phone, customerName, documentUrl, invoiceCode, grandTotal, jobId, saleId } = payload;
+      const { phone, customerName, documentUrl, invoiceCode, grandTotal, roundOff, jobId, saleId } = payload;
+      const roundOffVal = Number(roundOff || 0);
+      const roundOffCaption = roundOffVal !== 0 ? `Round Off: ${roundOffVal > 0 ? '+' : ''}₹${roundOffVal.toFixed(2)}\n` : '';
 
       if (!phone) {
         return new Response(JSON.stringify({ error: 'Missing customer phone number' }), {
@@ -197,7 +199,7 @@ serve(async (req: Request) => {
       }
 
       const caption = `Hello ${customerName || 'Customer'}, here is your official invoice ${invoiceCode || ''} from Digital Solution.\n\n` +
-        (grandTotal ? `Total: ₹${Number(grandTotal).toFixed(2)}\n\n` : '') +
+        (grandTotal ? `${roundOffCaption}Total: ₹${Number(grandTotal).toFixed(2)}\n\n` : '') +
         `Thank you for your business!`;
 
       const result = await sendCustomerWhatsApp(supabase, {

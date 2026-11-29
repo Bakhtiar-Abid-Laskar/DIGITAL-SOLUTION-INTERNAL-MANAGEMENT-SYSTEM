@@ -1055,6 +1055,15 @@ export default function CreateSalePage() {
                     {formatCurrency(preview?.total_tax || 0)}
                   </span>
                 </div>
+
+                <div className="flex justify-between text-sm">
+                  <span className="text-admin-text-secondary">Round Off:</span>
+                  <span className="font-mono text-admin-text-secondary">
+                    {preview?.round_off !== undefined && Number(preview.round_off) !== 0
+                      ? `${Number(preview.round_off) > 0 ? '+' : ''}₹${Number(preview.round_off).toFixed(2)}`
+                      : '+₹0.00'}
+                  </span>
+                </div>
                 
                 <div className="pt-3 border-t border-admin-border flex justify-between items-center gap-3">
                   <span className="text-base font-bold text-admin-text-primary shrink-0">

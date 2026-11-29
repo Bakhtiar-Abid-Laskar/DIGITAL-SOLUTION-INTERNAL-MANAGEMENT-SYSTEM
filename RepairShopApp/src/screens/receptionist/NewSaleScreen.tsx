@@ -284,7 +284,11 @@ export default function NewSaleScreen() {
 
   const handleWhatsAppInvoice = async () => {
     if (!createdSale) return;
-    const msg = `Hello ${form.customer_name.trim()}, your Digital Solution itemized invoice for Sale ${createdSale.sale_code} is ready.\n\nSubtotal: ${formatCurrency(subtotal)}\nTax: ${formatCurrency(totalTax)}\n*Grand Total: ${formatCurrency(createdSale.total_amount || grandTotal)}*\n\nThank you for choosing Digital Solution.`;
+    const roundOff = billingTotals.roundOff;
+    const roundOffStr = roundOff !== 0
+      ? `\nRound Off: ${roundOff > 0 ? '+' : ''}${formatCurrency(roundOff)}`
+      : '';
+    const msg = `Hello ${form.customer_name.trim()}, your Digital Solution itemized invoice for Sale ${createdSale.sale_code} is ready.\n\nSubtotal: ${formatCurrency(subtotal)}\nTax: ${formatCurrency(totalTax)}${roundOffStr}\n*Grand Total: ${formatCurrency(createdSale.total_amount || grandTotal)}*\n\nThank you for choosing Digital Solution.`;
     const res = await openWhatsAppChat(form.customer_contact.trim(), msg);
     if (!res.success) {
       showToast({ title: 'WhatsApp Error', message: res.error || 'Could not open WhatsApp.', type: 'error' });
@@ -474,10 +478,11 @@ export default function NewSaleScreen() {
               onUpdateItem={handleUpdateItemizedLine}
             />
 
-            {/* Shared Bill Totals (Subtotal → Tax Amount → Total) */}
+            {/* Shared Bill Totals (Subtotal → Tax Amount → Round Off → Total) */}
             <ItemizedBillTotals
               subtotal={subtotal}
               totalTax={totalTax}
+              roundOff={billingTotals.roundOff}
               grandTotal={grandTotal}
               editable={true}
               onUpdateGrandTotal={handleUpdateGrandTotal}

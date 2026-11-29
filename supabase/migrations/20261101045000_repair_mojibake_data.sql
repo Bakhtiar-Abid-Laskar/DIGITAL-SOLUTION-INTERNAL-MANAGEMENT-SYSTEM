@@ -25,13 +25,17 @@ BEGIN
 
   -- Repair public.payments
   IF EXISTS (SELECT 1 FROM information_schema.tables WHERE table_schema = 'public' AND table_name = 'payments') THEN
-    UPDATE public.payments
-    SET description = replace(replace(description, v_corrupted_rupee, v_rupee), v_corrupted_dash, v_dash)
-    WHERE description LIKE '%' || v_corrupted_rupee || '%' OR description LIKE '%' || v_corrupted_dash || '%';
+    IF EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema = 'public' AND table_name = 'payments' AND column_name = 'description') THEN
+      UPDATE public.payments
+      SET description = replace(replace(description, v_corrupted_rupee, v_rupee), v_corrupted_dash, v_dash)
+      WHERE description LIKE '%' || v_corrupted_rupee || '%' OR description LIKE '%' || v_corrupted_dash || '%';
+    END IF;
 
-    UPDATE public.payments
-    SET notes = replace(replace(notes, v_corrupted_rupee, v_rupee), v_corrupted_dash, v_dash)
-    WHERE notes LIKE '%' || v_corrupted_rupee || '%' OR notes LIKE '%' || v_corrupted_dash || '%';
+    IF EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema = 'public' AND table_name = 'payments' AND column_name = 'notes') THEN
+      UPDATE public.payments
+      SET notes = replace(replace(notes, v_corrupted_rupee, v_rupee), v_corrupted_dash, v_dash)
+      WHERE notes LIKE '%' || v_corrupted_rupee || '%' OR notes LIKE '%' || v_corrupted_dash || '%';
+    END IF;
   END IF;
 
   -- Repair public.invoices
@@ -43,19 +47,25 @@ BEGIN
 
   -- Repair public.sales
   IF EXISTS (SELECT 1 FROM information_schema.tables WHERE table_schema = 'public' AND table_name = 'sales') THEN
-    UPDATE public.sales
-    SET notes = replace(replace(notes, v_corrupted_rupee, v_rupee), v_corrupted_dash, v_dash)
-    WHERE notes LIKE '%' || v_corrupted_rupee || '%' OR notes LIKE '%' || v_corrupted_dash || '%';
+    IF EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema = 'public' AND table_name = 'sales' AND column_name = 'notes') THEN
+      UPDATE public.sales
+      SET notes = replace(replace(notes, v_corrupted_rupee, v_rupee), v_corrupted_dash, v_dash)
+      WHERE notes LIKE '%' || v_corrupted_rupee || '%' OR notes LIKE '%' || v_corrupted_dash || '%';
+    END IF;
   END IF;
 
   -- Repair public.inventory
   IF EXISTS (SELECT 1 FROM information_schema.tables WHERE table_schema = 'public' AND table_name = 'inventory') THEN
-    UPDATE public.inventory
-    SET name = replace(replace(name, v_corrupted_rupee, v_rupee), v_corrupted_dash, v_dash)
-    WHERE name LIKE '%' || v_corrupted_rupee || '%' OR name LIKE '%' || v_corrupted_dash || '%';
+    IF EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema = 'public' AND table_name = 'inventory' AND column_name = 'name') THEN
+      UPDATE public.inventory
+      SET name = replace(replace(name, v_corrupted_rupee, v_rupee), v_corrupted_dash, v_dash)
+      WHERE name LIKE '%' || v_corrupted_rupee || '%' OR name LIKE '%' || v_corrupted_dash || '%';
+    END IF;
 
-    UPDATE public.inventory
-    SET description = replace(replace(description, v_corrupted_rupee, v_rupee), v_corrupted_dash, v_dash)
-    WHERE description LIKE '%' || v_corrupted_rupee || '%' OR description LIKE '%' || v_corrupted_dash || '%';
+    IF EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema = 'public' AND table_name = 'inventory' AND column_name = 'description') THEN
+      UPDATE public.inventory
+      SET description = replace(replace(description, v_corrupted_rupee, v_rupee), v_corrupted_dash, v_dash)
+      WHERE description LIKE '%' || v_corrupted_rupee || '%' OR description LIKE '%' || v_corrupted_dash || '%';
+    END IF;
   END IF;
 END $$;

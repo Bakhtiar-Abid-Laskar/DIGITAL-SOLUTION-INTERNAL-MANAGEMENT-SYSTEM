@@ -394,6 +394,16 @@ export function JobBillingCard({
       return;
     }
     setSendingWhatsApp(true);
+    const finalRoundOff = billing?.round_off !== undefined && billing?.round_off !== null
+      ? Number(billing.round_off)
+      : (billingTotals.roundOff ?? 0);
+    const roundOffStr = finalRoundOff !== 0
+      ? `\n⚖️ *Round Off:* ${finalRoundOff > 0 ? '+' : ''}₹${finalRoundOff.toFixed(2)}`
+      : '';
+    const balanceDue = billing?.balance !== undefined ? billing.balance : (billingForm.is_paid ? 0 : grandTotalPreview);
+    const invCode = billing?.invoice_code || job.job_code;
+    const msg = `Hello ${job.customer_name},\n\nYour Digital Solution Tax Invoice for Job *${job.job_code}* (Invoice No: *${invCode}*) is ready.\n\nSubtotal: ${formatCurrency(subtotal)}\nTax: ${formatCurrency(totalTax)}${roundOffStr}\n💰 *Total Amount:* ${formatCurrency(grandTotalPreview)}\n⚠️ *Balance Due:* ${formatCurrency(balanceDue)}\n\nThank you for choosing Digital Solution!\nPh: 7002204047 / 7002611748`;
+
     try {
       showToast('Sending WhatsApp invoice...', 'info');
       const { data, error } = await supabase.functions.invoke('notify-on-finance-event', {
@@ -403,12 +413,10 @@ export function JobBillingCard({
           customerName: job.customer_name,
           invoiceCode: billing?.invoice_code || job.job_code,
           grandTotal: grandTotalPreview,
+          roundOff: finalRoundOff,
           jobId: jobId,
         }
       });
-      const balanceDue = billing?.balance !== undefined ? billing.balance : (billingForm.is_paid ? 0 : grandTotalPreview);
-      const invCode = billing?.invoice_code || job.job_code;
-      const msg = `Hello ${job.customer_name},\n\nYour Digital Solution Tax Invoice for Job *${job.job_code}* (Invoice No: *${invCode}*) is ready.\n\n💰 *Total Amount:* ${formatCurrency(grandTotalPreview)}\n⚠️ *Balance Due:* ${formatCurrency(balanceDue)}\n\nThank you for choosing Digital Solution!\nPh: 7002204047 / 7002611748`;
 
       if (!error && data?.success) {
         showToast('WhatsApp invoice sent successfully!', 'success');
@@ -418,9 +426,6 @@ export function JobBillingCard({
         showToast('Opened WhatsApp chat draft', 'info');
       }
     } catch {
-      const balanceDue = billing?.balance !== undefined ? billing.balance : (billingForm.is_paid ? 0 : grandTotalPreview);
-      const invCode = billing?.invoice_code || job.job_code;
-      const msg = `Hello ${job.customer_name},\n\nYour Digital Solution Tax Invoice for Job *${job.job_code}* (Invoice No: *${invCode}*) is ready.\n\n💰 *Total Amount:* ${formatCurrency(grandTotalPreview)}\n⚠️ *Balance Due:* ${formatCurrency(balanceDue)}\n\nThank you for choosing Digital Solution!\nPh: 7002204047 / 7002611748`;
       const url = createWhatsAppWebUrl(job.customer_contact, msg);
       if (url) window.open(url, '_blank');
     } finally {
@@ -612,6 +617,14 @@ export function JobBillingCard({
             <div className="flex justify-between items-center text-sm">
               <span className="text-admin-text-secondary">Total Tax</span>
               <span className="font-medium text-admin-text-primary">{formatCurrency(totalTax)}</span>
+            </div>
+            <div className="flex justify-between items-center text-sm">
+              <span className="text-admin-text-secondary">Round Off</span>
+              <span className="font-mono text-admin-text-secondary">
+                {(billing?.round_off !== undefined && billing?.round_off !== null ? Number(billing.round_off) : billingTotals.roundOff) !== 0
+                  ? `${(billing?.round_off !== undefined && billing?.round_off !== null ? Number(billing.round_off) : billingTotals.roundOff) > 0 ? '+' : ''}₹${(billing?.round_off !== undefined && billing?.round_off !== null ? Number(billing.round_off) : billingTotals.roundOff).toFixed(2)}`
+                  : '+₹0.00'}
+              </span>
             </div>
             <div className="pt-2.5 border-t border-admin-border flex justify-between items-center gap-2">
               <span className="font-bold text-admin-text-primary text-base shrink-0">TOTAL (₹)</span>

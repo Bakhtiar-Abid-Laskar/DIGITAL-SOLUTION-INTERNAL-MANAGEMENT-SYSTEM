@@ -84,6 +84,7 @@ async function fetchInvoiceData(
     subtotal: Number(inv.subtotal) || 0,
     discount: Number(inv.discount) || 0,
     tax: Number(inv.total_tax) || 0,
+    roundOff: Number(inv.round_off) || 0,
     total: Number(inv.grand_total) || 0,
   };
 

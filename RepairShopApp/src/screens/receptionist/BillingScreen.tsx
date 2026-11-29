@@ -184,6 +184,9 @@ export default function BillingScreen() {
   const subtotal = billingTotals.subtotal;
   const totalTax = billingTotals.taxAmount;
   const grandTotal = billingTotals.grandTotal;
+  const roundOff = invoice?.round_off !== undefined && invoice?.round_off !== null
+    ? Number(invoice.round_off)
+    : (billingTotals.roundOff ?? 0);
 
   const handleSaveBill = async () => {
     if (invoice?.id && invoice?.status === 'paid') {
@@ -356,6 +359,9 @@ export default function BillingScreen() {
   const handleWhatsApp = async () => {
     if (!job) return;
     const finalTotal = invoice?.grand_total ?? grandTotal;
+    const finalRoundOff = invoice?.round_off !== undefined && invoice?.round_off !== null
+      ? Number(invoice.round_off)
+      : (billingTotals.roundOff ?? 0);
 
     try {
       showToast({ title: 'Sending...', message: 'Dispatching WhatsApp invoice...', type: 'info' });
@@ -366,6 +372,7 @@ export default function BillingScreen() {
           customerName: job.customer_name,
           invoiceCode: invoice?.invoice_code || job.job_code,
           grandTotal: finalTotal,
+          roundOff: finalRoundOff,
           jobId: jobId,
         },
       });
@@ -379,7 +386,10 @@ export default function BillingScreen() {
     }
 
     // Open WhatsApp directly on device or web
-    const msg = `Hello ${job.customer_name}, your Digital Solution itemized invoice for Job ${job.job_code} is ready.\n\nSubtotal: ₹${subtotal.toFixed(2)}\nTax: ₹${totalTax.toFixed(2)}\n*Grand Total: ₹${finalTotal.toFixed(2)}*\n\nThank you for choosing Digital Solution.`;
+    const roundOffStr = finalRoundOff !== 0
+      ? `\nRound Off: ${finalRoundOff > 0 ? '+' : ''}₹${finalRoundOff.toFixed(2)}`
+      : '';
+    const msg = `Hello ${job.customer_name}, your Digital Solution itemized invoice for Job ${job.job_code} is ready.\n\nSubtotal: ₹${subtotal.toFixed(2)}\nTax: ₹${totalTax.toFixed(2)}${roundOffStr}\n*Grand Total: ₹${finalTotal.toFixed(2)}*\n\nThank you for choosing Digital Solution.`;
     const res = await openWhatsAppChat(job.customer_contact, msg);
     if (!res.success) {
       showToast({ title: 'WhatsApp Error', message: res.error || 'Could not open WhatsApp.', type: 'error' });
@@ -527,10 +537,11 @@ export default function BillingScreen() {
               onUpdateItem={handleUpdateLine}
             />
 
-            {/* 2. Totals Card (Subtotal → Tax Amount → Total) */}
+            {/* 2. Totals Card (Subtotal → Tax Amount → Round Off → Total) */}
             <ItemizedBillTotals
               subtotal={subtotal}
               totalTax={totalTax}
+              roundOff={roundOff}
               grandTotal={grandTotal}
               editable={true}
               onUpdateGrandTotal={handleUpdateGrandTotal}

@@ -34,6 +34,7 @@ export type SvgTotals = {
   subtotal: number;
   discount: number;
   tax: number;
+  roundOff?: number;
   total: number;
 };
 
@@ -402,6 +403,8 @@ function buildSvgPage(
   const subtotalTxt  = x(formatINR(totals.subtotal));
   const discountTxt  = x(totals.discount > 0 ? `- ${formatINR(totals.discount)}` : '—');
   const taxTxt       = x(formatINR(totals.tax));
+  const roundOffVal  = Number(totals.roundOff || 0);
+  const roundOffTxt  = x(roundOffVal !== 0 ? `${roundOffVal > 0 ? '+' : '-'}${formatINR(Math.abs(roundOffVal))}` : `${RUPEE}0.00`);
   const totalTxt     = x(formatINR(totals.total));
 
   const bankName  = x(BANK.name);
@@ -437,29 +440,32 @@ function buildSvgPage(
 
   <line x1="474" y1="${baseTotalsY}" x2="744" y2="${baseTotalsY}" stroke="#e4e9f4" stroke-width="1"/>
 
-  <text x="474" y="${baseTotalsY+20}" font-family="Inter, Roboto, 'Noto Sans', 'Segoe UI', Arial, sans-serif" font-size="10.5" fill="#5a5f6e">Subtotal</text>
-  <text id="subtotal" x="744" y="${baseTotalsY+20}" font-family="Inter, Roboto, 'Noto Sans', 'Segoe UI', Arial, sans-serif" font-size="10.5" fill="#1a1a1a" font-weight="700" text-anchor="end">${subtotalTxt}</text>
+  <text x="474" y="${baseTotalsY+18}" font-family="Inter, Roboto, 'Noto Sans', 'Segoe UI', Arial, sans-serif" font-size="10.5" fill="#5a5f6e">Subtotal</text>
+  <text id="subtotal" x="744" y="${baseTotalsY+18}" font-family="Inter, Roboto, 'Noto Sans', 'Segoe UI', Arial, sans-serif" font-size="10.5" fill="#1a1a1a" font-weight="700" text-anchor="end">${subtotalTxt}</text>
 
-  <text x="474" y="${baseTotalsY+38}" font-family="Inter, Roboto, 'Noto Sans', 'Segoe UI', Arial, sans-serif" font-size="10.5" fill="#5a5f6e">Discount</text>
-  <text id="discount" x="744" y="${baseTotalsY+38}" font-family="Inter, Roboto, 'Noto Sans', 'Segoe UI', Arial, sans-serif" font-size="10.5" fill="#1a1a1a" font-weight="600" text-anchor="end">${discountTxt}</text>
+  <text x="474" y="${baseTotalsY+34}" font-family="Inter, Roboto, 'Noto Sans', 'Segoe UI', Arial, sans-serif" font-size="10.5" fill="#5a5f6e">Discount</text>
+  <text id="discount" x="744" y="${baseTotalsY+34}" font-family="Inter, Roboto, 'Noto Sans', 'Segoe UI', Arial, sans-serif" font-size="10.5" fill="#1a1a1a" font-weight="600" text-anchor="end">${discountTxt}</text>
 
-  <text x="474" y="${baseTotalsY+56}" font-family="Inter, Roboto, 'Noto Sans', 'Segoe UI', Arial, sans-serif" font-size="10.5" fill="#5a5f6e">Tax / GST</text>
-  <text id="tax" x="744" y="${baseTotalsY+56}" font-family="Inter, Roboto, 'Noto Sans', 'Segoe UI', Arial, sans-serif" font-size="10.5" fill="#1a1a1a" font-weight="600" text-anchor="end">${taxTxt}</text>
+  <text x="474" y="${baseTotalsY+50}" font-family="Inter, Roboto, 'Noto Sans', 'Segoe UI', Arial, sans-serif" font-size="10.5" fill="#5a5f6e">Tax / GST</text>
+  <text id="tax" x="744" y="${baseTotalsY+50}" font-family="Inter, Roboto, 'Noto Sans', 'Segoe UI', Arial, sans-serif" font-size="10.5" fill="#1a1a1a" font-weight="600" text-anchor="end">${taxTxt}</text>
 
-  <line x1="474" y1="${baseTotalsY+66}" x2="744" y2="${baseTotalsY+66}" stroke="#e4e9f4" stroke-width="1"/>
+  <text x="474" y="${baseTotalsY+66}" font-family="Inter, Roboto, 'Noto Sans', 'Segoe UI', Arial, sans-serif" font-size="10.5" fill="#5a5f6e">Round Off</text>
+  <text id="round-off" x="744" y="${baseTotalsY+66}" font-family="Inter, Roboto, 'Noto Sans', 'Segoe UI', Arial, sans-serif" font-size="10.5" fill="#5a5f6e" font-weight="600" text-anchor="end">${roundOffTxt}</text>
 
-  <rect x="474" y="${baseTotalsY+74}" width="270" height="34" rx="6" fill="url(#headerBlue)" filter="url(#softShadow)"/>
-  <polygon points="474,${baseTotalsY+74} 490,${baseTotalsY+74} 474,${baseTotalsY+84}" fill="#ffffff" opacity="0.18"/>
-  <text x="490" y="${baseTotalsY+96}" font-family="Inter, Roboto, 'Noto Sans', 'Segoe UI', Arial, sans-serif" font-size="13" font-weight="800" fill="#ffffff">Total</text>
-  <text id="total" x="730" y="${baseTotalsY+96}" font-family="Inter, Roboto, 'Noto Sans', 'Segoe UI', Arial, sans-serif" font-size="15" font-weight="800" fill="#ffffff" text-anchor="end">${totalTxt}</text>
+  <line x1="474" y1="${baseTotalsY+74}" x2="744" y2="${baseTotalsY+74}" stroke="#e4e9f4" stroke-width="1"/>
 
-  <text id="amount-in-words" x="397" y="${baseTotalsY+124}" font-family="Inter, Roboto, 'Noto Sans', 'Segoe UI', Arial, sans-serif" font-size="9" font-weight="600" fill="#3a3f4c" text-anchor="middle">
+  <rect x="474" y="${baseTotalsY+80}" width="270" height="34" rx="6" fill="url(#headerBlue)" filter="url(#softShadow)"/>
+  <polygon points="474,${baseTotalsY+80} 490,${baseTotalsY+80} 474,${baseTotalsY+90}" fill="#ffffff" opacity="0.18"/>
+  <text x="490" y="${baseTotalsY+102}" font-family="Inter, Roboto, 'Noto Sans', 'Segoe UI', Arial, sans-serif" font-size="13" font-weight="800" fill="#ffffff">Total</text>
+  <text id="total" x="730" y="${baseTotalsY+102}" font-family="Inter, Roboto, 'Noto Sans', 'Segoe UI', Arial, sans-serif" font-size="15" font-weight="800" fill="#ffffff" text-anchor="end">${totalTxt}</text>
+
+  <text id="amount-in-words" x="397" y="${baseTotalsY+128}" font-family="Inter, Roboto, 'Noto Sans', 'Segoe UI', Arial, sans-serif" font-size="9" font-weight="600" fill="#3a3f4c" text-anchor="middle">
     <tspan fill="#64748B" font-weight="400">Amount in Words: </tspan>${x(amountToWordsIndian(totals.total))}
   </text>
 
   <!-- ===================== CLOSING NOTES ===================== -->
-  <text x="397" y="${baseTotalsY+140}" font-family="Inter, Roboto, 'Noto Sans', 'Segoe UI', Arial, sans-serif" font-size="13" font-weight="700" fill="#0b1f6b" text-anchor="middle">Thank you for your business!</text>
-  <text x="397" y="${baseTotalsY+158}" font-family="Inter, Roboto, 'Noto Sans', 'Segoe UI', Arial, sans-serif" font-size="9.5" font-style="italic" fill="#8a8f9c" text-anchor="middle">This is a computer generated document and does not require a signature.</text>
+  <text x="397" y="${baseTotalsY+146}" font-family="Inter, Roboto, 'Noto Sans', 'Segoe UI', Arial, sans-serif" font-size="13" font-weight="700" fill="#0b1f6b" text-anchor="middle">Thank you for your business!</text>
+  <text x="397" y="${baseTotalsY+164}" font-family="Inter, Roboto, 'Noto Sans', 'Segoe UI', Arial, sans-serif" font-size="9.5" font-style="italic" fill="#8a8f9c" text-anchor="middle">This is a computer generated document and does not require a signature.</text>
   ` : '';
 
   return `<svg width="794" height="1123" viewBox="0 0 794 1123" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink">
