@@ -102,7 +102,7 @@ Deno.serve(async (req: Request) => {
     // 1. Fetch customer details
     const { data: customer, error: custError } = await supabase
       .from('customers')
-      .select('id, name, phone, email, address, gstin, advance_balance')
+      .select('id, name, phone, email, address, gstin')
       .eq('id', customerId)
       .single();
 
@@ -133,19 +133,24 @@ Deno.serve(async (req: Request) => {
 
     if (invError) throw invError;
 
-    // 3. Fetch all payments for this customer
+    // 3. Fetch all installment payments for this customer's invoices
     const invoiceIds = (invoices || []).map((i: any) => i.id);
     let payments: any[] = [];
     if (invoiceIds.length > 0) {
       const { data: pData, error: pError } = await supabase
-        .from('payments')
-        .select('*')
+        .from('invoice_payments')
+        .select('id, invoice_id, customer_id, amount, payment_method, reference_number, notes, created_at')
         .in('invoice_id', invoiceIds)
         .order('created_at', { ascending: true });
 
       if (pError) throw pError;
       payments = pData || [];
     }
+
+    // 3b. Fetch derived customer wallet balance from source of truth
+    const { data: walletData, error: walletError } = await supabase
+      .rpc('get_customer_wallet_balance', { p_customer_id: customerId });
+    if (walletError) throw walletError;
 
     // 4. Calculate financial summary totals
     let totalInvoiced = 0;
@@ -164,7 +169,7 @@ Deno.serve(async (req: Request) => {
     });
 
     const pendingBalance = Math.max(0, totalInvoiced - totalPaid);
-    const walletBalance = Number(customer.advance_balance || 0);
+    const walletBalance = Number(walletData ?? 0);
 
     // -------------------------------------------------------------
     // Build ExcelJS Workbook
