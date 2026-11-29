@@ -127,13 +127,10 @@ export async function sendPushNotification(
   let anyDelivered = false;
   const deliveryResults: any[] = [];
 
-  // VAPID credentials for Web Push
-  const vapidPublicKey =
-    Deno.env.get('VAPID_PUBLIC_KEY') ||
-    'BJti9LStmps1ap93J9kfIs4l-_IHMFo51ZawFtUdvFBCvTngCuM8x3lESXu3Au7yRD-8_BDl8GL4p3SAqIPglbg';
-  const vapidPrivateKey =
-    Deno.env.get('VAPID_PRIVATE_KEY') || 'mUPw0SbviYaLDysEsrxYaaTkVA8WW0FUiwAQZjvpbJc';
-  const vapidSubject = Deno.env.get('VAPID_SUBJECT') || 'mailto:support@digitalsolution.cc';
+  // VAPID credentials for Web Push (fail-closed: no hardcoded key fallbacks)
+  const vapidPublicKey = Deno.env.get('VAPID_PUBLIC_KEY')?.trim() || '';
+  const vapidPrivateKey = Deno.env.get('VAPID_PRIVATE_KEY')?.trim() || '';
+  const vapidSubject = Deno.env.get('VAPID_SUBJECT')?.trim() || '';
 
   // 4. Iterate over each registered device
   for (const device of devices) {
@@ -212,6 +209,11 @@ export async function sendPushNotification(
       }
     } else if (device.platform === 'web' && device.keys?.p256dh && device.keys?.auth) {
       // --- WEB PUSH / PWA FLOW ---
+      if (!vapidPublicKey || !vapidPrivateKey || !vapidSubject) {
+        console.error(`[Push Notification] Skipping Web Push for device ${device.id}: VAPID_PUBLIC_KEY, VAPID_PRIVATE_KEY, or VAPID_SUBJECT not configured.`);
+        deliveryResults.push({ deviceId: device.id, platform: 'web', status: 'skipped', error: 'VAPID credentials not configured' });
+        continue;
+      }
       try {
         webpush.setVapidDetails(vapidSubject, vapidPublicKey, vapidPrivateKey);
 
@@ -321,16 +323,20 @@ export async function authorizeEdgeRequest(
   req: Request,
   allowedRoles?: string[]
 ): Promise<EdgeAuthResult> {
-  const webhookSecret =
-    Deno.env.get('APP_WEBHOOK_SECRET') || 'ds-repairshop-internal-webhook-secret-v1';
+  const webhookSecret = Deno.env.get('APP_WEBHOOK_SECRET')?.trim() || '';
   const serviceRoleKey = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY');
   const anonKey = Deno.env.get('SUPABASE_ANON_KEY');
 
   const signature = req.headers.get('x-webhook-secret') || req.headers.get('webhook-signature');
   const authHeader = req.headers.get('Authorization');
 
-  // 1. Verify webhook secret if present
-  if (webhookSecret && signature && timingSafeCompare(signature, webhookSecret)) {
+  // 1. Verify webhook secret if configured and provided (fail-closed when unset or empty)
+  if (
+    webhookSecret.length > 0 &&
+    signature &&
+    signature.length > 0 &&
+    timingSafeCompare(signature, webhookSecret)
+  ) {
     return { isAuthorized: true, callerType: 'webhook', status: 200 };
   }
 
