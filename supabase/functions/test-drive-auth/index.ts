@@ -22,7 +22,7 @@ serve(async (req: Request) => {
   if (req.method === 'OPTIONS') return new Response(null, { status: 204, headers: CORS });
 
   const auth = await authorizeEdgeRequest(req, ['admin']);
-  if (!auth.authorized) {
+  if (!auth.isAuthorized) {
     return new Response(JSON.stringify({ error: auth.error || 'UNAUTHORIZED' }), {
       status: auth.status,
       headers: { ...CORS, 'Content-Type': 'application/json' },
