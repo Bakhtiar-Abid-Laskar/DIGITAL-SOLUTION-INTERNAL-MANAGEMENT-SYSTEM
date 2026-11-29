@@ -156,14 +156,21 @@ serve(async (req: Request) => {
     const resendData = await resendRes.json()
     console.log('Resend response:', resendData)
 
-    await supabase.from('notifications').insert({
-      job_id: job.id,
-      recipient_user_id: null,
-      channel: 'email',
-      message: `Invoice email sent for job ${job.job_code} (Total: ₹${billing.grand_total})`,
-      status: resendRes.ok ? 'sent' : 'failed',
-      sent_at: new Date().toISOString()
-    })
+    try {
+      const { error: notifInsertErr } = await supabase.from('notifications').insert({
+        job_id: jobId,
+        recipient_user_id: null,
+        channel: 'email',
+        message: `Invoice email sent for job ${job.job_code} (Total: ₹${invoice?.grand_total ?? 0})`,
+        status: resendRes.ok ? 'sent' : 'failed',
+        sent_at: new Date().toISOString()
+      })
+      if (notifInsertErr) {
+        console.error('Post-send notification log error:', notifInsertErr)
+      }
+    } catch (logErr: any) {
+      console.error('Post-send notification log exception:', logErr?.message || logErr)
+    }
 
     return new Response(JSON.stringify({ success: true, message: 'Invoice email processed' }), {
       headers: { ...corsHeaders, 'Content-Type': 'application/json' },
