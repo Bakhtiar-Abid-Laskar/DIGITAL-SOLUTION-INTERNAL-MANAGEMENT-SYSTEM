@@ -4,6 +4,7 @@ import { serve } from "https://deno.land/std@0.168.0/http/server.ts"
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.45.4'
 import { sendPushNotification, authorizeEdgeRequest } from '../_shared/notifications.ts'
 import { sendCustomerWhatsApp } from '../_shared/whatsappClient.ts'
+import { buildWhatsAppMessage, WhatsAppEventType } from '../_shared/whatsappTemplates.ts'
 
 declare const Deno: any;
 
@@ -121,14 +122,15 @@ serve(async (req: Request) => {
 
       // 4. Send Automated WhatsApp Intake Confirmation to Customer
       if (job.customer_contact) {
-        const intakeMsg = `Hello ${job.customer_name || 'Customer'},\n\n` +
-          `Your device repair has been registered successfully at *Digital Solution*.\n\n` +
-          `📋 *Job Code:* ${job.job_code}\n` +
-          `📱 *Device:* ${job.device_type || 'Device'}\n` +
-          `⚠️ *Reported Issue:* ${job.reported_issue || 'Repair & Diagnostics'}\n` +
-          (job.advance_amount && Number(job.advance_amount) > 0 ? `💰 *Advance Paid:* ₹${Number(job.advance_amount).toFixed(2)}\n` : '') +
-          `\nOur technician is reviewing your device. We will update you via WhatsApp as work progresses.\n\n` +
-          `Thank you for choosing Digital Solution!`;
+        const intakeMsg = buildWhatsAppMessage(WhatsAppEventType.JOB_CREATED, {
+          customerName: job.customer_name,
+          jobCode: job.job_code,
+          device: job.device_type_id || job.device_type,
+          issue: job.reported_issue,
+          itemsReceived: job.items_received || job.remarks,
+          customerAddress: job.customer_address,
+          advanceAmount: job.advance_amount,
+        });
 
         await sendCustomerWhatsApp(supabase, {
           phone: job.customer_contact,

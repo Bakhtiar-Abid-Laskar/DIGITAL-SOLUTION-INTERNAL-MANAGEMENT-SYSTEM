@@ -5,7 +5,6 @@ import { useNavigation, useRoute } from '@react-navigation/native';
 import { CheckCircle2, Printer, ChevronRight, MessageCircle, FileText } from 'lucide-react-native';
 import Animated, { FadeInUp } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { Linking } from 'react-native';
 
 import { supabase } from '../../lib/supabase';
 import { useAuth } from '../../context/AuthContext';
@@ -21,7 +20,7 @@ import ScreenScrollView from '../../components/common/ScreenScrollView';
 import { colors, radius, spacing, shadow, typography } from '../../tokens';
 import { useToast } from '../../context/ToastContext';
 import { usePdfGenerator } from '../../context/PdfProgressContext';
-import { createWhatsAppUrl } from '@repairshop/shared';
+import { buildWhatsAppMessage, WhatsAppEventType } from '@repairshop/shared';
 import { openWhatsAppChat } from '../../utils/openWhatsAppChat';
 import { printJobCard } from '../../lib/jobCardService';
 
@@ -173,16 +172,15 @@ export default function JobAssignmentScreen() {
 
   const handleWhatsAppInvoice = async () => {
     if (!createdJob) return;
-    const itemsRec = createdJob.items_received || createdJob.remarks || 'Standard device only';
-    const addressStr = createdJob.customer_address ? `\n📍 Address: ${createdJob.customer_address}` : '';
-    const msg = `Hello ${createdJob.customer_name.trim()},\n\n` +
-      `Your service job has been registered successfully with Digital Solution.\n\n` +
-      `📌 *Job ID:* ${createdJob.job_code}\n` +
-      `📱 *Device:* ${createdJob.device_type_id || 'Device'}\n` +
-      `⚠️ *Reported Issue:* ${createdJob.reported_issue}\n` +
-      `📦 *Items Received:* ${itemsRec}` +
-      addressStr +
-      `\n\nThank you for choosing Digital Solution!`;
+    const msg = buildWhatsAppMessage(WhatsAppEventType.JOB_CREATED, {
+      customerName: createdJob.customer_name,
+      jobCode: createdJob.job_code,
+      device: createdJob.device_type_id || createdJob.device_type,
+      issue: createdJob.reported_issue,
+      itemsReceived: createdJob.items_received || createdJob.remarks,
+      customerAddress: createdJob.customer_address,
+      advanceAmount: createdJob.advance_amount,
+    });
     const res = await openWhatsAppChat(createdJob.customer_contact, msg);
     if (!res.success) {
       showToast({ title: 'WhatsApp Error', message: res.error || 'Could not open WhatsApp.', type: 'error' });

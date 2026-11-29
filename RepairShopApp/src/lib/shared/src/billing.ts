@@ -83,6 +83,70 @@ export function roundToNearestTen(exactRupees: number): {
 export function roundMoney(value: number): number {
   return Math.round(value * 100) / 100;
 }
+/**
+ * Returns the Indian financial year string (April–March) in Asia/Kolkata timezone.
+ * Example: April 2026 – March 2027 -> "2026-27".
+ */
+export function getFinancialYear(date: Date | string): string {
+  const d = typeof date === 'string' ? new Date(date) : date;
+  const validDate = d && !isNaN(d.getTime()) ? d : new Date();
+  let year: number;
+  let month: number;
+  try {
+    const parts = new Intl.DateTimeFormat('en-US', {
+      timeZone: 'Asia/Kolkata',
+      year: 'numeric',
+      month: 'numeric',
+    }).formatToParts(validDate);
+    year = Number(parts.find(p => p.type === 'year')?.value);
+    month = Number(parts.find(p => p.type === 'month')?.value);
+    if (!year || !month) throw new Error('Date parts unavailable');
+  } catch {
+    year = validDate.getFullYear();
+    month = validDate.getMonth() + 1;
+  }
+  if (month >= 4) {
+    return `${year}-${String(year + 1).slice(-2)}`;
+  }
+  return `${year - 1}-${String(year).slice(-2)}`;
+}
+
+/**
+ * Converts a stored invoice_code to the display format DS/YYYY-YY/NNNN.
+ */
+export function formatInvoiceCode(storedCode: string, invoiceDate?: Date | string | null): string {
+  if (!storedCode) return storedCode;
+  if (/^DS\/\d{4}-\d{2}\/\d{4,}(-R\d+)?$/i.test(storedCode)) return storedCode;
+  const legacyMatch = storedCode.match(/^INV-(\d{4})-(\d{4,})(-R\d+)?$/i);
+  if (!legacyMatch) return storedCode;
+  const seq = legacyMatch[2];
+  const rev = legacyMatch[3] || '';
+  const fy = getFinancialYear(invoiceDate || `${legacyMatch[1]}-06-01T00:00:00Z`);
+  return `DS/${fy}/${seq}${rev}`;
+}
+
+export function generateNewInvoiceCode(seq: number, invoiceDate: Date | string = new Date()): string {
+  const safeSeq = Math.max(1, Math.floor(Number(seq) || 1));
+  const fy = getFinancialYear(invoiceDate);
+  return `DS/${fy}/${String(safeSeq).padStart(4, '0')}`;
+}
+
+export function getInvoiceSearchPatterns(rawQuery: string): string[] {
+  const q = rawQuery.trim();
+  if (!q) return [];
+  const patterns = [`%${q}%`];
+  const dsMatch = q.match(/^DS\/(?:\d{4}-\d{2}\/)?(\d{1,})(-R\d+)?$/i);
+  if (dsMatch) {
+    const padded = dsMatch[1].length < 4 ? dsMatch[1].padStart(4, '0') : dsMatch[1];
+    const rev = dsMatch[2] || '';
+    patterns.push(`%-${padded}${rev}%`);
+  }
+  return patterns;
+}
+
+export function sanitizeInvoiceFilename(code: string): string {
+  return (code || 'Invoice').replace(/[/\\:*?"<>|]/g, '-');
+}
 
 /**
  * Validates a payment amount against the invoice grand total.
@@ -536,7 +600,7 @@ export function amountToWordsIndian(amount: number): string {
  * Formats an invoice code sequentially based on financial / calendar year:
  * e.g., seq=42, year=2026 -> "INV-2026-0042"
  */
-export function formatInvoiceCode(seqVal: number, year: number = new Date().getFullYear()): string {
+export function generateLegacyInvoiceCode(seqVal: number, year: number = new Date().getFullYear()): string {
   const safeSeq = Math.max(1, Math.floor(Number(seqVal) || 1));
   const pad = String(safeSeq).padStart(4, '0');
   return `INV-${year}-${pad}`;

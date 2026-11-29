@@ -1,5 +1,5 @@
 import React, { useState, useCallback, useMemo } from 'react';
-import { View, Text, StyleSheet, ScrollView, Linking } from 'react-native';
+import { View, Text, StyleSheet, ScrollView } from 'react-native';
 import { AppPressable } from '../../components/common/AppPressable';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { showAlert } from '../../context/ToastContext';
@@ -8,7 +8,9 @@ import { supabase } from '../../lib/supabase';
 import { Job, JobMaterial } from '../../types/job';
 import {
   formatCurrency,
-  createWhatsAppUrl,
+  formatInvoiceCode,
+  buildWhatsAppMessage,
+  WhatsAppEventType,
   calculateBillingTotals,
   ItemizedBillLine,
   reverseCalcBillFromGrandTotal,
@@ -192,7 +194,7 @@ export default function BillingScreen() {
     if (invoice?.id && invoice?.status === 'paid') {
       showAlert(
         'Create Revised Invoice?',
-        `This invoice is paid and finalized. Saving changes will issue a new revised invoice (e.g. ${invoice.invoice_code}-R1) and mark the original as amended for accounting compliance. Continue?`,
+        `This invoice is paid and finalized. Saving changes will issue a new revised invoice (e.g. ${formatInvoiceCode(invoice.invoice_code, invoice.created_at)}-R1) and mark the original as amended for accounting compliance. Continue?`,
         [
           { text: 'Cancel', style: 'cancel' },
           { text: 'Create Revision', onPress: () => void executeSaveBill(true) },
@@ -362,6 +364,26 @@ export default function BillingScreen() {
     const finalRoundOff = invoice?.round_off !== undefined && invoice?.round_off !== null
       ? Number(invoice.round_off)
       : (billingTotals.roundOff ?? 0);
+    const amountPaid = invoice?.amount_paid !== undefined && invoice?.amount_paid !== null
+      ? Number(invoice.amount_paid)
+      : 0;
+    const balanceDue = Math.max(0, Number(finalTotal) - amountPaid);
+    const invCode = invoice?.invoice_code
+      ? formatInvoiceCode(invoice.invoice_code, invoice.created_at)
+      : job.job_code;
+
+    const invoicePayload = {
+      customerName: job.customer_name,
+      invoiceCode: invCode,
+      jobCode: job.job_code,
+      invoiceDate: invoice?.created_at || job?.created_at || new Date().toISOString(),
+      subtotal,
+      taxAmount: totalTax,
+      roundOff: finalRoundOff,
+      grandTotal: finalTotal,
+      amountPaid,
+      balanceDue,
+    };
 
     try {
       showToast({ title: 'Sending...', message: 'Dispatching WhatsApp invoice...', type: 'info' });
@@ -369,10 +391,7 @@ export default function BillingScreen() {
         body: {
           action: 'SEND_INVOICE_PDF',
           phone: job.customer_contact,
-          customerName: job.customer_name,
-          invoiceCode: invoice?.invoice_code || job.job_code,
-          grandTotal: finalTotal,
-          roundOff: finalRoundOff,
+          ...invoicePayload,
           jobId: jobId,
         },
       });
@@ -385,11 +404,7 @@ export default function BillingScreen() {
       // Fall through to client deep link
     }
 
-    // Open WhatsApp directly on device or web
-    const roundOffStr = finalRoundOff !== 0
-      ? `\nRound Off: ${finalRoundOff > 0 ? '+' : ''}₹${finalRoundOff.toFixed(2)}`
-      : '';
-    const msg = `Hello ${job.customer_name}, your Digital Solution itemized invoice for Job ${job.job_code} is ready.\n\nSubtotal: ₹${subtotal.toFixed(2)}\nTax: ₹${totalTax.toFixed(2)}${roundOffStr}\n*Grand Total: ₹${finalTotal.toFixed(2)}*\n\nThank you for choosing Digital Solution.`;
+    const msg = buildWhatsAppMessage(WhatsAppEventType.INVOICE_READY, invoicePayload);
     const res = await openWhatsAppChat(job.customer_contact, msg);
     if (!res.success) {
       showToast({ title: 'WhatsApp Error', message: res.error || 'Could not open WhatsApp.', type: 'error' });

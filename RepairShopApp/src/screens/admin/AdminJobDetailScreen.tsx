@@ -74,7 +74,7 @@ export default function AdminJobDetailScreen() {
       // Check if an invoice already exists for this job
       const { data: invData } = await supabase
         .from('invoices')
-        .select('id, invoice_number, status, payment_status')
+        .select('id, invoice_code, grand_total, amount_paid, status')
         .eq('job_id', jobId)
         .maybeSingle();
 

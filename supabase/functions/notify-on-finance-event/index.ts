@@ -4,6 +4,7 @@ import { serve } from "https://deno.land/std@0.168.0/http/server.ts"
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.45.4'
 import { sendPushNotification, authorizeEdgeRequest } from '../_shared/notifications.ts'
 import { sendCustomerWhatsApp } from '../_shared/whatsappClient.ts'
+import { buildWhatsAppMessage, WhatsAppEventType } from '../_shared/whatsappTemplates.ts'
 
 declare const Deno: any;
 
@@ -146,7 +147,7 @@ serve(async (req: Request) => {
 
         // Customer WhatsApp: Sale Receipt + Google Form Review Link
         if (record.customer_contact) {
-          let reviewUrl = 'https://forms.gle/DigiSolutionReview';
+          let reviewUrl: string | undefined;
           try {
             const { data: ws } = await supabase
               .from('whatsapp_settings')
@@ -160,14 +161,13 @@ serve(async (req: Request) => {
             }
           } catch (_) {}
 
-          const saleMsg = `Hello ${record.customer_name || 'Customer'},\n\n` +
-            `Thank you for your purchase at *Digital Solution*!\n\n` +
-            `🧾 *Sale Code:* ${saleCode}\n` +
-            `💰 *Grand Total:* ${amountStr}\n` +
-            (record.payment_mode ? `💳 *Payment Mode:* ${record.payment_mode}\n` : '') +
-            `\nWe appreciate your business! Please take 30 seconds to share your shopping experience with us:\n\n` +
-            `⭐ *Google Review Link:* ${reviewUrl}\n\n` +
-            `Have a wonderful day!`;
+          const saleMsg = buildWhatsAppMessage(WhatsAppEventType.SALE_CREATED, {
+            customerName: record.customer_name,
+            saleCode,
+            grandTotal: record.grand_total,
+            paymentMode: record.payment_mode,
+            reviewUrl,
+          });
 
           await sendCustomerWhatsApp(supabase, {
             phone: record.customer_contact,
@@ -187,9 +187,22 @@ serve(async (req: Request) => {
 
     // ── 5. DIRECT ACTION: SEND INVOICE PDF TO CUSTOMER ───────────────────────
     if (payload.type === 'SEND_INVOICE_PDF' || payload.action === 'SEND_INVOICE_PDF') {
-      const { phone, customerName, documentUrl, invoiceCode, grandTotal, roundOff, jobId, saleId } = payload;
-      const roundOffVal = Number(roundOff || 0);
-      const roundOffCaption = roundOffVal !== 0 ? `Round Off: ${roundOffVal > 0 ? '+' : ''}₹${roundOffVal.toFixed(2)}\n` : '';
+      const {
+        phone,
+        customerName,
+        documentUrl,
+        invoiceCode,
+        jobCode,
+        invoiceDate,
+        subtotal,
+        taxAmount,
+        roundOff,
+        grandTotal,
+        amountPaid,
+        balanceDue,
+        jobId,
+        saleId,
+      } = payload;
 
       if (!phone) {
         return new Response(JSON.stringify({ error: 'Missing customer phone number' }), {
@@ -198,17 +211,27 @@ serve(async (req: Request) => {
         });
       }
 
-      const caption = `Hello ${customerName || 'Customer'}, here is your official invoice ${invoiceCode || ''} from Digital Solution.\n\n` +
-        (grandTotal ? `${roundOffCaption}Total: ₹${Number(grandTotal).toFixed(2)}\n\n` : '') +
-        `Thank you for your business!`;
+      const caption = buildWhatsAppMessage(WhatsAppEventType.INVOICE_READY, {
+        customerName,
+        invoiceCode,
+        jobCode,
+        invoiceDate,
+        subtotal,
+        taxAmount,
+        roundOff,
+        grandTotal,
+        amountPaid,
+        balanceDue,
+      });
 
+      const safeFilenameCode = String(invoiceCode || 'Invoice').replace(/[/\\:*?"<>|]/g, '-');
       const result = await sendCustomerWhatsApp(supabase, {
         phone,
         customerName,
         eventType: 'INVOICE_PDF',
         messageText: caption,
         documentUrl: documentUrl || undefined,
-        documentFilename: `${invoiceCode || 'Invoice'}.pdf`,
+        documentFilename: `${safeFilenameCode}.pdf`,
         jobId,
         saleId,
       });
@@ -230,14 +253,13 @@ serve(async (req: Request) => {
         });
       }
 
-      const reminderMsg = `Hello ${customerName || 'Customer'},\n\n` +
-        `This is a friendly payment reminder from *Digital Solution*.\n\n` +
-        `📋 *Reference:* ${reference || 'Repair Service'}\n` +
-        (totalAmount ? `💰 *Total Bill:* ₹${Number(totalAmount).toFixed(2)}\n` : '') +
-        `⚠️ *Outstanding Balance Due:* *₹${Number(balanceDue || 0).toFixed(2)}*\n` +
-        (dueDate ? `📅 *Due Date:* ${dueDate}\n` : '') +
-        `\nPlease arrange the payment at your earliest convenience via Cash, Card, or UPI.\n\n` +
-        `For questions or assistance, please contact Digital Solution. Thank you!`;
+      const reminderMsg = buildWhatsAppMessage(WhatsAppEventType.PAYMENT_PENDING, {
+        customerName,
+        reference,
+        totalAmount,
+        balanceDue,
+        dueDate,
+      });
 
       const result = await sendCustomerWhatsApp(supabase, {
         phone,

@@ -16,6 +16,9 @@ import {
   reverseCalcBillFromGrandTotal,
   amountToWordsIndian,
   formatInvoiceCode,
+  generateLegacyInvoiceCode,
+  generateNewInvoiceCode,
+  getFinancialYear,
   formatDateKolkata,
   formatInvoiceSerial,
 } from './billing';
@@ -554,10 +557,13 @@ describe('Billing Calculation Engine (@repairshop/shared/billing.ts)', () => {
       expect(amountToWordsIndian(500)).toBe('Five Hundred Rupees Only');
     });
 
-    it('formats sequential, gap-free invoice codes', () => {
-      expect(formatInvoiceCode(1, 2026)).toBe('INV-2026-0001');
-      expect(formatInvoiceCode(42, 2026)).toBe('INV-2026-0042');
-      expect(formatInvoiceCode(1234, 2026)).toBe('INV-2026-1234');
+    it('formats sequential, gap-free legacy and new-format invoice codes', () => {
+      expect(generateLegacyInvoiceCode(1, 2026)).toBe('INV-2026-0001');
+      expect(generateLegacyInvoiceCode(42, 2026)).toBe('INV-2026-0042');
+      expect(generateLegacyInvoiceCode(1234, 2026)).toBe('INV-2026-1234');
+      expect(getFinancialYear('2026-04-01T00:00:00Z')).toBe('2026-27');
+      expect(formatInvoiceCode('INV-2026-0066', '2026-11-11T07:38:17Z')).toBe('DS/2026-27/0066');
+      expect(generateNewInvoiceCode(71, '2026-11-29T10:00:00Z')).toBe('DS/2026-27/0071');
     });
 
     it('formats dates strictly in Asia/Kolkata timezone regardless of host timezone', () => {

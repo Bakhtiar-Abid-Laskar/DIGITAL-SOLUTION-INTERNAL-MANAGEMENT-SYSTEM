@@ -6,12 +6,11 @@ import {
   FlatList, 
   RefreshControl, 
   TextInput, 
-  ActivityIndicator, 
-  Linking, 
-  Modal, 
-  ScrollView, 
-  KeyboardAvoidingView, 
-  Platform 
+  ActivityIndicator,
+  Modal,
+  ScrollView,
+  KeyboardAvoidingView,
+  Platform
 } from 'react-native';
 import { useNavigation } from '@react-navigation/native';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
@@ -23,7 +22,8 @@ import { AppPressable } from '../../components/common/AppPressable';
 import EmptyState from '../../components/common/EmptyState';
 import { SkeletonList } from '../../components/common/SkeletonCard';
 import { colors, radius, spacing, typography, shadow } from '../../tokens';
-import { formatCurrency, formatDate, useDebounceValue } from '@repairshop/shared';
+import { buildWhatsAppMessage, formatCurrency, formatDate, formatInvoiceCode, useDebounceValue, WhatsAppEventType } from '@repairshop/shared';
+import { openWhatsAppChat } from '../../utils/openWhatsAppChat';
 import { 
   Search, 
   CreditCard, 
@@ -107,7 +107,7 @@ function parseMobilePendingInvoices(data: any[]): CustomerPendingGroup[] {
       group.invoices.push({
         id: inv.id,
         type: isJob ? 'Job' : 'Sale',
-        reference: isJob ? (inv.job_code || inv.jobs?.job_code || inv.invoice_code) : inv.invoice_code,
+        reference: isJob ? (inv.job_code || inv.jobs?.job_code || formatInvoiceCode(inv.invoice_code, inv.created_at)) : formatInvoiceCode(inv.invoice_code, inv.created_at),
         grand_total: total,
         amount_paid: paid,
         balance: balance,
@@ -461,16 +461,20 @@ export default function PendingPaymentsScreen() {
       return;
     }
 
+    const reminderPayload = {
+      customerName,
+      reference: invoice.reference,
+      totalAmount: invoice.grand_total,
+      balanceDue: invoice.balance,
+    };
+
     try {
       showToast({ title: 'Sending WhatsApp...', message: `Notifying ${customerName}`, type: 'info' });
       const { data, error } = await supabase.functions.invoke('notify-on-finance-event', {
         body: {
           action: 'SEND_PENDING_REMINDER',
           phone: customerContact,
-          customerName: customerName,
-          reference: invoice.reference,
-          balanceDue: invoice.balance,
-          totalAmount: invoice.grand_total,
+          ...reminderPayload,
           jobId: invoice.type === 'Job' ? invoice.id : undefined,
           saleId: invoice.type === 'Sale' ? invoice.id : undefined,
         },
@@ -484,23 +488,11 @@ export default function PendingPaymentsScreen() {
       // Fall through to client deep link
     }
 
-    // Fallback: Open WhatsApp app directly
-    const cleanPhone = customerContact.replace(/\D/g, '');
-    const phoneWithCountry = cleanPhone.startsWith('91') ? cleanPhone : `91${cleanPhone}`;
-    const text = `Hello ${customerName}, a payment of ${formatCurrency(invoice.balance)} is pending for ${invoice.reference}. Please arrange payment at your earliest convenience. Thank you.`;
-    const url = `whatsapp://send?phone=${phoneWithCountry}&text=${encodeURIComponent(text)}`;
-
-    Linking.canOpenURL(url)
-      .then((supported) => {
-        if (supported) {
-          Linking.openURL(url);
-        } else {
-          Linking.openURL(`https://wa.me/${phoneWithCountry}?text=${encodeURIComponent(text)}`);
-        }
-      })
-      .catch(() => {
-        showToast({ title: 'Error', message: 'Could not launch WhatsApp.', type: 'error' });
-      });
+    const msg = buildWhatsAppMessage(WhatsAppEventType.PAYMENT_PENDING, reminderPayload);
+    const res = await openWhatsAppChat(customerContact, msg);
+    if (!res.success) {
+      showToast({ title: 'Error', message: res.error || 'Could not launch WhatsApp.', type: 'error' });
+    }
   };
 
   const handleOpenLedger = (group: CustomerPendingGroup) => {

@@ -14,3 +14,5 @@ export * from './src/payrollEngine';
 export * from './src/jobMaterials';
 export * from './src/salaryConfig';
 export * from './src/jobDetailPermissions';
+export * from './src/shopConfig';
+export * from './src/whatsappTemplates';

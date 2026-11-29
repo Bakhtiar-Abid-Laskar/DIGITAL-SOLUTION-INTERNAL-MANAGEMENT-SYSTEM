@@ -9,7 +9,7 @@ import { AppPressable } from '../../components/common/AppPressable';
 import EmptyState from '../../components/common/EmptyState';
 import { SkeletonList } from '../../components/common/SkeletonCard';
 import { colors, radius, spacing, typography, shadow } from '../../tokens';
-import { formatDate, useDebounceValue } from '@repairshop/shared';
+import { formatDate, formatInvoiceCode, getInvoiceSearchPatterns, useDebounceValue } from '@repairshop/shared';
 import { Receipt, FileText, Search } from 'lucide-react-native';
 import StatusBadge from '../../components/jobs/StatusBadge';
 
@@ -89,7 +89,8 @@ export default function SalesListScreen() {
 
       if (debouncedSearchQuery) {
         const queryStr = `%${debouncedSearchQuery}%`;
-        let orString = `invoice_code.ilike.${queryStr},customer_name.ilike.${queryStr},customer_contact.ilike.${queryStr}`;
+        const codeFilters = getInvoiceSearchPatterns(debouncedSearchQuery).map(p => `invoice_code.ilike.${p}`).join(',');
+        let orString = `${codeFilters},customer_name.ilike.${queryStr},customer_contact.ilike.${queryStr}`;
         if (matchedSaleIds.length > 0) {
           orString += `,id.in.(${matchedSaleIds.join(',')})`;
         }
@@ -102,7 +103,7 @@ export default function SalesListScreen() {
       return (invoicesData || []).map((inv: any) => ({
         id: inv.id,
         source: inv.job_id ? 'Job' : 'Sale',
-        code: inv.invoice_code || '—',
+        code: inv.invoice_code ? formatInvoiceCode(inv.invoice_code, inv.created_at) : '—',
         customer_name: inv.customer_name || 'Unknown',
         date: inv.created_at,
         amount: Number(inv.grand_total) || 0,

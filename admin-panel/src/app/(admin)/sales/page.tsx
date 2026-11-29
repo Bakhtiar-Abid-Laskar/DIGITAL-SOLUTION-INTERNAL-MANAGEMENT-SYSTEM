@@ -18,7 +18,7 @@ import { ErrorState } from "@/components/common/ErrorState";
 import { Pagination } from "@/components/common/Pagination";
 import { Tabs } from "@/components/common/Tabs";
 import { Calendar, Download, PlusCircle, Receipt, Search, X } from "lucide-react";
-import { useDebounceValue, formatCurrency } from '@repairshop/shared';
+import { useDebounceValue, formatCurrency, formatInvoiceCode, getInvoiceSearchPatterns } from '@repairshop/shared';
 import { formatDate } from "@/utils/formatDate";
 
 function InvoiceStatusBadge({ status }: { status: Invoice["status"] }) {
@@ -104,7 +104,8 @@ export default function SalesPage() {
       }
       if (debouncedSearchQuery) {
         const queryStr = `%${debouncedSearchQuery}%`;
-        let orString = `invoice_code.ilike.${queryStr},customer_name.ilike.${queryStr},customer_contact.ilike.${queryStr},customer_email.ilike.${queryStr},customer_gstin.ilike.${queryStr},notes.ilike.${queryStr}`;
+        const codeFilters = getInvoiceSearchPatterns(debouncedSearchQuery).map(p => `invoice_code.ilike.${p}`).join(',');
+        let orString = `${codeFilters},customer_name.ilike.${queryStr},customer_contact.ilike.${queryStr},customer_email.ilike.${queryStr},customer_gstin.ilike.${queryStr},notes.ilike.${queryStr}`;
         if (matchedSaleIds.length > 0) {
           orString += `,id.in.(${matchedSaleIds.join(',')})`;
         }
@@ -322,7 +323,7 @@ export default function SalesPage() {
                     className="hover:bg-admin-bg-hover transition-colors cursor-pointer"
                     onClick={() => router.push(`/sales/${inv.id}`)}
                   >
-                    <td className="px-6 py-4 font-mono font-bold text-xs text-admin-text-primary">{inv.invoice_code}</td>
+                    <td className="px-6 py-4 font-mono font-bold text-xs text-admin-text-primary">{formatInvoiceCode(inv.invoice_code, inv.created_at)}</td>
                     <td className="px-6 py-4">
                       <div className="font-semibold text-admin-text-primary">{inv.customer_name}</div>
                       <div className="text-admin-text-muted text-xs">{inv.customer_contact || "-"}</div>

@@ -2,12 +2,15 @@
 // Change any value here to update all generated invoices instantly.
 // No DB query needed — these are stable business identity fields.
 
+import { SHOP_CONFIG } from '../_shared/shopConfig.ts';
+
 export const COMPANY = {
-  name: 'Digital Solution',
-  tagline: 'YOUR TRUSTED TECHNOLOGY PARTNER',
-  address: 'Rangirkhari, Tarani Road, Silchar-788005, Cachar, Assam',
-  phone: '7002204047 / 7002611748',
-  email: 'digitalsolutionsilchar@gmail.com',
+  name: SHOP_CONFIG.name,
+  tagline: SHOP_CONFIG.tagline,
+  address: SHOP_CONFIG.address,
+  phone: SHOP_CONFIG.phone,
+  email: SHOP_CONFIG.email,
+  gstNumber: SHOP_CONFIG.gstNumber,
 };
 
 export const BANK = {

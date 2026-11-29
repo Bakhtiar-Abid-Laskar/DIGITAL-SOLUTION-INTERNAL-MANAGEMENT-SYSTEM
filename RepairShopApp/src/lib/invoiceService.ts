@@ -1,6 +1,7 @@
 import { Platform } from 'react-native';
 import * as Print from 'expo-print';
 import * as Sharing from 'expo-sharing';
+import { sanitizeInvoiceFilename } from '@repairshop/shared';
 import { supabase } from './supabase';
 
 /**
@@ -208,16 +209,18 @@ export async function shareInvoice(
     : 'Invoice';
   const finalFilename = filename || docLabel;
 
+  const safeFinalFilename = sanitizeInvoiceFilename(finalFilename);
+
   if (Platform.OS === 'web') {
     onProgress?.('rendering', 85, 'Preparing document...');
-    await exportOrShareHtmlOnWeb(html, finalFilename, driveLink);
+    await exportOrShareHtmlOnWeb(html, safeFinalFilename, driveLink);
     onProgress?.('complete', 100, 'Document ready');
     return { driveLink };
   }
 
   onProgress?.('rendering', 85, 'Rendering PDF file...');
   const { uri } = await Print.printToFileAsync({ html });
-  const destUri = uri.replace(/[^/]+$/, `${finalFilename}.pdf`);
+  const destUri = uri.replace(/[^/]+$/, `${safeFinalFilename}.pdf`);
 
   onProgress?.('complete', 95, 'Opening share sheet...');
   const canShare = await Sharing.isAvailableAsync();

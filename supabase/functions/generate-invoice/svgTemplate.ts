@@ -97,6 +97,50 @@ function trunc(s: string, maxLen: number): string {
   return s.slice(0, maxLen - 1) + '…';
 }
 
+// ─── Invoice Number Display Format ────────────────────────────────────────────
+
+/**
+ * Returns the financial year string for a given date in Asia/Kolkata (April–March).
+ * e.g. April 2026 – March 2027  →  "2026-27"
+ */
+function getFinancialYear(date: Date | string): string {
+  const d = typeof date === 'string' ? new Date(date) : date;
+  const validDate = d && !isNaN(d.getTime()) ? d : new Date();
+  let year: number;
+  let month: number;
+  try {
+    const parts = new Intl.DateTimeFormat('en-US', {
+      timeZone: 'Asia/Kolkata',
+      year: 'numeric',
+      month: 'numeric',
+    }).formatToParts(validDate);
+    year = Number(parts.find(p => p.type === 'year')?.value);
+    month = Number(parts.find(p => p.type === 'month')?.value);
+    if (!year || !month) throw new Error('Date parts unavailable');
+  } catch {
+    year = validDate.getFullYear();
+    month = validDate.getMonth() + 1;
+  }
+  if (month >= 4) return `${year}-${String(year + 1).slice(-2)}`;
+  return `${year - 1}-${String(year).slice(-2)}`;
+}
+
+/**
+ * Converts a stored invoice_code to the display format DS/YYYY-YY/NNNN.
+ * INV-2026-0066     →  DS/2026-27/0066
+ * INV-2026-0066-R1  →  DS/2026-27/0066-R1
+ * Already new-format codes are returned unchanged.
+ * Unknown formats (e.g. job codes DS-2026-0117) fall back to the stored code.
+ */
+export function formatInvoiceCodeForDisplay(storedCode: string, invoiceDate?: string): string {
+  if (!storedCode) return storedCode;
+  if (/^DS\/\d{4}-\d{2}\/\d{4,}(-R\d+)?$/i.test(storedCode)) return storedCode;
+  const m = storedCode.match(/^INV-(\d{4})-(\d{4,})(-R\d+)?$/i);
+  if (!m) return storedCode;
+  const fy = getFinancialYear(invoiceDate || `${m[1]}-06-01T00:00:00Z`);
+  return `DS/${fy}/${m[2]}${m[3] || ''}`;
+}
+
 // ─── Items Table Generator ────────────────────────────────────────────────────
 
 const ROW_HEIGHT = 22;           // px per row
@@ -389,8 +433,9 @@ function buildSvgPage(
   const companyAddress = x(trunc(COMPANY.address, 65));
   const companyPhone   = x(COMPANY.phone);
   const companyEmail   = x(COMPANY.email);
+  const companyGst     = COMPANY.gstNumber ? x(COMPANY.gstNumber) : '';
 
-  const invNo   = x(invoiceNo || '—');
+  const invNo   = x(formatInvoiceCodeForDisplay(invoiceNo || '—', invoiceDate));
   const invDate = x(formatDate(invoiceDate));
 
   const clientName    = x(trunc(customerName || 'Walk-in Customer', 40));
@@ -558,10 +603,11 @@ function buildSvgPage(
   <text id="company-tagline" x="160" y="80" font-family="Inter, Roboto, 'Noto Sans', 'Segoe UI', Arial, sans-serif" font-size="10" letter-spacing="1.5" fill="#5b7bb8">${companyTagline}</text>
   <text id="company-address" x="160" y="99" font-family="Inter, Roboto, 'Noto Sans', 'Segoe UI', Arial, sans-serif" font-size="10" fill="#5a5f6e">${companyAddress}</text>
   <text id="company-contact" x="160" y="114" font-family="Inter, Roboto, 'Noto Sans', 'Segoe UI', Arial, sans-serif" font-size="10" fill="#5a5f6e">Ph: ${companyPhone}  |  ${companyEmail}</text>
+  ${companyGst ? `<text id="company-gst" x="160" y="129" font-family="Inter, Roboto, 'Noto Sans', 'Segoe UI', Arial, sans-serif" font-size="10" fill="#5a5f6e">GST NO: <tspan font-weight="700" fill="#1a1a1a">${companyGst}</tspan></text>` : ''}
 
   <line x1="565" y1="36" x2="565" y2="122" stroke="#e4e9f4" stroke-width="1"/>
 
-  <text x="738" y="62" font-family="Inter, Roboto, 'Noto Sans', 'Segoe UI', Arial, sans-serif" font-size="26" font-weight="800" fill="#0b1f6b" text-anchor="end">INVOICE</text>
+  <text x="738" y="62" font-family="Inter, Roboto, 'Noto Sans', 'Segoe UI', Arial, sans-serif" font-size="22" font-weight="800" fill="#0b1f6b" text-anchor="end">TAX INVOICE</text>
   <rect x="626" y="72" width="112" height="3" fill="url(#accentStrip)"/>
   <text id="invoice-no" x="738" y="94" font-family="Inter, Roboto, 'Noto Sans', 'Segoe UI', Arial, sans-serif" font-size="10.5" fill="#3a3f4c" text-anchor="end">INV NO:  <tspan font-weight="700" fill="#1a1a1a">${invNo}</tspan></text>
   <text id="invoice-date" x="738" y="110" font-family="Inter, Roboto, 'Noto Sans', 'Segoe UI', Arial, sans-serif" font-size="10.5" fill="#3a3f4c" text-anchor="end">DATE:  <tspan font-weight="700" fill="#1a1a1a">${invDate}</tspan></text>
@@ -675,6 +721,8 @@ export function renderSvgInvoice(input: SvgInvoiceInput): string {
     };
   }
 
+  const displayInvoiceNo = formatInvoiceCodeForDisplay(input.invoiceNo, input.invoiceDate);
+
   const pages: string[] = [];
   let remaining = [...input.items];
   let pageNum = 0;
@@ -685,7 +733,7 @@ export function renderSvgInvoice(input: SvgInvoiceInput): string {
     const isFirstPage = pageNum === 0;
 
     const pageLabel = pageNum > 0
-      ? `Continued from page ${pageNum} — Invoice ${input.invoiceNo}`
+      ? `Continued from page ${pageNum} — Invoice ${displayInvoiceNo}`
       : undefined;
 
     const svgContent = buildSvgPage(
@@ -715,7 +763,7 @@ export function renderSvgInvoice(input: SvgInvoiceInput): string {
 <html lang="en">
 <head>
   <meta charset="utf-8">
-  <title>Invoice ${input.invoiceNo} — ${COMPANY.name}</title>
+  <title>Invoice ${x(displayInvoiceNo)} — ${COMPANY.name}</title>
   <style>
     * { box-sizing: border-box; margin: 0; padding: 0; }
     @page { size: A4 portrait; margin: 0; }

@@ -1,5 +1,5 @@
 import { Linking, Platform } from 'react-native';
-import { createWhatsAppUrl, createWhatsAppWebUrl } from '@repairshop/shared';
+import { buildWhatsAppLink } from '@repairshop/shared';
 
 /**
  * Universally opens WhatsApp on both native (Android/iOS) and web browsers.
@@ -8,7 +8,7 @@ import { createWhatsAppUrl, createWhatsAppWebUrl } from '@repairshop/shared';
  */
 export async function openWhatsAppChat(phone: string, message: string): Promise<{ success: boolean; error?: string }> {
   if (Platform.OS === 'web') {
-    const webUrl = createWhatsAppWebUrl(phone, message);
+    const webUrl = buildWhatsAppLink(phone, message, { scheme: 'web' });
     if (!webUrl) {
       return { success: false, error: 'Could not format contact number for WhatsApp.' };
     }
@@ -24,7 +24,7 @@ export async function openWhatsAppChat(phone: string, message: string): Promise<
     }
   }
 
-  const nativeUrl = createWhatsAppUrl(phone, message);
+  const nativeUrl = buildWhatsAppLink(phone, message, { scheme: 'native' });
   if (!nativeUrl) {
     return { success: false, error: 'Could not format contact number for WhatsApp.' };
   }
@@ -37,7 +37,7 @@ export async function openWhatsAppChat(phone: string, message: string): Promise<
     }
 
     // Fallback to wa.me if whatsapp:// is unhandled
-    const webFallback = createWhatsAppWebUrl(phone, message);
+    const webFallback = buildWhatsAppLink(phone, message, { scheme: 'web' });
     if (webFallback) {
       await Linking.openURL(webFallback);
       return { success: true };

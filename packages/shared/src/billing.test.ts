@@ -16,6 +16,11 @@ import {
   reverseCalcBillFromGrandTotal,
   amountToWordsIndian,
   formatInvoiceCode,
+  generateLegacyInvoiceCode,
+  generateNewInvoiceCode,
+  getFinancialYear,
+  getInvoiceSearchPatterns,
+  sanitizeInvoiceFilename,
   formatDateKolkata,
   formatInvoiceSerial,
 } from './billing';
@@ -554,10 +559,26 @@ describe('Billing Calculation Engine (@repairshop/shared/billing.ts)', () => {
       expect(amountToWordsIndian(500)).toBe('Five Hundred Rupees Only');
     });
 
-    it('formats sequential, gap-free invoice codes', () => {
-      expect(formatInvoiceCode(1, 2026)).toBe('INV-2026-0001');
-      expect(formatInvoiceCode(42, 2026)).toBe('INV-2026-0042');
-      expect(formatInvoiceCode(1234, 2026)).toBe('INV-2026-1234');
+    it('formats sequential, gap-free legacy and new-format invoice codes', () => {
+      expect(generateLegacyInvoiceCode(1, 2026)).toBe('INV-2026-0001');
+      expect(generateLegacyInvoiceCode(42, 2026)).toBe('INV-2026-0042');
+      expect(generateLegacyInvoiceCode(1234, 2026)).toBe('INV-2026-1234');
+
+      expect(getFinancialYear('2026-04-01T00:00:00Z')).toBe('2026-27');
+      expect(getFinancialYear('2026-03-31T18:29:00Z')).toBe('2025-26');
+      // 2026-03-31 20:00 UTC is 2026-04-01 01:30 IST -> FY 2026-27
+      expect(getFinancialYear('2026-03-31T20:00:00Z')).toBe('2026-27');
+      expect(getFinancialYear('2027-03-15T10:00:00Z')).toBe('2026-27');
+
+      expect(formatInvoiceCode('INV-2026-0066', '2026-11-11T07:38:17Z')).toBe('DS/2026-27/0066');
+      expect(formatInvoiceCode('INV-2026-0066-R1', '2026-11-11T07:38:17Z')).toBe('DS/2026-27/0066-R1');
+      expect(formatInvoiceCode('INV-2026-0010', '2026-02-15T10:00:00Z')).toBe('DS/2025-26/0010');
+      expect(formatInvoiceCode('DS/2026-27/0071', '2026-11-29T10:00:00Z')).toBe('DS/2026-27/0071');
+      expect(formatInvoiceCode('DS-2026-0117', '2026-11-29T10:00:00Z')).toBe('DS-2026-0117');
+
+      expect(generateNewInvoiceCode(71, '2026-11-29T10:00:00Z')).toBe('DS/2026-27/0071');
+      expect(getInvoiceSearchPatterns('DS/2026-27/0066')).toEqual(['%DS/2026-27/0066%', '%-0066%']);
+      expect(sanitizeInvoiceFilename('DS/2026-27/0066')).toBe('DS-2026-27-0066');
     });
 
     it('formats dates strictly in Asia/Kolkata timezone regardless of host timezone', () => {

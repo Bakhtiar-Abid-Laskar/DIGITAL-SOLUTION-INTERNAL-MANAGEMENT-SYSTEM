@@ -7,7 +7,7 @@ import { PageHeader } from "@/components/common/PageHeader";
 import { Card, CardHeader, CardTitle } from "@/components/common/Card";
 import { Button } from "@/components/common/Button";
 import { ErrorState } from "@/components/common/ErrorState";
-import { formatCurrency } from '@repairshop/shared';
+import { formatCurrency, formatInvoiceCode } from '@repairshop/shared';
 import { formatDate } from "@/utils/formatDate";
 import { ArrowLeft, Receipt, CreditCard, Printer } from "lucide-react";
 import { Badge } from "@/components/common/Badge";
@@ -87,7 +87,7 @@ export default function SaleDetailPage({ params }: { params: Promise<{ id: strin
           </Button>
           <PageHeader 
             title={isJob ? "Job Invoice Detail" : "Sale Detail"} 
-            description={invoice.invoice_code}
+            description={formatInvoiceCode(invoice.invoice_code, invoice.created_at)}
           />
         </div>
         <Button

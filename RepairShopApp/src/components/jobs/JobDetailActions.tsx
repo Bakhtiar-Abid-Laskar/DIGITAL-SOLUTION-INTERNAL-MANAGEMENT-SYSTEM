@@ -11,14 +11,15 @@ import { useAuth } from '../../context/AuthContext';
 import { useToast } from '../../context/ToastContext';
 import { printJobCard } from '../../lib/jobCardService';
 import { openWhatsAppChat } from '../../utils/openWhatsAppChat';
-import { canPerformJobAction, resolveJobBillingState } from '@repairshop/shared';
+import { buildWhatsAppMessage, canPerformJobAction, resolveJobBillingState, WhatsAppEventType } from '@repairshop/shared';
 import { Job, JobMaterial } from '../../types/job';
 
 export interface ExistingInvoiceSummary {
   id: string;
-  invoice_number?: string | null;
+  invoice_code?: string | null;
+  grand_total?: number | string | null;
+  amount_paid?: number | string | null;
   status?: string | null;
-  payment_status?: string | null;
 }
 
 export interface JobDetailActionsProps {
@@ -86,7 +87,18 @@ export default function JobDetailActions({
       return;
     }
 
-    const msg = `Hello ${job.customer_name}, your device for Job ${job.job_code} is ready for pickup. Please visit RepairShop with your receipt. Thank you.`;
+    const grandTotal = existingInvoice?.grand_total ? Number(existingInvoice.grand_total) : undefined;
+    const balanceDue = grandTotal && grandTotal > 0
+      ? Math.max(0, grandTotal - Number(existingInvoice?.amount_paid || 0))
+      : undefined;
+
+    const msg = buildWhatsAppMessage(WhatsAppEventType.READY_FOR_PICKUP, {
+      customerName: job.customer_name,
+      jobCode: job.job_code,
+      device: job.device_type_id || (job as any).device_type,
+      grandTotal,
+      balanceDue,
+    });
     const res = await openWhatsAppChat(job.customer_contact, msg);
     if (!res.success) {
       showToast({

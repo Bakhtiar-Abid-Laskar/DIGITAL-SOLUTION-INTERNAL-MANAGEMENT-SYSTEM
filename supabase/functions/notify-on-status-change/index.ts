@@ -4,6 +4,7 @@ import { serve } from "https://deno.land/std@0.168.0/http/server.ts"
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.45.4'
 import { sendPushNotification, authorizeEdgeRequest } from '../_shared/notifications.ts'
 import { sendCustomerWhatsApp } from '../_shared/whatsappClient.ts'
+import { buildWhatsAppMessage, WhatsAppEventType } from '../_shared/whatsappTemplates.ts'
 
 declare const Deno: any;
 
@@ -130,33 +131,34 @@ serve(async (req: Request) => {
 
         // 3. Automated Customer WhatsApp Notifications
         if (newJob.customer_contact) {
-          const customerName = newJob.customer_name || 'Customer';
+          const deviceLabel = newJob.device_type_id || newJob.device_type;
 
           if (newJob.status === 'Completed') {
-            // Check if an invoice or billing amount exists
-            let totalNotice = '';
+            // Check if an invoice exists to include bill total and balance due
+            let grandTotal: number | undefined;
+            let balanceDue: number | undefined;
             try {
               const { data: inv } = await supabase
                 .from('invoices')
-                .select('grand_total')
+                .select('grand_total, amount_paid')
                 .eq('job_id', newJob.id)
                 .maybeSingle();
 
               if (inv?.grand_total && Number(inv.grand_total) > 0) {
-                totalNotice = `\n💰 *Total Amount:* ₹${Number(inv.grand_total).toFixed(2)}\n`;
+                grandTotal = Number(inv.grand_total);
+                balanceDue = Math.max(0, grandTotal - Number(inv.amount_paid || 0));
               }
             } catch (_) {
               // Non-critical, continue without total
             }
 
-            const feedbackUrl = `https://digitalsolution.app/feedback?job=${newJob.id}`;
-
-            const readyMsg = `Hello ${customerName},\n\n` +
-              `🎉 Great news! Your device for Job *${newJob.job_code}* has been successfully repaired and is *READY FOR PICKUP*.\n` +
-              totalNotice +
-              `\n⭐ *Customer Feedback:* ${feedbackUrl}\n\n` +
-              `Please visit *Digital Solution* during shop hours with your intake receipt to collect your device.\n\n` +
-              `Thank you for trusting Digital Solution!`;
+            const readyMsg = buildWhatsAppMessage(WhatsAppEventType.READY_FOR_PICKUP, {
+              customerName: newJob.customer_name,
+              jobCode: newJob.job_code,
+              device: deviceLabel,
+              grandTotal,
+              balanceDue,
+            });
 
             await sendCustomerWhatsApp(supabase, {
               phone: newJob.customer_contact,
@@ -168,7 +170,7 @@ serve(async (req: Request) => {
 
           } else if (newJob.status === 'Delivered') {
             // Customer collected device -> Send Google Form Review Link
-            let reviewUrl = 'https://forms.gle/RepairShopReview';
+            let reviewUrl: string | undefined;
             try {
               const { data: ws } = await supabase
                 .from('whatsapp_settings')
@@ -182,11 +184,11 @@ serve(async (req: Request) => {
               }
             } catch (_) {}
 
-            const reviewMsg = `Hello ${customerName},\n\n` +
-              `Thank you for collecting your device for Job *${newJob.job_code}* from *Digital Solution*!\n\n` +
-              `We hope you are delighted with the service. We would greatly appreciate 30 seconds of your time to share your feedback on our Google Form:\n\n` +
-              `⭐ *Google Review Link:* ${reviewUrl}\n\n` +
-              `Your feedback helps us continuously improve. Have a wonderful day!`;
+            const reviewMsg = buildWhatsAppMessage(WhatsAppEventType.REVIEW_REQUEST, {
+              customerName: newJob.customer_name,
+              jobCode: newJob.job_code,
+              reviewUrl,
+            });
 
             await sendCustomerWhatsApp(supabase, {
               phone: newJob.customer_contact,
@@ -197,10 +199,11 @@ serve(async (req: Request) => {
             });
 
           } else if (newJob.status === 'Waiting for Materials') {
-            const partsMsg = `Hello ${customerName},\n\n` +
-              `Update on your repair Job *${newJob.job_code}*:\n` +
-              `Our technician has inspected your device and ordered required replacement parts. Work will resume immediately upon their arrival.\n\n` +
-              `We will keep you updated. Digital Solution.`;
+            const partsMsg = buildWhatsAppMessage(WhatsAppEventType.JOB_WAITING_MATERIALS, {
+              customerName: newJob.customer_name,
+              jobCode: newJob.job_code,
+              device: deviceLabel,
+            });
 
             await sendCustomerWhatsApp(supabase, {
               phone: newJob.customer_contact,
@@ -211,10 +214,11 @@ serve(async (req: Request) => {
             });
 
           } else if (newJob.status === 'In Progress') {
-            const progressMsg = `Hello ${customerName},\n\n` +
-              `Update on your repair Job *${newJob.job_code}*:\n` +
-              `Our technician has begun active repair work on your device. We will notify you as soon as testing and repairs are complete.\n\n` +
-              `Thank you for your patience! Digital Solution.`;
+            const progressMsg = buildWhatsAppMessage(WhatsAppEventType.JOB_IN_PROGRESS, {
+              customerName: newJob.customer_name,
+              jobCode: newJob.job_code,
+              device: deviceLabel,
+            });
 
             await sendCustomerWhatsApp(supabase, {
               phone: newJob.customer_contact,

@@ -2,6 +2,8 @@
 // Handles customer-only automated notifications, E.164 phone formatting,
 // document/PDF invoice attachments, Google Review links, and message audit logs.
 
+import { normalizePhoneForWhatsApp } from './whatsappTemplates.ts';
+
 declare const Deno: any;
 
 export interface WhatsAppSendOptions {
@@ -31,31 +33,7 @@ export interface WhatsAppSendOptions {
  * Output format: E.164 digits without "+" (e.g. "919876543210").
  */
 export function formatPhoneForWhatsApp(input?: string | null): string | null {
-  if (!input || typeof input !== 'string') return null;
-  const digits = input.replace(/\D/g, '');
-  if (!digits) return null;
-
-  // 10-digit Indian mobile (starts with 6, 7, 8, 9)
-  if (digits.length === 10 && /^[6-9]/.test(digits)) {
-    return `91${digits}`;
-  }
-
-  // 11-digit starting with 0 (e.g. 09876543210)
-  if (digits.length === 11 && digits.startsWith('0') && /^[6-9]/.test(digits.slice(1))) {
-    return `91${digits.slice(1)}`;
-  }
-
-  // 12-digit already with 91 country code
-  if (digits.length === 12 && digits.startsWith('91') && /^[6-9]/.test(digits.slice(2))) {
-    return digits;
-  }
-
-  // Generic international fallback (minimum 10 digits)
-  if (digits.length >= 10 && digits.length <= 15) {
-    return digits;
-  }
-
-  return null;
+  return normalizePhoneForWhatsApp(input);
 }
 
 /**

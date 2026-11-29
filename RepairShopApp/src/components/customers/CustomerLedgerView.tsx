@@ -29,7 +29,7 @@ import * as Sharing from 'expo-sharing';
 import { AppPressable } from '../common/AppPressable';
 import { supabase } from '../../lib/supabase';
 import { colors, spacing, typography, radius, shadow } from '../../tokens';
-import { Customer, formatCurrency } from '@repairshop/shared';
+import { Customer, formatCurrency, formatInvoiceCode } from '@repairshop/shared';
 import Button from '../common/Button';
 import { useToast } from '../../context/ToastContext';
 
@@ -254,7 +254,7 @@ export default function CustomerLedgerView({ customer }: CustomerLedgerViewProps
             rowId: p.id,
             invoiceId: inv.id,
             customerName: customer.name,
-            invoiceCode: inv.invoice_code || '—',
+            invoiceCode: formatInvoiceCode(inv.invoice_code, inv.created_at) || '—',
             jobCode: (inv.jobs as any)?.job_code || 'Direct Sale',
             totalAmount: grandTotal,
             paymentDate: p.created_at,
@@ -275,7 +275,7 @@ export default function CustomerLedgerView({ customer }: CustomerLedgerViewProps
             rowId: `legacy-${inv.id}`,
             invoiceId: inv.id,
             customerName: customer.name,
-            invoiceCode: inv.invoice_code || '—',
+            invoiceCode: formatInvoiceCode(inv.invoice_code, inv.created_at) || '—',
             jobCode: (inv.jobs as any)?.job_code || 'Direct Sale',
             totalAmount: grandTotal,
             paymentDate: inv.created_at,
@@ -292,7 +292,7 @@ export default function CustomerLedgerView({ customer }: CustomerLedgerViewProps
             rowId: `unpaid-${inv.id}`,
             invoiceId: inv.id,
             customerName: customer.name,
-            invoiceCode: inv.invoice_code || '—',
+            invoiceCode: formatInvoiceCode(inv.invoice_code, inv.created_at) || '—',
             jobCode: (inv.jobs as any)?.job_code || 'Direct Sale',
             totalAmount: grandTotal,
             paymentDate: null,
@@ -573,7 +573,7 @@ export default function CustomerLedgerView({ customer }: CustomerLedgerViewProps
               <View style={styles.invoiceGroupHeader}>
                 <View>
                   <View style={styles.invoiceCodeRow}>
-                    <Text style={styles.invoiceCodeText}>{invoice.invoice_code || 'Invoice'}</Text>
+                    <Text style={styles.invoiceCodeText}>{formatInvoiceCode(invoice.invoice_code, invoice.created_at) || 'Invoice'}</Text>
                     <Text style={styles.invoiceDateText}>• {formatDate(invoice.created_at)}</Text>
                   </View>
                   <Text style={styles.invoiceJobText}>

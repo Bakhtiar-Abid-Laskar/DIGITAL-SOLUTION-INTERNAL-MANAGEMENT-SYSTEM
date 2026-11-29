@@ -7,7 +7,7 @@ import { Select } from "@/components/common/Select";
 import { Textarea } from "@/components/common/Textarea";
 import { StatusBadge } from "@/components/common/StatusBadge";
 import { PriorityBadge } from "@/components/common/PriorityBadge";
-import { Save, X, Edit, MessageCircle, Mail } from "lucide-react";
+import { Save, X, Edit } from "lucide-react";
 import { supabase } from "@/lib/supabase";
 import { useToast } from "@/components/common/ToastProvider";
 
@@ -88,19 +88,6 @@ export function JobInfoCard({
     } catch (err: any) {
       showToast(err.message, "error");
     }
-  };
-
-  const handleSendWhatsApp = () => {
-    if (!job) return;
-    const phone = job.customer_contact.replace(/\D/g, '');
-    const number = phone.length === 10 ? `91${phone}` : phone;
-    
-    let text = `Hello ${job.customer_name}, this is regarding your job ${job.job_code} at RepairShop. `;
-    if (billing) {
-      text += `Your total bill is ₹${billing.grand_total.toFixed(2)}. Status: ${billing.is_paid ? 'Paid' : 'Unpaid'}.`;
-    }
-    
-    window.open(`https://wa.me/${number}?text=${encodeURIComponent(text)}`, '_blank');
   };
 
   if (isEditing) {

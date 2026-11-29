@@ -452,7 +452,19 @@ Deno.serve(async (req: Request) => {
         newRow.getCell(1).value = customer.name;
         newRow.getCell(1).alignment = { vertical: 'middle', horizontal: 'left' };
 
-        newRow.getCell(2).value = inv.invoice_code || '—';
+        const displayInvCode = (() => {
+          const code = inv.invoice_code || '';
+          if (!code) return '—';
+          const m = code.match(/^INV-(\d{4})-(\d{4,})(-R\d+)?$/i);
+          if (!m) return code;
+          const d = new Date(inv.created_at || `${m[1]}-06-01T00:00:00Z`);
+          const parts = new Intl.DateTimeFormat('en-US', { timeZone: 'Asia/Kolkata', year: 'numeric', month: 'numeric' }).formatToParts(isNaN(d.getTime()) ? new Date() : d);
+          const yr = Number(parts.find(p => p.type === 'year')?.value) || Number(m[1]);
+          const mo = Number(parts.find(p => p.type === 'month')?.value) || 6;
+          const fyStart = mo >= 4 ? yr : yr - 1;
+          return `DS/${fyStart}-${String(fyStart + 1).slice(-2)}/${m[2]}${m[3] || ''}`;
+        })();
+        newRow.getCell(2).value = displayInvCode;
         newRow.getCell(2).alignment = { vertical: 'middle', horizontal: 'left' };
         if (isSettled) newRow.getCell(2).font = { name: 'Arial', size: 10, bold: true };
 

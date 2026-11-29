@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { View, Text, TextInput, StyleSheet, ScrollView, Linking } from 'react-native';
+import { View, Text, TextInput, StyleSheet, ScrollView } from 'react-native';
 import { useNavigation } from '@react-navigation/native';
 
 
@@ -13,8 +13,10 @@ import { useToast } from '../../context/ToastContext';
 import { usePdfGenerator } from '../../context/PdfProgressContext';
 import { useAppConfig } from '../../context/AppConfigContext';
 import {
-  createWhatsAppUrl,
+  buildWhatsAppMessage,
   formatCurrency,
+  formatInvoiceCode,
+  WhatsAppEventType,
   calculateBillingTotals,
   reverseCalcBillFromGrandTotal,
   LineItem,
@@ -59,6 +61,7 @@ type CreatedSale = {
   sale_code: string;
   created_at: string;
   total_amount: number;
+  amount_paid?: number;
   customer_name: string;
   customer_contact: string;
   customer_gstin?: string | null;
@@ -284,11 +287,21 @@ export default function NewSaleScreen() {
 
   const handleWhatsAppInvoice = async () => {
     if (!createdSale) return;
-    const roundOff = billingTotals.roundOff;
-    const roundOffStr = roundOff !== 0
-      ? `\nRound Off: ${roundOff > 0 ? '+' : ''}${formatCurrency(roundOff)}`
-      : '';
-    const msg = `Hello ${form.customer_name.trim()}, your Digital Solution itemized invoice for Sale ${createdSale.sale_code} is ready.\n\nSubtotal: ${formatCurrency(subtotal)}\nTax: ${formatCurrency(totalTax)}${roundOffStr}\n*Grand Total: ${formatCurrency(createdSale.total_amount || grandTotal)}*\n\nThank you for choosing Digital Solution.`;
+    const total = Number(createdSale.total_amount || grandTotal);
+    const amountPaid = createdSale.amount_paid !== undefined ? Number(createdSale.amount_paid) : total;
+    const balanceDue = Math.max(0, total - amountPaid);
+
+    const msg = buildWhatsAppMessage(WhatsAppEventType.INVOICE_READY, {
+      customerName: form.customer_name,
+      invoiceCode: createdSale.sale_code,
+      invoiceDate: createdSale.created_at,
+      subtotal,
+      taxAmount: totalTax,
+      roundOff: billingTotals.roundOff,
+      grandTotal: total,
+      amountPaid,
+      balanceDue,
+    });
     const res = await openWhatsAppChat(form.customer_contact.trim(), msg);
     if (!res.success) {
       showToast({ title: 'WhatsApp Error', message: res.error || 'Could not open WhatsApp.', type: 'error' });
@@ -390,9 +403,10 @@ export default function NewSaleScreen() {
 
       setCreatedSale({
         id: data.invoice_id,
-        sale_code: data.invoice_code,
+        sale_code: formatInvoiceCode(data.invoice_code, new Date()),
         created_at: new Date().toISOString(),
         total_amount: grandTotal,
+        amount_paid: enteredAmountPaid,
         customer_name: form.customer_name.trim(),
         customer_contact: form.customer_contact.trim(),
         customer_gstin: form.customer_gstin.trim() || null,

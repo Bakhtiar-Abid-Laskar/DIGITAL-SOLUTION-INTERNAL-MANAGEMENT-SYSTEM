@@ -14,7 +14,7 @@
 // Drive folder structure: Invoices/{YYYY}/{Month}/
 // Drive filename: invoice-RS-2026-0001.html  or  sale-SALE-2026-0001.html
 
-import { renderSvgInvoice } from './svgTemplate.ts';
+import { renderSvgInvoice, formatInvoiceCodeForDisplay } from './svgTemplate.ts';
 import type { SvgLineItem, SvgTotals, SvgInvoiceInput } from './svgTemplate.ts';
 // @ts-ignore
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.45.4';
@@ -350,7 +350,7 @@ Deno.serve(async (req: Request) => {
 
   if (hasRef) {
     try {
-      const refCode = invoiceInput.invoiceNo;
+      const refCode = formatInvoiceCodeForDisplay(invoiceInput.invoiceNo, invoiceInput.invoiceDate);
       const { driveLink: dl, fileId } = await uploadToDrive(
         html,
         invoiceInput.invoiceDate,
@@ -387,7 +387,7 @@ Deno.serve(async (req: Request) => {
               invoiceId: body.invoiceId,
               saleId: body.saleId,
               docType: body.docType,
-              filename: `${body.docType}-${sanitizeFilenameSegment(invoiceInput.invoiceNo)}.html`,
+              filename: `${body.docType}-${sanitizeFilenameSegment(formatInvoiceCodeForDisplay(invoiceInput.invoiceNo, invoiceInput.invoiceDate))}.html`,
               htmlContent: html,
               year: new Date(invoiceInput.invoiceDate).getFullYear(),
               month: new Date(invoiceInput.invoiceDate).getMonth() + 1,

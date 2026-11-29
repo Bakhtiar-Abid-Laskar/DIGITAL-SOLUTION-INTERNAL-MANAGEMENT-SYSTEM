@@ -12,7 +12,7 @@ import {
   FileSpreadsheet
 } from 'lucide-react';
 import { supabase } from '@/lib/supabase';
-import { Customer, formatCurrency } from '@repairshop/shared';
+import { Customer, formatCurrency, formatInvoiceCode } from '@repairshop/shared';
 import { formatDate } from '@/utils/formatDate';
 import { Button } from '@/components/common/Button';
 import { Badge } from '@/components/common/Badge';
@@ -253,7 +253,7 @@ export function CustomerLedgerTab({ customer }: CustomerLedgerTabProps) {
             rowId: p.id,
             invoiceId: inv.id,
             customerName: customer.name,
-            invoiceCode: inv.invoice_code || '—',
+            invoiceCode: formatInvoiceCode(inv.invoice_code, inv.created_at) || '—',
             jobCode: (inv.jobs as any)?.job_code || 'Direct Sale',
             totalAmount: grandTotal,
             paymentDate: p.created_at,
@@ -277,7 +277,7 @@ export function CustomerLedgerTab({ customer }: CustomerLedgerTabProps) {
             rowId: `legacy-${inv.id}`,
             invoiceId: inv.id,
             customerName: customer.name,
-            invoiceCode: inv.invoice_code || '—',
+            invoiceCode: formatInvoiceCode(inv.invoice_code, inv.created_at) || '—',
             jobCode: (inv.jobs as any)?.job_code || 'Direct Sale',
             totalAmount: grandTotal,
             paymentDate: inv.created_at,
@@ -295,7 +295,7 @@ export function CustomerLedgerTab({ customer }: CustomerLedgerTabProps) {
             rowId: `unpaid-${inv.id}`,
             invoiceId: inv.id,
             customerName: customer.name,
-            invoiceCode: inv.invoice_code || '—',
+            invoiceCode: formatInvoiceCode(inv.invoice_code, inv.created_at) || '—',
             jobCode: (inv.jobs as any)?.job_code || 'Direct Sale',
             totalAmount: grandTotal,
             paymentDate: null,
@@ -643,7 +643,7 @@ export function CustomerLedgerTab({ customer }: CustomerLedgerTabProps) {
                         <div className="flex items-center justify-between">
                           <div className="flex items-center gap-2">
                             <span className="font-mono text-admin-text-primary font-bold">
-                              {invoice.invoice_code || 'Invoice'}
+                              {formatInvoiceCode(invoice.invoice_code, invoice.created_at) || 'Invoice'}
                             </span>
                             <span className="text-admin-text-muted">•</span>
                             <span>Date: {formatDate(invoice.created_at)}</span>

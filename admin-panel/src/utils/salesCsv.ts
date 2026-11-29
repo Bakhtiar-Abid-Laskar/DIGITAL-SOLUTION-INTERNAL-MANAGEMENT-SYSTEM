@@ -1,4 +1,5 @@
 import { Sale } from '@/types/sales';
+import { formatInvoiceCode } from '@repairshop/shared';
 
 export const exportSalesToCSV = (sales: Sale[]) => {
   const headers = [
@@ -17,7 +18,7 @@ export const exportSalesToCSV = (sales: Sale[]) => {
   ];
 
   const rows = sales.map((sale) => [
-    sale.sale_code,
+    (sale as any).invoice_code ? formatInvoiceCode((sale as any).invoice_code, sale.created_at) : sale.sale_code,
     `"${sale.customer_name}"`,
     `"${sale.customer_contact}"`,
     sale.status,

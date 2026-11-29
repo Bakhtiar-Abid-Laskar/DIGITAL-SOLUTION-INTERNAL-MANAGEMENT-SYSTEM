@@ -14,7 +14,7 @@ const RevenueChart = dynamic(() => import('@/components/dashboard/RevenueChart')
   ssr: false,
   loading: () => <div className="h-[280px] w-full animate-pulse rounded-lg bg-slate-100" />
 });
-import { formatCurrency, useDebounceValue } from '@repairshop/shared';
+import { formatCurrency, formatInvoiceCode, useDebounceValue } from '@repairshop/shared';
 import { formatDate } from '@/utils/formatDate';
 import { useToast } from "@/components/common/ToastProvider";
 import { Pagination } from "@/components/common/Pagination";
@@ -349,7 +349,7 @@ export default function ReportsPage() {
         revenueData.recentBills.map(b => {
           const labourTotal = b.invoice_items?.filter(isLabour).reduce((sum: number, i: any) => sum + Number(i.line_total || (i.quantity * i.selling_rate) || 0), 0) || 0;
           const partsTotal = b.invoice_items?.filter((i: any) => !isLabour(i)).reduce((sum: number, i: any) => sum + Number(i.line_total || (i.quantity * i.selling_rate) || 0), 0) || 0;
-          return `"${b.jobs?.job_code || b.invoice_code}","${b.jobs?.customer_name || b.customer_name}",${b.grand_total},${labourTotal},${partsTotal},${b.status === 'paid'},"${b.created_at}"`;
+          return `"${b.jobs?.job_code || formatInvoiceCode(b.invoice_code, b.created_at)}","${b.jobs?.customer_name || b.customer_name}",${b.grand_total},${labourTotal},${partsTotal},${b.status === 'paid'},"${b.created_at}"`;
         }).join("\n");
     }
 
@@ -676,7 +676,7 @@ export default function ReportsPage() {
                         ) : (
                           revenueData.recentBills.map(bill => (
                             <tr key={bill.id} className="hover:bg-admin-bg-hover transition-colors">
-                                <td className="px-6 py-4 font-mono font-bold text-xs text-admin-text-primary">{bill.jobs?.job_code || bill.invoice_code}</td>
+                                <td className="px-6 py-4 font-mono font-bold text-xs text-admin-text-primary">{bill.jobs?.job_code || formatInvoiceCode(bill.invoice_code, bill.created_at)}</td>
                               <td className="px-6 py-4 text-admin-text-secondary">{bill.jobs?.customer_name || bill.customer_name}</td>
                               <td className="px-6 py-4 text-admin-text-muted text-xs">{formatDate(bill.created_at)}</td>
                               <td className="px-6 py-4 font-bold text-admin-text-primary text-right">{formatCurrency(bill.grand_total || 0)}</td>

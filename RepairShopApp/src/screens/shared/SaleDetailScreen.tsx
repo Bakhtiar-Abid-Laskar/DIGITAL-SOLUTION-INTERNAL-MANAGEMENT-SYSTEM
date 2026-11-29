@@ -1,11 +1,11 @@
 import React, { useState, useCallback } from 'react';
-import { View, StyleSheet, Text, ScrollView, ActivityIndicator, Linking } from 'react-native';
+import { View, StyleSheet, Text, ScrollView, ActivityIndicator } from 'react-native';
 import { useRoute, useFocusEffect } from '@react-navigation/native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { supabase } from '../../lib/supabase';
 import AppHeader from '../../components/common/AppHeader';
 import { colors, radius, spacing, typography, shadow } from '../../tokens';
-import { formatCurrency, formatDate, createWhatsAppUrl } from '@repairshop/shared';
+import { buildWhatsAppMessage, formatCurrency, formatDate, formatInvoiceCode, WhatsAppEventType } from '@repairshop/shared';
 import { openWhatsAppChat } from '../../utils/openWhatsAppChat';
 import ErrorState from '../../components/common/ErrorState';
 import PaymentRecordingBox from '../../components/billing/PaymentRecordingBox';
@@ -76,7 +76,21 @@ export default function SaleDetailScreen() {
 
   const handleWhatsApp = async () => {
     if (!invoice) return;
-    const msg = `Hello ${invoice.customer_name || 'Customer'}, your Digital Solution invoice ${invoice.invoice_code} is ready.\n\nGrand Total: ₹${Number(invoice.grand_total || 0).toFixed(2)}\nAmount Paid: ₹${Number(invoice.amount_paid || 0).toFixed(2)}\nBalance Due: ₹${Math.max(0, Number(invoice.grand_total || 0) - Number(invoice.amount_paid || 0)).toFixed(2)}\n\nThank you for choosing Digital Solution.`;
+    const grandTotal = Number(invoice.grand_total || 0);
+    const amountPaid = Number(invoice.amount_paid || 0);
+    const balanceDue = Math.max(0, grandTotal - amountPaid);
+
+    const msg = buildWhatsAppMessage(WhatsAppEventType.INVOICE_READY, {
+      customerName: invoice.customer_name,
+      invoiceCode: formatInvoiceCode(invoice.invoice_code, invoice.created_at),
+      invoiceDate: invoice.created_at,
+      subtotal: invoice.subtotal,
+      taxAmount: invoice.total_tax,
+      roundOff: invoice.round_off,
+      grandTotal,
+      amountPaid,
+      balanceDue,
+    });
     const res = await openWhatsAppChat(invoice.customer_contact || '', msg);
     if (!res.success) {
       showToast({ title: 'WhatsApp Error', message: res.error || 'Could not open WhatsApp.', type: 'error' });
@@ -113,7 +127,7 @@ export default function SaleDetailScreen() {
         {/* Header section */}
         <View style={styles.card}>
           <View style={styles.rowBetween}>
-            <Text style={styles.codeText}>{invoice.invoice_code}</Text>
+            <Text style={styles.codeText}>{formatInvoiceCode(invoice.invoice_code, invoice.created_at)}</Text>
             <StatusBadge status={invoice.status === 'paid' ? 'Completed' : (invoice.status === 'cancelled' ? 'Urgent' : 'Waiting')} />
           </View>
           <Text style={styles.dateText}>{formatDate(invoice.created_at)}</Text>

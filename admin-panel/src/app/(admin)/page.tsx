@@ -20,7 +20,7 @@ import {
   UserCheck,
   Wrench,
 } from "lucide-react";
-import { formatCurrency, Job, getDateIST, getAttendanceDateIST } from "@repairshop/shared";
+import { formatCurrency, formatInvoiceCode, Job, getDateIST, getAttendanceDateIST } from "@repairshop/shared";
 import { supabase } from "@/lib/supabase";
 import { useAuth } from "@/context/AuthContext";
 import { useToast } from "@/components/common/ToastProvider";
@@ -400,7 +400,7 @@ export default function OverviewPage() {
       })),
       ...pendingInvoices.map((invoice) => ({
         id: `invoice-${invoice.id}`,
-        label: `${invoice.invoice_code} payment pending`,
+        label: `${formatInvoiceCode(invoice.invoice_code, invoice.created_at)} payment pending`,
         detail: `${invoice.customer_name} · ${formatCurrency(numberValue(invoice.grand_total))}`,
         href: "/sales?status=draft",
         tone: "critical" as const,
@@ -446,7 +446,7 @@ export default function OverviewPage() {
       })),
       ...data.invoices.slice(0, 5).map((invoice) => ({
         id: `invoice-${invoice.id}`,
-        label: `${invoice.invoice_code} · ${invoice.status}`,
+        label: `${formatInvoiceCode(invoice.invoice_code, invoice.created_at)} · ${invoice.status}`,
         detail: `${formatCurrency(numberValue(invoice.grand_total))} invoice`,
         time: invoice.paid_at || invoice.created_at,
         href: "/sales",

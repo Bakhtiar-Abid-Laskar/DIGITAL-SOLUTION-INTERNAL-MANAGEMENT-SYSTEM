@@ -30,7 +30,7 @@ import { Select } from "@/components/common/Select";
 import { Textarea } from "@/components/common/Textarea";
 import { ErrorState } from "@/components/common/ErrorState";
 import { EmptyState } from "@/components/common/EmptyState";
-import { formatCurrency, useDebounceValue } from '@repairshop/shared';
+import { formatCurrency, formatInvoiceCode, buildWhatsAppLink, buildWhatsAppMessage, WhatsAppEventType, useDebounceValue } from '@repairshop/shared';
 import { formatDate } from "@/utils/formatDate";
 import { useToast } from "@/components/common/ToastProvider";
 import { Skeleton } from "@/components/common/Skeleton";
@@ -124,7 +124,7 @@ function parsePendingInvoicesToGroups(rows: any[]): CustomerPendingGroup[] {
       group.invoices.push({
         id: inv.id,
         type: isJob ? 'Job' : 'Sale',
-        reference: (isJob && (inv.jobs?.job_code || inv.job_code)) ? (inv.jobs?.job_code || inv.job_code) : inv.invoice_code,
+        reference: (isJob && (inv.jobs?.job_code || inv.job_code)) ? (inv.jobs?.job_code || inv.job_code) : formatInvoiceCode(inv.invoice_code, inv.created_at),
         grand_total: total,
         amount_paid: paid,
         balance: balance,
@@ -289,16 +289,21 @@ export default function PendingPaymentsPage() {
       showToast("No contact number available for this customer.", "error");
       return;
     }
+    const reminderPayload = {
+      customerName,
+      reference: invoice.reference,
+      totalAmount: invoice.grand_total,
+      balanceDue: invoice.balance,
+    };
+    const msg = buildWhatsAppMessage(WhatsAppEventType.PAYMENT_PENDING, reminderPayload);
+
     try {
       showToast(`Sending WhatsApp reminder to ${customerName}...`, 'info');
       const { data, error } = await supabase.functions.invoke('notify-on-finance-event', {
         body: {
           action: 'SEND_PENDING_REMINDER',
           phone: customerContact,
-          customerName: customerName,
-          reference: invoice.reference,
-          balanceDue: invoice.balance,
-          totalAmount: invoice.grand_total,
+          ...reminderPayload,
           jobId: invoice.type === 'Job' ? invoice.id : undefined,
           saleId: invoice.type === 'Sale' ? invoice.id : undefined,
         }
@@ -307,13 +312,17 @@ export default function PendingPaymentsPage() {
       if (!error && data?.success) {
         showToast(`WhatsApp reminder sent to ${customerName}`, 'success');
       } else {
-        const text = `Hello ${customerName}, a payment of ₹${invoice.balance.toFixed(2)} is pending for ${invoice.reference}. Please arrange payment at your earliest convenience. Thank you.`;
-        window.open(`https://wa.me/${customerContact.replace(/\D/g, '')}?text=${encodeURIComponent(text)}`, '_blank');
-        showToast('Opened WhatsApp chat draft', 'info');
+        const url = buildWhatsAppLink(customerContact, msg);
+        if (url) {
+          window.open(url, '_blank', 'noopener,noreferrer');
+          showToast('Opened WhatsApp chat draft', 'info');
+        } else {
+          showToast('Invalid customer contact number for WhatsApp.', 'error');
+        }
       }
     } catch {
-      const text = `Hello ${customerName}, a payment of ₹${invoice.balance.toFixed(2)} is pending for ${invoice.reference}. Please arrange payment at your earliest convenience. Thank you.`;
-      window.open(`https://wa.me/${customerContact.replace(/\D/g, '')}?text=${encodeURIComponent(text)}`, '_blank');
+      const url = buildWhatsAppLink(customerContact, msg);
+      if (url) window.open(url, '_blank', 'noopener,noreferrer');
     }
   }, [showToast]);
 

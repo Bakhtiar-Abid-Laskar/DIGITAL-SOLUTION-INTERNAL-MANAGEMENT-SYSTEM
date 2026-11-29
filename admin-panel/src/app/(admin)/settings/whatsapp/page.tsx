@@ -116,7 +116,7 @@ export default function WhatsAppSettingsPage() {
           reference: 'WhatsApp Integration Test',
           balanceDue: 100,
           totalAmount: 100,
-          dueDate: new Date().toLocaleDateString(),
+          dueDate: new Date().toISOString(),
         }
       });
       

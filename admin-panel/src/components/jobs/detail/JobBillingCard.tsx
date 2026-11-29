@@ -4,7 +4,7 @@ import { Card } from "@/components/common/Card";
 import { Button } from "@/components/common/Button";
 import { Input } from "@/components/common/Input";
 import { Save, Printer, Wrench, Package, Hash, Tag, MessageCircle, AlertCircle } from "lucide-react";
-import { formatCurrency, createWhatsAppWebUrl, calculateBillingTotals, forwardCalcLine, reverseCalcLineFromTotal, recalcBill, reverseCalcBillFromGrandTotal, LineItem } from '@repairshop/shared';
+import { formatCurrency, formatInvoiceCode, buildWhatsAppLink, buildWhatsAppMessage, WhatsAppEventType, calculateBillingTotals, forwardCalcLine, reverseCalcLineFromTotal, recalcBill, reverseCalcBillFromGrandTotal, LineItem } from '@repairshop/shared';
 import { supabase } from "@/lib/supabase";
 import { useToast } from "@/components/common/ToastProvider";
 import { PaymentRecordingBox } from "@/components/billing/PaymentRecordingBox";
@@ -321,7 +321,7 @@ export function JobBillingCard({
       isOpen: true,
       title: isPaid ? 'Issue Revised Invoice?' : 'Confirm Billing Statement',
       message: isPaid
-        ? `This invoice is paid and finalized. Saving changes will issue a revised invoice (e.g. ${billing.invoice_code}-R1) and mark the original invoice as amended. Grand Total: ${formatCurrency(grandTotalPreview)}. Continue?`
+        ? `This invoice is paid and finalized. Saving changes will issue a revised invoice (e.g. ${formatInvoiceCode(billing.invoice_code, billing.created_at)}-R1) and mark the original invoice as amended. Grand Total: ${formatCurrency(grandTotalPreview)}. Continue?`
         : `Save itemized billing for job ${jobCode}? Grand Total: ${formatCurrency(grandTotalPreview)}.`,
       isDestructive: false,
       onConfirm: async () => {
@@ -351,7 +351,7 @@ export function JobBillingCard({
       });
 
       const inlineInvoiceData = {
-        invoiceNo: billing?.invoice_code || jobCode || 'INV',
+        invoiceNo: billing?.invoice_code ? formatInvoiceCode(billing.invoice_code, billing.created_at) : (jobCode || 'INV'),
         invoiceDate: billing?.created_at || job?.created_at || new Date().toISOString(),
         customerName: job?.customer_name || 'Walk-in Customer',
         customerAddress: job?.customer_address || '—',
@@ -397,12 +397,28 @@ export function JobBillingCard({
     const finalRoundOff = billing?.round_off !== undefined && billing?.round_off !== null
       ? Number(billing.round_off)
       : (billingTotals.roundOff ?? 0);
-    const roundOffStr = finalRoundOff !== 0
-      ? `\n⚖️ *Round Off:* ${finalRoundOff > 0 ? '+' : ''}₹${finalRoundOff.toFixed(2)}`
-      : '';
-    const balanceDue = billing?.balance !== undefined ? billing.balance : (billingForm.is_paid ? 0 : grandTotalPreview);
-    const invCode = billing?.invoice_code || job.job_code;
-    const msg = `Hello ${job.customer_name},\n\nYour Digital Solution Tax Invoice for Job *${job.job_code}* (Invoice No: *${invCode}*) is ready.\n\nSubtotal: ${formatCurrency(subtotal)}\nTax: ${formatCurrency(totalTax)}${roundOffStr}\n💰 *Total Amount:* ${formatCurrency(grandTotalPreview)}\n⚠️ *Balance Due:* ${formatCurrency(balanceDue)}\n\nThank you for choosing Digital Solution!\nPh: 7002204047 / 7002611748`;
+    const amountPaid = billing?.amount_paid !== undefined && billing?.amount_paid !== null
+      ? Number(billing.amount_paid)
+      : (billingForm.is_paid ? grandTotalPreview : 0);
+    const balanceDue = billing?.balance !== undefined
+      ? Math.max(0, Number(billing.balance))
+      : Math.max(0, grandTotalPreview - amountPaid);
+    const invCode = billing?.invoice_code ? formatInvoiceCode(billing.invoice_code, billing.created_at) : job.job_code;
+
+    const invoicePayload = {
+      customerName: job.customer_name,
+      invoiceCode: invCode,
+      jobCode: job.job_code,
+      invoiceDate: billing?.created_at || job?.created_at || new Date().toISOString(),
+      subtotal,
+      taxAmount: totalTax,
+      roundOff: finalRoundOff,
+      grandTotal: grandTotalPreview,
+      amountPaid,
+      balanceDue,
+    };
+
+    const msg = buildWhatsAppMessage(WhatsAppEventType.INVOICE_READY, invoicePayload);
 
     try {
       showToast('Sending WhatsApp invoice...', 'info');
@@ -410,10 +426,7 @@ export function JobBillingCard({
         body: {
           action: 'SEND_INVOICE_PDF',
           phone: job.customer_contact,
-          customerName: job.customer_name,
-          invoiceCode: billing?.invoice_code || job.job_code,
-          grandTotal: grandTotalPreview,
-          roundOff: finalRoundOff,
+          ...invoicePayload,
           jobId: jobId,
         }
       });
@@ -421,13 +434,17 @@ export function JobBillingCard({
       if (!error && data?.success) {
         showToast('WhatsApp invoice sent successfully!', 'success');
       } else {
-        const url = createWhatsAppWebUrl(job.customer_contact, msg);
-        if (url) window.open(url, '_blank');
-        showToast('Opened WhatsApp chat draft', 'info');
+        const url = buildWhatsAppLink(job.customer_contact, msg);
+        if (url) {
+          window.open(url, '_blank', 'noopener,noreferrer');
+          showToast('Opened WhatsApp chat draft', 'info');
+        } else {
+          showToast('Invalid customer contact number for WhatsApp', 'error');
+        }
       }
     } catch {
-      const url = createWhatsAppWebUrl(job.customer_contact, msg);
-      if (url) window.open(url, '_blank');
+      const url = buildWhatsAppLink(job.customer_contact, msg);
+      if (url) window.open(url, '_blank', 'noopener,noreferrer');
     } finally {
       setSendingWhatsApp(false);
     }

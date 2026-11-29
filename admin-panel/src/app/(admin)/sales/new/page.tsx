@@ -10,7 +10,7 @@ import { Select } from "@/components/common/Select";
 import { Button } from "@/components/common/Button";
 import { Textarea } from "@/components/common/Textarea";
 import { useToast } from "@/components/common/ToastProvider";
-import { formatCurrency, Customer, forwardCalcLine, reverseCalcLineFromTotal, recalcBill, reverseCalcBillFromGrandTotal, roundMoney, LineItem } from "@repairshop/shared";
+import { formatCurrency, formatInvoiceCode, Customer, forwardCalcLine, reverseCalcLineFromTotal, recalcBill, reverseCalcBillFromGrandTotal, roundMoney, LineItem } from "@repairshop/shared";
 import { openInvoicePrint } from '@/lib/invoiceClient';
 import { CustomerTypeahead } from "@/components/customers/CustomerTypeahead";
 import { PrintProgressModal, PrintProgressState } from "@/components/common/PrintProgressModal";
@@ -472,7 +472,7 @@ export default function CreateSalePage() {
         }
       }
 
-      setCreatedInvoiceCode(data.invoice_code);
+      setCreatedInvoiceCode(formatInvoiceCode(data.invoice_code, new Date()));
       setCreatedInvoiceId(data.invoice_id);
       showToast("Invoice created successfully!", "success");
     } catch (err: any) {
