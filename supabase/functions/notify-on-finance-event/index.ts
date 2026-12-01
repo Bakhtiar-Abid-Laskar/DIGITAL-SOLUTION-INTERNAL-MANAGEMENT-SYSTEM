@@ -39,14 +39,43 @@ function formatInvoiceCodeForDisplay(storedCode: string, invoiceDate?: string): 
   return `DS/${fy}/${m[2]}${m[3] || ''}`;
 }
 
+const configuredOrigins = [
+  ...(Deno.env.get('ADMIN_URL') || '').split(','),
+  ...(Deno.env.get('SITE_URL') || '').split(','),
+  'https://internalmanagement.digitalsolution.cc',
+  'http://localhost:3000',
+  'http://localhost:8081',
+]
+  .map((o: string) => o.trim())
+  .filter(Boolean);
+
+function buildCorsHeaders(req: Request): Record<string, string> {
+  const origin = req.headers.get('origin') || '';
+  const allowOrigin = configuredOrigins.includes(origin) ? origin : configuredOrigins[0];
+  return {
+    'Access-Control-Allow-Origin': allowOrigin,
+    'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type',
+    'Access-Control-Allow-Methods': 'POST, OPTIONS',
+    'Vary': 'Origin',
+  };
+}
+
 serve(async (req: Request) => {
+  const corsHeaders = buildCorsHeaders(req);
+  const jsonResponse = (body: unknown, status = 200) =>
+    new Response(JSON.stringify(body), {
+      headers: { ...corsHeaders, 'Content-Type': 'application/json' },
+      status,
+    });
+
+  if (req.method === 'OPTIONS') {
+    return new Response('ok', { headers: corsHeaders });
+  }
+
   try {
     const authResult = await authorizeEdgeRequest(req, ['admin', 'receptionist']);
     if (!authResult.isAuthorized) {
-      return new Response(JSON.stringify({ error: authResult.error || 'Unauthorized: Invalid credentials' }), {
-        headers: { 'Content-Type': 'application/json' },
-        status: authResult.status || 401,
-      });
+      return jsonResponse({ error: authResult.error || 'Unauthorized: Invalid credentials' }, authResult.status || 401);
     }
 
     const supabaseUrl = Deno.env.get('SUPABASE_URL')
@@ -82,10 +111,7 @@ serve(async (req: Request) => {
           data: { screen: 'Salary' },
         });
 
-        return new Response(JSON.stringify({ success: true, message: 'Salary notification sent' }), {
-          headers: { 'Content-Type': 'application/json' },
-          status: 200,
-        });
+        return jsonResponse({ success: true, message: 'Salary notification sent' });
       }
     }
 
@@ -111,10 +137,7 @@ serve(async (req: Request) => {
           data: { screen: 'Salary' },
         });
 
-        return new Response(JSON.stringify({ success: true, message: 'Advance payment notification sent' }), {
-          headers: { 'Content-Type': 'application/json' },
-          status: 200,
-        });
+        return jsonResponse({ success: true, message: 'Advance payment notification sent' });
       }
     }
 
@@ -141,10 +164,7 @@ serve(async (req: Request) => {
           data: { screen: 'Salary' },
         });
 
-        return new Response(JSON.stringify({ success: true, message: 'Bonus notification sent' }), {
-          headers: { 'Content-Type': 'application/json' },
-          status: 200,
-        });
+        return jsonResponse({ success: true, message: 'Bonus notification sent' });
       }
     }
 
@@ -210,10 +230,7 @@ serve(async (req: Request) => {
           });
         }
 
-        return new Response(JSON.stringify({ success: true, message: 'Sale notification processed' }), {
-          headers: { 'Content-Type': 'application/json' },
-          status: 200,
-        });
+        return jsonResponse({ success: true, message: 'Sale notification processed' });
       }
     }
 
@@ -274,10 +291,7 @@ serve(async (req: Request) => {
           });
         }
 
-        return new Response(JSON.stringify({ success: true, message: 'Paid invoice PDF queued' }), {
-          headers: { 'Content-Type': 'application/json' },
-          status: 200,
-        });
+        return jsonResponse({ success: true, message: 'Paid invoice PDF queued' });
       }
     }
 
@@ -302,10 +316,7 @@ serve(async (req: Request) => {
       } = payload;
 
       if (!phone) {
-        return new Response(JSON.stringify({ error: 'Missing customer phone number' }), {
-          headers: { 'Content-Type': 'application/json' },
-          status: 400,
-        });
+        return jsonResponse({ error: 'Missing customer phone number' }, 400);
       }
 
       let resolvedInvoiceId: string | undefined = rawInvoiceId || undefined;
@@ -356,10 +367,7 @@ serve(async (req: Request) => {
         dedupeKey: `invoice_pdf:${resolvedInvoiceId || jobId || saleId || safeFilenameCode}:${dedupeBucket}`,
       });
 
-      return new Response(JSON.stringify(result), {
-        headers: { 'Content-Type': 'application/json' },
-        status: result.success ? 200 : 500,
-      });
+      return jsonResponse(result, result.success ? 200 : 500);
     }
 
     // ── 6. DIRECT ACTION: SEND PENDING PAYMENT REMINDER ───────────────────────
@@ -367,10 +375,7 @@ serve(async (req: Request) => {
       const { phone, customerName, reference, balanceDue, totalAmount, dueDate, jobId, saleId } = payload;
 
       if (!phone) {
-        return new Response(JSON.stringify({ error: 'Missing customer phone number' }), {
-          headers: { 'Content-Type': 'application/json' },
-          status: 400,
-        });
+        return jsonResponse({ error: 'Missing customer phone number' }, 400);
       }
 
       const reminderMsg = buildWhatsAppMessage(WhatsAppEventType.PAYMENT_PENDING, {
@@ -393,21 +398,12 @@ serve(async (req: Request) => {
         dedupeKey: isTest ? null : `payment_pending:${jobId || saleId || reference || phone}:${dedupeBucket}`,
       });
 
-      return new Response(JSON.stringify(result), {
-        headers: { 'Content-Type': 'application/json' },
-        status: result.success ? 200 : 500,
-      });
+      return jsonResponse(result, result.success ? 200 : 500);
     }
 
-    return new Response(JSON.stringify({ error: 'Payload ignored' }), {
-      headers: { 'Content-Type': 'application/json' },
-      status: 200,
-    });
+    return jsonResponse({ error: 'Payload ignored' }, 200);
   } catch (error: any) {
     console.error('[Finance Event Error]:', error);
-    return new Response(JSON.stringify({ error: error.message }), {
-      headers: { 'Content-Type': 'application/json' },
-      status: 500,
-    });
+    return jsonResponse({ error: error.message }, 500);
   }
 });
