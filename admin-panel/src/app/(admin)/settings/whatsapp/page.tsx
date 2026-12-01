@@ -424,6 +424,13 @@ export default function WhatsAppSettingsPage() {
   };
 
   const handleConnectQr = async (forceNew = false) => {
+    setGatewayState((prev) => ({
+      ...prev,
+      status: 'INITIALIZING',
+      lastError: null,
+      qrDataUrl: null,
+      pairingCode: null,
+    }));
     const res = await callGatewayPost('/api/whatsapp/connect', { forceNew });
     if (res) {
       showToast('WhatsApp session initializing — QR code will appear shortly.', 'info');

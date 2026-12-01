@@ -38,7 +38,9 @@ export function hasValidCredsFile(sessionDir: string): boolean {
     const raw = fs.readFileSync(credsPath, 'utf8');
     if (!raw || raw.trim().length < 2) return false;
     const parsed = JSON.parse(raw) as Record<string, unknown>;
-    return Boolean(parsed && typeof parsed === 'object' && (parsed.noiseKey || parsed.signedIdentityKey));
+    const hasKeys = Boolean(parsed && typeof parsed === 'object' && (parsed.noiseKey || parsed.signedIdentityKey));
+    const isRegistered = Boolean(parsed?.registered === true || (parsed?.me as { id?: string } | undefined)?.id);
+    return hasKeys && isRegistered;
   } catch {
     return false;
   }

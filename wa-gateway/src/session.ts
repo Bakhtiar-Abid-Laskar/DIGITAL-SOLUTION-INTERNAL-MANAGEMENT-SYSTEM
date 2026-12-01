@@ -205,7 +205,8 @@ export class WhatsAppService {
       this.closeSocketSafely(current.sock);
     }
 
-    if (forceNew && !hasValidCredsFile(sessionDir)) {
+    // Clear unregistered or explicitly forced auth state before starting a new handshake
+    if (forceNew || !hasValidCredsFile(sessionDir)) {
       fs.rmSync(sessionDir, { recursive: true, force: true });
     }
     fs.mkdirSync(sessionDir, { recursive: true });
@@ -352,22 +353,28 @@ export class WhatsAppService {
         return;
       }
 
-      // Unexpected close — transition cleanly to DISCONNECTED or reconnect if credentials exist
       const reason = statusCode ? `close_${statusCode}` : 'connection_closed';
+      const isRegistered = hasValidCredsFile(record.sessionDir);
+      const wasWaitingScan = record.status === 'QR_READY' || record.status === 'CODE_READY';
       this.closeSocketSafely(record.sock);
       record.sock = null;
       record.status = 'DISCONNECTED';
       record.qrDataUrl = null;
       record.pairingCode = null;
-      record.lastError = `Disconnected (${reason})`;
+      record.lastError =
+        !isRegistered && (statusCode === DisconnectReason.timedOut || statusCode === 408 || wasWaitingScan)
+          ? 'QR / pairing timed out before linking. Click "Generate QR Code" to try again.'
+          : `Disconnected (${reason})`;
       record.updatedAt = new Date().toISOString();
       this.emitter?.emitDisconnected(record.tenantId, reason);
       this.emitStatus(record);
 
-      if (hasValidCredsFile(record.sessionDir)) {
+      if (isRegistered) {
         record.reconnectTimer = setTimeout(() => {
           void this.initializeSession(record.tenantId, false);
         }, 3000);
+      } else {
+        fs.rmSync(record.sessionDir, { recursive: true, force: true });
       }
     }
   }
