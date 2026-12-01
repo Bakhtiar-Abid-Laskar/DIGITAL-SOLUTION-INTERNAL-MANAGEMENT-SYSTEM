@@ -30,6 +30,8 @@ export default function JobListScreen() {
     'In Progress': 0,
     'Waiting for Materials': 0,
     Completed: 0,
+    'Not Repairable': 0,
+    Delivered: 0,
     Urgent: 0,
   });
 
@@ -45,6 +47,8 @@ export default function JobListScreen() {
           'In Progress': Number(countsObj['In Progress']) || 0,
           'Waiting for Materials': Number(countsObj['Waiting for Materials']) || 0,
           Completed: Number(countsObj['Completed']) || 0,
+          'Not Repairable': Number(countsObj['Not Repairable']) || 0,
+          Delivered: Number(countsObj['Delivered']) || 0,
           Urgent: Number((data as any).urgent) || 0,
         });
         return;
@@ -52,13 +56,15 @@ export default function JobListScreen() {
     } catch (err) {
       console.warn('RPC get_job_status_counts unavailable, using fallback:', err);
       try {
-        const [allRes, recRes, progRes, waitRes, compRes, urgRes] = await Promise.all([
+        const [allRes, recRes, progRes, waitRes, compRes, notRepRes, delivRes, urgRes] = await Promise.all([
           supabase.from('jobs').select('id', { count: 'exact', head: true }),
           supabase.from('jobs').select('id', { count: 'exact', head: true }).eq('status', 'Received'),
           supabase.from('jobs').select('id', { count: 'exact', head: true }).eq('status', 'In Progress'),
           supabase.from('jobs').select('id', { count: 'exact', head: true }).eq('status', 'Waiting for Materials'),
           supabase.from('jobs').select('id', { count: 'exact', head: true }).eq('status', 'Completed'),
-          supabase.from('jobs').select('id', { count: 'exact', head: true }).eq('priority', 'Urgent').neq('status', 'Completed'),
+          supabase.from('jobs').select('id', { count: 'exact', head: true }).eq('status', 'Not Repairable'),
+          supabase.from('jobs').select('id', { count: 'exact', head: true }).eq('status', 'Delivered'),
+          supabase.from('jobs').select('id', { count: 'exact', head: true }).eq('priority', 'Urgent').not('status', 'in', '("Completed","Not Repairable","Delivered","Cancelled")'),
         ]);
 
         setCounts({
@@ -67,6 +73,8 @@ export default function JobListScreen() {
           'In Progress': progRes.count || 0,
           'Waiting for Materials': waitRes.count || 0,
           Completed: compRes.count || 0,
+          'Not Repairable': notRepRes.count || 0,
+          Delivered: delivRes.count || 0,
           Urgent: urgRes.count || 0,
         });
       } catch (fallbackErr) {
@@ -89,7 +97,7 @@ export default function JobListScreen() {
       } else if (activeTab === 'Completed Today') {
         query = query.eq('status', 'Completed').gte('completed_at', startOfToday);
       } else if (activeTab === 'Urgent') {
-        query = query.eq('priority', 'Urgent').neq('status', 'Completed');
+        query = query.eq('priority', 'Urgent').not('status', 'in', '("Completed","Not Repairable","Delivered","Cancelled")');
       } else if (activeTab !== 'All') {
         query = query.eq('status', activeTab);
       }
@@ -177,6 +185,8 @@ export default function JobListScreen() {
     { label: 'In Progress', value: 'In Progress', count: counts['In Progress'] },
     { label: 'Waiting', value: 'Waiting for Materials', count: counts['Waiting for Materials'] },
     { label: 'Completed', value: 'Completed', count: counts['Completed'] },
+    { label: 'Not Repairable', value: 'Not Repairable', count: counts['Not Repairable'] },
+    { label: 'Delivered', value: 'Delivered', count: counts['Delivered'] },
     { label: 'Urgent', value: 'Urgent', count: counts['Urgent'] },
   ];
 
@@ -197,6 +207,8 @@ export default function JobListScreen() {
       searchQuery={searchQuery}
       onSearchQueryChange={setSearchQuery}
       showPriorityFilter={false}
+      canMarkDelivered
+      onJobDelivered={onRefresh}
     />
   );
 }

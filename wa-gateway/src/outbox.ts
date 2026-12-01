@@ -11,7 +11,7 @@ dayjs.extend(timezone);
 
 const IST_TZ = 'Asia/Kolkata';
 const IDLE_POLL_MS = 2500;
-const QUIET_HOUR_KINDS = new Set(['PAYMENT_PENDING', 'REVIEW_REQUEST']);
+const QUIET_HOUR_KINDS = new Set(['PAYMENT_PENDING', 'REVIEW_REQUEST', 'FEEDBACK_REMINDER']);
 const MAX_DAILY_SENDS = Math.max(1, Number(process.env.WA_MAX_DAILY_SENDS || 500));
 
 export interface OutboxRow {

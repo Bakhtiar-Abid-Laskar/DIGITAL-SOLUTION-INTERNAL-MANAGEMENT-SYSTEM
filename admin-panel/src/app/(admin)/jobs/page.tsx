@@ -2,7 +2,7 @@
 
 import { useEffect, useState, useCallback, useMemo } from "react";
 import { supabase } from "@/lib/supabase";
-import { Job, User, useDebounceValue } from '@repairshop/shared';
+import { Job, User, canMarkJobDelivered, formatCurrency, useDebounceValue } from '@repairshop/shared';
 import { ActiveFiltersBar, ActiveFilterItem } from "@/components/common/ActiveFiltersBar";
 import { PageHeader } from "@/components/common/PageHeader";
 import { Card } from "@/components/common/Card";
@@ -13,11 +13,14 @@ import { StatusBadge } from "@/components/common/StatusBadge";
 import { PriorityBadge } from "@/components/common/PriorityBadge";
 import { Tabs } from "@/components/common/Tabs";
 import { Pagination } from "@/components/common/Pagination";
-import { DataTableSkeleton } from "@/components/common/Skeleton";
+import { DataTable, DataTableColumn } from "@/components/common/DataTable";
 import { ErrorState } from "@/components/common/ErrorState";
 import { EmptyState } from "@/components/common/EmptyState";
+import { ConfirmationModal } from "@/components/common/ConfirmationModal";
+import { useAuth } from "@/context/AuthContext";
+import { useToast } from "@/components/common/ToastProvider";
 import ReassignTechnicianModal from "@/components/jobs/ReassignTechnicianModal";
-import { PlusCircle, Search, Download, Briefcase, X, SlidersHorizontal, ChevronDown, ChevronUp, Flame, Clock } from "lucide-react";
+import { PlusCircle, Search, Download, Briefcase, X, SlidersHorizontal, ChevronDown, ChevronUp, Flame, Clock, CheckCircle2 } from "lucide-react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { exportJobsToCSV } from "@/utils/csv";
 import { formatDate } from "@/utils/formatDate";
@@ -26,6 +29,8 @@ import { cn } from "@/lib/utils";
 export default function JobsPage() {
   const router = useRouter();
   const searchParams = useSearchParams();
+  const { role } = useAuth();
+  const { showToast } = useToast();
 
   const [jobs, setJobs] = useState<Job[]>([]);
   const [technicians, setTechnicians] = useState<User[]>([]);
@@ -53,6 +58,13 @@ export default function JobsPage() {
 
   // Modals/Drawers
   const [reassignJob, setReassignJob] = useState<Job | null>(null);
+  const [checkingDeliverId, setCheckingDeliverId] = useState<string | null>(null);
+  const [deliverSaving, setDeliverSaving] = useState(false);
+  const [deliverConfirm, setDeliverConfirm] = useState<{
+    job: Job;
+    pendingBalance: number;
+    hasInvoice: boolean;
+  } | null>(null);
 
   const secondaryFilterCount = useMemo(() => {
     let count = 0;
@@ -74,6 +86,7 @@ export default function JobsPage() {
           'In Progress': counts['In Progress'] || 0,
           'Completed': counts['Completed'] || 0,
           'Waiting for Materials': counts['Waiting for Materials'] || 0,
+          'Not Repairable': counts['Not Repairable'] || 0,
           'Delivered': counts['Delivered'] || 0,
           'Cancelled': counts['Cancelled'] || 0,
         });
@@ -86,12 +99,13 @@ export default function JobsPage() {
 
     // Graceful Fallback: Parallel count queries if RPC not yet deployed
     try {
-      const [allRes, recRes, progRes, compRes, waitRes, delivRes, cancelRes] = await Promise.all([
+      const [allRes, recRes, progRes, compRes, waitRes, notRepRes, delivRes, cancelRes] = await Promise.all([
         supabase.from('jobs').select('id', { count: 'exact', head: true }),
         supabase.from('jobs').select('id', { count: 'exact', head: true }).eq('status', 'Received'),
         supabase.from('jobs').select('id', { count: 'exact', head: true }).eq('status', 'In Progress'),
         supabase.from('jobs').select('id', { count: 'exact', head: true }).eq('status', 'Completed'),
         supabase.from('jobs').select('id', { count: 'exact', head: true }).eq('status', 'Waiting for Materials'),
+        supabase.from('jobs').select('id', { count: 'exact', head: true }).eq('status', 'Not Repairable'),
         supabase.from('jobs').select('id', { count: 'exact', head: true }).eq('status', 'Delivered'),
         supabase.from('jobs').select('id', { count: 'exact', head: true }).eq('status', 'Cancelled'),
       ]);
@@ -101,6 +115,7 @@ export default function JobsPage() {
         'In Progress': progRes.count || 0,
         'Completed': compRes.count || 0,
         'Waiting for Materials': waitRes.count || 0,
+        'Not Repairable': notRepRes.count || 0,
         'Delivered': delivRes.count || 0,
         'Cancelled': cancelRes.count || 0,
       });
@@ -216,6 +231,57 @@ export default function JobsPage() {
     setReassignJob(job);
   };
 
+  const handleRequestMarkDelivered = async (e: React.MouseEvent, job: Job) => {
+    e.stopPropagation();
+    if (!canMarkJobDelivered(role, job.status)) return;
+    try {
+      setCheckingDeliverId(job.id);
+      const { data: invRows, error: invErr } = await supabase
+        .from('invoices')
+        .select('id, grand_total, amount_paid, status')
+        .eq('job_id', job.id)
+        .neq('status', 'cancelled');
+      if (invErr) throw invErr;
+
+      const rows = invRows || [];
+      const pendingBalance = rows.reduce(
+        (sum, inv: any) => sum + Math.max(0, Number(inv.grand_total || 0) - Number(inv.amount_paid || 0)),
+        0
+      );
+      setDeliverConfirm({
+        job,
+        pendingBalance,
+        hasInvoice: rows.length > 0,
+      });
+    } catch (err: any) {
+      showToast(err.message || 'Failed to check payment status.', 'error');
+    } finally {
+      setCheckingDeliverId(null);
+    }
+  };
+
+  const handleConfirmDeliver = async () => {
+    if (!deliverConfirm) return;
+    if (!canMarkJobDelivered(role, deliverConfirm.job.status)) return;
+    try {
+      setDeliverSaving(true);
+      const { error: updateErr } = await supabase
+        .from('jobs')
+        .update({ status: 'Delivered' })
+        .eq('id', deliverConfirm.job.id);
+      if (updateErr) throw updateErr;
+
+      showToast(`${deliverConfirm.job.job_code} marked as Delivered.`, 'success');
+      setDeliverConfirm(null);
+      fetchJobs();
+      fetchTabCounts();
+    } catch (err: any) {
+      showToast(err.message || 'Failed to mark job as Delivered.', 'error');
+    } finally {
+      setDeliverSaving(false);
+    }
+  };
+
   const handleClearFilters = () => {
     setSearchQuery('');
     setDateFrom('');
@@ -286,12 +352,140 @@ export default function JobsPage() {
     { id: "In Progress", label: `In Progress (${statusCounts['In Progress'] || 0})` },
     { id: "Waiting for Materials", label: `Waiting (${statusCounts['Waiting for Materials'] || 0})` },
     { id: "Completed", label: `Completed (${statusCounts['Completed'] || 0})` },
+    { id: "Not Repairable", label: `Not Repairable (${statusCounts['Not Repairable'] || 0})` },
     { id: "Delivered", label: `Delivered (${statusCounts['Delivered'] || 0})` },
     { id: "Cancelled", label: `Cancelled (${statusCounts['Cancelled'] || 0})` },
   ];
 
+  const getTechNamesLabel = (job: Job) => {
+    const techNames = [
+      job.technician?.name,
+      ...(job.job_technicians || []).map((jt: { technician?: { name?: string | null } | null }) => jt.technician?.name),
+    ].filter((v): v is string => Boolean(v));
+    const uniqueNames = Array.from(new Set(techNames));
+    return uniqueNames.length > 0 ? uniqueNames.join(', ') : 'Unassigned';
+  };
+
+  const jobColumns: DataTableColumn<Job>[] = [
+    {
+      key: 'job_code',
+      header: 'Job',
+      width: 'w-[15%]',
+      cell: (job) => (
+        <div className="min-w-0">
+          <div className="font-mono font-bold text-xs text-admin-text-primary truncate" title={job.job_code}>
+            {job.job_code}
+          </div>
+          <div className="text-[11px] text-admin-text-muted truncate">
+            {formatDate(job.created_at)}
+          </div>
+        </div>
+      ),
+    },
+    {
+      key: 'customer',
+      header: 'Customer',
+      width: 'w-[22%]',
+      cell: (job) => (
+        <div className="min-w-0">
+          <div className="font-semibold text-admin-text-primary truncate" title={job.customer_name}>
+            {job.customer_name}
+          </div>
+          <div className="text-xs text-admin-text-muted truncate">{job.customer_contact}</div>
+        </div>
+      ),
+    },
+    {
+      key: 'device',
+      header: 'Device',
+      width: 'w-[15%]',
+      hideBelow: 'lg',
+      cell: (job) => {
+        const device = job.device_type || (job as { device_type_id?: string | null }).device_type_id || '—';
+        return (
+          <span className="text-admin-text-secondary block truncate" title={device}>
+            {device}
+          </span>
+        );
+      },
+    },
+    {
+      key: 'technician',
+      header: 'Technician',
+      width: 'w-[19%]',
+      cell: (job) => {
+        const techLabel = getTechNamesLabel(job);
+        return (
+          <div className="min-w-0 flex flex-col items-start gap-0.5">
+            <span className="text-admin-text-secondary text-xs w-full truncate" title={techLabel}>
+              {techLabel}
+            </span>
+            <button
+              type="button"
+              onClick={(e) => openReassign(e, job)}
+              className="text-[11px] text-admin-accent hover:underline font-semibold cursor-pointer"
+            >
+              Reassign
+            </button>
+          </div>
+        );
+      },
+    },
+    {
+      key: 'status',
+      header: 'Status',
+      width: 'w-[16%]',
+      cell: (job) => (
+        <div className="flex flex-col items-start gap-1 min-w-0">
+          <StatusBadge status={job.status} />
+          <div className="xl:hidden">
+            <PriorityBadge priority={job.priority} />
+          </div>
+        </div>
+      ),
+    },
+    {
+      key: 'priority',
+      header: 'Priority',
+      width: 'w-[11%]',
+      hideBelow: 'xl',
+      cell: (job) => <PriorityBadge priority={job.priority} />,
+    },
+    {
+      key: 'actions',
+      header: 'Actions',
+      width: 'w-[14%]',
+      align: 'right',
+      cell: (job) => (
+        <div className="flex flex-wrap items-center justify-end gap-1">
+          {canMarkJobDelivered(role, job.status) && (
+            <Button
+              size="sm"
+              onClick={(e) => handleRequestMarkDelivered(e, job)}
+              isLoading={checkingDeliverId === job.id}
+              disabled={checkingDeliverId === job.id}
+              leftIcon={<CheckCircle2 size={13} />}
+              className="bg-emerald-600 hover:bg-emerald-700 text-white border-transparent px-2 h-8 text-xs"
+              title="Mark as Delivered"
+            >
+              Deliver
+            </Button>
+          )}
+          <Button
+            variant="ghost"
+            size="sm"
+            className="h-8 px-2 text-xs"
+            onClick={(e) => { e.stopPropagation(); openJobDetail(job); }}
+          >
+            View
+          </Button>
+        </div>
+      ),
+    },
+  ];
+
   return (
-    <div className="space-y-6 h-full flex flex-col max-w-7xl mx-auto w-full">
+    <div className="space-y-5 w-full max-w-full min-w-0">
       <PageHeader 
         title="Jobs Management" 
         description="View and manage all customer repair jobs."
@@ -318,7 +512,7 @@ export default function JobsPage() {
       <Card noAccentLine className="p-4 flex flex-col gap-3 bg-admin-bg-surface border border-admin-border rounded-lg shadow-xs">
         {/* Top Control Bar: Search + Presets + Filter Drawer Toggle */}
         <div className="flex flex-wrap items-center gap-3 justify-between">
-          <div className="relative flex-1 min-w-[240px] max-w-md">
+          <div className="relative w-full sm:flex-1 sm:min-w-[180px] max-w-md min-w-0">
             <Search className="absolute left-3 top-1/2 -translate-y-1/2 text-admin-text-muted pointer-events-none" size={16} />
             <Input 
               placeholder="Search code, customer, contact..." 
@@ -474,94 +668,78 @@ export default function JobsPage() {
       </Card>
 
       {/* Main Table Content */}
-      {loading ? (
-        <DataTableSkeleton rows={6} cols={8} hasFilterBar={false} />
-      ) : error ? (
+      {error ? (
         <ErrorState message={error} onRetry={fetchJobs} />
-      ) : jobs.length === 0 ? (
-        <EmptyState 
-          icon={<Briefcase size={40} className="text-admin-text-muted" />}
-          heading="No jobs found"
-          subtext="No repair jobs match your current filter criteria."
-          action={<Button variant="outline" size="sm" onClick={handleClearFilters}>Clear Filters</Button>}
-        />
       ) : (
-        <Card noAccentLine className="flex-1 flex flex-col overflow-hidden border border-admin-border bg-admin-bg-surface rounded-lg shadow-xs">
-          <div className="overflow-x-auto flex-1 table-scroll-shadow">
-            <table className="w-full text-left text-sm whitespace-nowrap">
-              <thead className="bg-admin-bg-subtle text-admin-text-secondary border-b border-admin-border sticky top-0 z-10 text-xs uppercase font-semibold">
-                <tr>
-                  <th scope="col" className="px-6 py-3.5">Job Code</th>
-                  <th scope="col" className="px-6 py-3.5">Customer</th>
-                  <th scope="col" className="px-6 py-3.5">Device</th>
-                  <th scope="col" className="px-6 py-3.5">Technician</th>
-                  <th scope="col" className="px-6 py-3.5">Status</th>
-                  <th scope="col" className="px-6 py-3.5">Priority</th>
-                  <th scope="col" className="px-6 py-3.5">Created</th>
-                  <th scope="col" className="px-6 py-3.5 text-right">Actions</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-admin-border bg-admin-bg-surface">
-                {jobs.map((job) => (
-                  <tr 
-                    key={job.id} 
-                    onClick={() => openJobDetail(job)}
-                    className="hover:bg-admin-bg-hover transition-colors cursor-pointer"
-                  >
-                    <td className="px-6 py-4 font-mono font-bold text-xs text-admin-text-primary">{job.job_code}</td>
-                    <td className="px-6 py-4">
-                      <div className="font-semibold text-admin-text-primary">{job.customer_name}</div>
-                      <div className="text-xs text-admin-text-muted">{job.customer_contact}</div>
-                    </td>
-                    <td className="px-6 py-4 text-admin-text-secondary">{job.device_type || (job as any).device_type_id || '—'}</td>
-                    <td className="px-6 py-4">
-                      <div className="flex items-center gap-2">
-                        <span className="text-admin-text-secondary text-xs">
-                          {(() => {
-                            const techNames = [
-                              job.technician?.name,
-                              ...(job.job_technicians || []).map((jt: any) => jt.technician?.name)
-                            ].filter(Boolean);
-                            const uniqueNames = Array.from(new Set(techNames));
-                            return uniqueNames.length > 0 ? uniqueNames.join(', ') : 'Unassigned';
-                          })()}
-                        </span>
-                        <button 
-                          onClick={(e) => openReassign(e, job)}
-                          className="text-xs text-admin-accent hover:underline font-semibold ml-1 cursor-pointer"
-                        >
-                          Reassign
-                        </button>
-                      </div>
-                    </td>
-                    <td className="px-6 py-4">
-                      <StatusBadge status={job.status} />
-                    </td>
-                    <td className="px-6 py-4">
-                      <PriorityBadge priority={job.priority} />
-                    </td>
-                    <td className="px-6 py-4 text-admin-text-muted text-xs">
-                      {formatDate(job.created_at)}
-                    </td>
-                    <td className="px-6 py-4 text-right">
-                      <Button variant="ghost" size="sm" onClick={() => openJobDetail(job)}>
-                        View
-                      </Button>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-
-          <div className="p-4 border-t border-admin-border bg-admin-bg-surface">
-            <Pagination 
-              currentPage={currentPage}
-              totalPages={totalPages}
-              onPageChange={setCurrentPage}
+        <DataTable
+          data={jobs}
+          columns={jobColumns}
+          keyExtractor={(job) => job.id}
+          onRowClick={openJobDetail}
+          isLoading={loading}
+          skeletonRows={6}
+          skeletonCols={6}
+          emptyState={
+            <EmptyState
+              icon={<Briefcase size={40} className="text-admin-text-muted" />}
+              heading="No jobs found"
+              subtext="No repair jobs match your current filter criteria."
+              asCard={false}
+              action={<Button variant="outline" size="sm" onClick={handleClearFilters}>Clear Filters</Button>}
             />
-          </div>
-        </Card>
+          }
+          renderMobileCard={(job) => (
+            <div className="space-y-2.5 min-w-0">
+              <div className="flex items-start justify-between gap-2 min-w-0">
+                <div className="min-w-0">
+                  <div className="flex items-center gap-2 flex-wrap">
+                    <span className="font-mono font-bold text-xs text-admin-text-primary">{job.job_code}</span>
+                    <StatusBadge status={job.status} />
+                    <PriorityBadge priority={job.priority} />
+                  </div>
+                  <p className="font-semibold text-sm text-admin-text-primary truncate mt-1">{job.customer_name}</p>
+                  <p className="text-xs text-admin-text-muted truncate">{job.customer_contact}</p>
+                </div>
+                <span className="text-[11px] text-admin-text-muted shrink-0">{formatDate(job.created_at)}</span>
+              </div>
+              <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-admin-text-secondary">
+                <span className="truncate">
+                  Tech: {getTechNamesLabel(job)} · {job.device_type || (job as { device_type_id?: string | null }).device_type_id || 'Device'}
+                </span>
+                <div className="flex items-center gap-1.5 shrink-0">
+                  <button
+                    type="button"
+                    onClick={(e) => openReassign(e, job)}
+                    className="text-xs text-admin-accent hover:underline font-semibold"
+                  >
+                    Reassign
+                  </button>
+                  {canMarkJobDelivered(role, job.status) && (
+                    <Button
+                      size="sm"
+                      onClick={(e) => handleRequestMarkDelivered(e, job)}
+                      isLoading={checkingDeliverId === job.id}
+                      disabled={checkingDeliverId === job.id}
+                      leftIcon={<CheckCircle2 size={13} />}
+                      className="bg-emerald-600 hover:bg-emerald-700 text-white border-transparent h-8 px-2.5 text-xs"
+                    >
+                      Mark as Delivered
+                    </Button>
+                  )}
+                </div>
+              </div>
+            </div>
+          )}
+          footer={
+            jobs.length > 0 ? (
+              <Pagination
+                currentPage={currentPage}
+                totalPages={totalPages}
+                onPageChange={setCurrentPage}
+              />
+            ) : undefined
+          }
+        />
       )}
 
       {/* Reassign Modal */}
@@ -574,6 +752,25 @@ export default function JobsPage() {
             setReassignJob(null);
             fetchJobs();
           }}
+        />
+      )}
+
+      {deliverConfirm && (
+        <ConfirmationModal
+          title="Mark as Delivered"
+          message={
+            deliverConfirm.pendingBalance > 0
+              ? `⚠️ Payment Pending: ${formatCurrency(deliverConfirm.pendingBalance)} is still unpaid on ${deliverConfirm.job.job_code} (${deliverConfirm.job.customer_name}). You can still proceed — confirm marking this job as Delivered?`
+              : !deliverConfirm.hasInvoice &&
+                  deliverConfirm.job.status !== 'Not Repairable' &&
+                  deliverConfirm.job.status !== 'Cancelled'
+                ? `No invoice has been generated yet for ${deliverConfirm.job.job_code} (${deliverConfirm.job.customer_name}). Proceed with marking this job as Delivered?`
+                : `Confirm marking ${deliverConfirm.job.job_code} (${deliverConfirm.job.customer_name}) as Delivered?`
+          }
+          confirmText={deliverSaving ? 'Saving...' : 'Mark as Delivered'}
+          isDestructive={false}
+          onConfirm={handleConfirmDeliver}
+          onCancel={() => !deliverSaving && setDeliverConfirm(null)}
         />
       )}
     </div>

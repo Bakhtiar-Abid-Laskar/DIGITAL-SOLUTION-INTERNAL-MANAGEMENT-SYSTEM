@@ -1051,16 +1051,16 @@ export default function WhatsAppSettingsPage() {
               {loadingOutbox ? 'Loading outbox messages...' : 'No WhatsApp messages in this filter.'}
             </div>
           ) : (
-            <div className="overflow-x-auto">
-              <table className="w-full text-left border-collapse text-xs">
+            <div className="w-full min-w-0">
+              <table className="w-full table-fixed text-left border-collapse text-xs">
                 <thead>
                   <tr className="border-b border-admin-border text-admin-text-secondary uppercase tracking-wider text-[11px]">
-                    <th className="py-2.5 px-3">Customer</th>
-                    <th className="py-2.5 px-3">Event / Kind</th>
-                    <th className="py-2.5 px-3">Status</th>
-                    <th className="py-2.5 px-3">Attempts</th>
-                    <th className="py-2.5 px-3">Timestamp</th>
-                    <th className="py-2.5 px-3">Details / Actions</th>
+                    <th className="py-2.5 px-2.5 w-[22%]">Customer</th>
+                    <th className="py-2.5 px-2.5 w-[18%]">Event</th>
+                    <th className="py-2.5 px-2.5 w-[12%]">Status</th>
+                    <th className="py-2.5 px-2.5 w-[10%] hidden lg:table-cell">Tries</th>
+                    <th className="py-2.5 px-2.5 w-[16%] hidden xl:table-cell">Time</th>
+                    <th className="py-2.5 px-2.5 w-[22%]">Actions</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-admin-border">
@@ -1072,24 +1072,24 @@ export default function WhatsAppSettingsPage() {
 
                     return (
                       <tr key={row.id} className="hover:bg-admin-bg-subtle/30">
-                        <td className="py-2.5 px-3">
-                          <div className="font-medium text-admin-text-primary">
+                        <td className="py-2.5 px-2.5 min-w-0">
+                          <div className="font-medium text-admin-text-primary truncate" title={row.customer_name || 'Customer'}>
                             {row.customer_name || 'Customer'}
                           </div>
-                          <div className="font-mono text-[11px] text-admin-text-secondary">
+                          <div className="font-mono text-[11px] text-admin-text-secondary truncate">
                             {row.to_number}
                           </div>
                         </td>
-                        <td className="py-2.5 px-3 font-medium text-admin-text-primary">
+                        <td className="py-2.5 px-2.5 font-medium text-admin-text-primary truncate" title={displayKind}>
                           {displayKind}
                         </td>
-                        <td className="py-2.5 px-3">
+                        <td className="py-2.5 px-2.5">
                           <Badge variant={badgeVar}>{row.status}</Badge>
                         </td>
-                        <td className="py-2.5 px-3 font-mono text-admin-text-secondary">
+                        <td className="py-2.5 px-2.5 font-mono text-admin-text-secondary hidden lg:table-cell">
                           {row.attempts ?? 0}/{row.max_attempts ?? 5}
                         </td>
-                        <td className="py-2.5 px-3 text-admin-text-secondary whitespace-nowrap">
+                        <td className="py-2.5 px-2.5 text-admin-text-secondary hidden xl:table-cell truncate">
                           {timeIso
                             ? new Date(timeIso).toLocaleString('en-IN', {
                                 dateStyle: 'short',
@@ -1097,7 +1097,7 @@ export default function WhatsAppSettingsPage() {
                               })
                             : '—'}
                         </td>
-                        <td className="py-2.5 px-3">
+                        <td className="py-2.5 px-2.5 min-w-0">
                           <div className="flex flex-wrap items-center gap-2">
                             {row.storage_bucket && row.storage_path && (
                               <Button

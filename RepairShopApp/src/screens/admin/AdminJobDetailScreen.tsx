@@ -157,7 +157,12 @@ export default function AdminJobDetailScreen() {
 
   return (
     <View style={styles.container}>
-      <JobDetailShell job={job} feedbackMessage={feedbackMsg}>
+      <JobDetailShell
+        job={job}
+        feedbackMessage={feedbackMsg}
+        allowVisitTypeEdit
+        onJobUpdated={fetchJobDetails}
+      >
         {/* Materials */}
         <SectionLabel title="MATERIALS" />
         <View style={{ marginHorizontal: spacing.lg }}>

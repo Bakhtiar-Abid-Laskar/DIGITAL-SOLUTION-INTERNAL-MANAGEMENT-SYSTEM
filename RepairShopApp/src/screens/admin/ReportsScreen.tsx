@@ -9,7 +9,13 @@ import BottomSheet from '../../components/common/BottomSheet';
 import { SkeletonList } from '../../components/common/SkeletonCard';
 import { colors, radius, spacing, shadow, typography } from '../../tokens';
 import { useBottomInsetPadding } from '../../hooks/useBottomInsetPadding';
-import { formatCurrency } from '@repairshop/shared';
+import {
+  formatCurrency,
+  MIN_RANKING_REVIEWS,
+  selectTopTechnician,
+  TechnicianPerformanceRow,
+  TechnicianPerformanceSummary,
+} from '@repairshop/shared';
 
 type TechStats = {
   id: string;
@@ -56,6 +62,8 @@ export default function ReportsScreen() {
 
   // Leaderboard
   const [techStats, setTechStats] = useState<TechStats[]>([]);
+  const [perfSummary, setPerfSummary] = useState<TechnicianPerformanceSummary | null>(null);
+  const [perfRows, setPerfRows] = useState<TechnicianPerformanceRow[]>([]);
 
   const fetchReportData = useCallback(async () => {
     try {
@@ -107,9 +115,16 @@ export default function ReportsScreen() {
       const rev = invoiceTotal + salesTotal;
       setTotalRevenue(rev);
 
-      // 3. Technician leaderboard — completed jobs in this month
-      const { data: techs } = await supabase.from('users').select('id, name').eq('role', 'technician');
+      // 3. Technician leaderboard & cumulative feedback performance
+      const [techsRes, perfRes] = await Promise.all([
+        supabase.from('users').select('id, name').eq('role', 'technician'),
+        supabase.rpc('get_technician_performance_stats', {
+          p_technician_id: null,
+          p_min_reviews: MIN_RANKING_REVIEWS,
+        }),
+      ]);
 
+      const techs = techsRes.data;
       if (techs && allJobs) {
         const stats: TechStats[] = techs.map(t => {
           const techJobs = allJobs.filter(j => j.technician_id === t.id && j.status === 'Completed');
@@ -122,7 +137,16 @@ export default function ReportsScreen() {
         });
 
         stats.sort((a, b) => b.completedJobs - a.completedJobs);
-        setTechStats(stats.filter(t => t.completedJobs > 0 || true)); // show all
+        setTechStats(stats);
+      }
+
+      if (!perfRes.error && perfRes.data) {
+        const parsed = perfRes.data as {
+          summary?: TechnicianPerformanceSummary;
+          technicians?: TechnicianPerformanceRow[];
+        };
+        setPerfSummary(parsed.summary || null);
+        setPerfRows(Array.isArray(parsed.technicians) ? parsed.technicians : []);
       }
     } catch (err) {
       console.error('Error fetching report data', err);
@@ -215,6 +239,55 @@ export default function ReportsScreen() {
                 </View>
               </View>
             </View>
+
+            {/* CUSTOMER FEEDBACK & RATINGS SUMMARY */}
+            {perfSummary && (
+              <View style={styles.card}>
+                <Text style={styles.cardTitle}>Customer Feedback & Technician Scores</Text>
+                <View style={{ flexDirection: 'row', gap: spacing.sm, marginBottom: spacing.md }}>
+                  <View style={{ flex: 1, backgroundColor: colors.backgroundAlt, padding: spacing.md, borderRadius: radius.md }}>
+                    <Text style={{ ...typography.caption, color: colors.textSecondary }}>Avg Rating</Text>
+                    <Text style={{ ...typography.h3, color: colors.textPrimary }}>{perfSummary.avg_technician_rating.toFixed(2)} ★</Text>
+                    <Text style={{ ...typography.caption, color: colors.textMuted }}>{perfSummary.total_reviews} reviews</Text>
+                  </View>
+                  <View style={{ flex: 1, backgroundColor: colors.backgroundAlt, padding: spacing.md, borderRadius: radius.md }}>
+                    <Text style={{ ...typography.caption, color: colors.textSecondary }}>Completion</Text>
+                    <Text style={{ ...typography.h3, color: colors.textPrimary }}>{perfSummary.completion_rate.toFixed(0)}%</Text>
+                    <Text style={{ ...typography.caption, color: colors.textMuted }}>{perfSummary.requests_submitted}/{perfSummary.requests_sent} sent</Text>
+                  </View>
+                  <View style={{ flex: 1, backgroundColor: colors.backgroundAlt, padding: spacing.md, borderRadius: radius.md }}>
+                    <Text style={{ ...typography.caption, color: colors.textSecondary }}>Low (1-2★)</Text>
+                    <Text style={{ ...typography.h3, color: perfSummary.low_ratings_count > 0 ? colors.accentRed : colors.textPrimary }}>{perfSummary.low_ratings_count}</Text>
+                    <Text style={{ ...typography.caption, color: colors.textMuted }}>Alerts</Text>
+                  </View>
+                </View>
+
+                {(() => {
+                  const topTech = selectTopTechnician(perfRows, perfSummary.min_reviews_threshold);
+                  return (
+                    <Text style={{ ...typography.caption, color: colors.textSecondary, marginBottom: spacing.md }}>
+                      Top Technician (min {perfSummary.min_reviews_threshold} reviews): {topTech ? `${topTech.name} — ${topTech.avg_technician_rating.toFixed(2)} ★ (${topTech.performance_score.toFixed(1)}%)` : 'Pending threshold'}
+                    </Text>
+                  );
+                })()}
+
+                {perfRows.map((row) => (
+                  <View key={row.technician_id} style={styles.leaderboardRow}>
+                    <Text style={styles.techName} numberOfLines={1}>{row.name}</Text>
+                    <View style={styles.techStats}>
+                      <Text style={styles.techJobs}>
+                        {row.feedback_count > 0
+                          ? `${row.avg_technician_rating.toFixed(1)} ★ · ${row.performance_score.toFixed(0)}%`
+                          : 'No ratings'}
+                      </Text>
+                      <Text style={styles.techRev}>
+                        {row.feedback_count} review{row.feedback_count === 1 ? '' : 's'} · {row.completed_jobs} jobs
+                      </Text>
+                    </View>
+                  </View>
+                ))}
+              </View>
+            )}
 
             {/* TOP TECHNICIANS */}
             <View style={styles.card}>

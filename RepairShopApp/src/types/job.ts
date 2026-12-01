@@ -1,4 +1,4 @@
-export type JobStatus = 'Received' | 'In Progress' | 'Waiting for Materials' | 'Delay for Customer Response' | 'Other' | 'Completed' | 'Delivered' | 'Cancelled';
+export type JobStatus = 'Received' | 'In Progress' | 'Waiting for Materials' | 'Delay for Customer Response' | 'Other' | 'Completed' | 'Not Repairable' | 'Delivered' | 'Cancelled';
 
 export type JobPriority = 'Normal' | 'High' | 'Urgent';
 export type JobType = 'Inhouse' | 'Onsite';
@@ -37,6 +37,16 @@ export interface Job {
   technician_id: string | null;
   created_at: string;
   completed_at: string | null;
+  onsite_arrival_selfie_id?: string | null;
+  onsite_arrival_selfie_url?: string | null;
+  onsite_arrival_at?: string | null;
+  onsite_completion_selfie_id?: string | null;
+  onsite_completion_selfie_url?: string | null;
+  onsite_completion_at?: string | null;
+  onsite_pin_verified_at?: string | null;
+  onsite_pin_override_by?: string | null;
+  onsite_pin_override_at?: string | null;
+  onsite_pin_override_reason?: string | null;
 }
 
 export interface JobMaterial {

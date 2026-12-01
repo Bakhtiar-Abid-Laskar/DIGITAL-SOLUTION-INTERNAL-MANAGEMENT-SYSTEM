@@ -12,7 +12,7 @@ import { Select } from "@/components/common/Select";
 import { Badge } from "@/components/common/Badge";
 import { Button } from "@/components/common/Button";
 import { useToast } from "@/components/common/ToastProvider";
-import { DataTableSkeleton } from "@/components/common/Skeleton";
+import { DataTable, DataTableColumn } from "@/components/common/DataTable";
 import { EmptyState } from "@/components/common/EmptyState";
 import { Pagination } from "@/components/common/Pagination";
 import dynamic from "next/dynamic";
@@ -228,8 +228,134 @@ export default function AttendancePage() {
     );
   };
 
+  const renderAttendanceActions = (record: AttendanceRecord) =>
+    record.review_status === 'pending' ? (
+      <div className="flex flex-wrap justify-end gap-1">
+        <Button size="sm" variant="primary" className="h-7 text-xs px-2" onClick={() => handleReviewAction(record.id, 'approved')}>Allow</Button>
+        <Button size="sm" variant="danger" className="h-7 text-xs px-2" onClick={() => handleReviewAction(record.id, 'rejected')}>Deny</Button>
+      </div>
+    ) : (
+      <div className="flex flex-col items-end gap-1">
+        <Badge
+          variant={record.review_status === 'approved' ? 'success' : 'danger'}
+          className="capitalize"
+        >
+          {record.review_status || 'Approved'}
+        </Badge>
+        <button
+          type="button"
+          onClick={() => handleReviewAction(record.id, 'pending')}
+          className="text-xs text-admin-text-muted hover:text-admin-text-primary underline flex items-center gap-1 cursor-pointer"
+        >
+          <Clock size={10} /> Re-review
+        </button>
+      </div>
+    );
+
+  const attendanceColumns: DataTableColumn<AttendanceRecord>[] = [
+    {
+      key: 'staff',
+      header: 'Staff',
+      width: 'w-[20%]',
+      cell: (record) => (
+        <div className="min-w-0">
+          <button
+            type="button"
+            onClick={() => setSelectedStaff({ id: record.users.id, name: record.users.name, role: record.users.role })}
+            className="font-semibold text-admin-accent hover:underline text-left cursor-pointer block max-w-full truncate"
+            title={record.users.name}
+          >
+            {record.users.name}
+          </button>
+          <div className="text-xs text-admin-text-muted capitalize truncate">{record.users.role}</div>
+        </div>
+      ),
+    },
+    {
+      key: 'date',
+      header: 'Date & Status',
+      width: 'w-[18%]',
+      cell: (record) => (
+        <div className="min-w-0">
+          <div className="flex items-center gap-1.5">
+            <CalendarDays size={13} className="text-admin-text-muted shrink-0" />
+            <span className="text-admin-text-primary font-medium text-xs truncate">
+              {formatDate(record.date)}
+            </span>
+          </div>
+          <Badge
+            variant={record.status === 'Present' ? 'success' : record.status === 'Halfday' ? 'warning' : 'danger'}
+            className="mt-1"
+          >
+            {record.status}
+          </Badge>
+        </div>
+      ),
+    },
+    {
+      key: 'times',
+      header: 'In / Out',
+      width: 'w-[16%]',
+      cell: (record) => (
+        <div className="space-y-1 text-xs">
+          <div className="flex items-center gap-1.5 text-admin-text-secondary">
+            <span className="w-7 font-semibold text-admin-text-muted">IN</span>
+            <span className="font-mono">{record.check_in_time ? new Date(record.check_in_time).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : '--:--'}</span>
+          </div>
+          <div className="flex items-center gap-1.5 text-admin-text-secondary">
+            <span className="w-7 font-semibold text-admin-text-muted">OUT</span>
+            <span className="font-mono">{record.check_out_time ? new Date(record.check_out_time).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : '--:--'}</span>
+          </div>
+        </div>
+      ),
+    },
+    {
+      key: 'selfies',
+      header: 'Selfies',
+      width: 'w-[14%]',
+      align: 'center',
+      cell: (record) => (
+        <div className="flex gap-1.5 justify-center">
+          <SelfieThumbnail url={record.checkInSelfieSignedUrl} alt="Check In" />
+          <SelfieThumbnail url={record.checkOutSelfieSignedUrl} alt="Check Out" />
+        </div>
+      ),
+    },
+    {
+      key: 'location',
+      header: 'Location',
+      width: 'w-[18%]',
+      hideBelow: 'lg',
+      cell: (record) => (
+        <div className="flex flex-col gap-1 items-start min-w-0">
+          <Badge variant={record.at_location ? 'success' : 'danger'}>
+            {record.at_location ? 'At Location' : 'Out of Bounds'}
+          </Badge>
+          {record.low_accuracy && <Badge variant="warning">Weak GPS</Badge>}
+          {record.gps_lat && record.gps_lng && (
+            <a
+              href={`https://www.google.com/maps?q=${record.gps_lat},${record.gps_lng}`}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="text-xs text-admin-accent-text hover:underline flex items-center gap-1 mt-0.5"
+            >
+              <MapPin size={11} /> Map
+            </a>
+          )}
+        </div>
+      ),
+    },
+    {
+      key: 'actions',
+      header: 'Actions',
+      width: 'w-[14%]',
+      align: 'right',
+      cell: (record) => renderAttendanceActions(record),
+    },
+  ];
+
   return (
-    <div className="space-y-6 h-full flex flex-col max-w-7xl mx-auto w-full">
+    <div className="space-y-5 w-full max-w-full min-w-0">
       <PageHeader 
         title="Attendance Monitoring" 
         description="Verify staff daily attendance, selfie check-ins, and GPS location status."
@@ -264,7 +390,7 @@ export default function AttendancePage() {
           setReviewFilter("All");
         }}
       >
-        <div className="w-36">
+        <div className="w-full sm:w-36 min-w-0">
           <Select 
             value={statusFilter} 
             onChange={(e) => setStatusFilter(e.target.value)}
@@ -278,7 +404,7 @@ export default function AttendancePage() {
             <option value="Absent">Absent</option>
           </Select>
         </div>
-        <div className="w-44">
+        <div className="w-full sm:w-44 min-w-0">
           <Select 
             value={reviewFilter} 
             onChange={(e) => setReviewFilter(e.target.value)}
@@ -293,140 +419,68 @@ export default function AttendancePage() {
         </div>
       </SearchFilterBar>
 
-      {loading ? (
-        <DataTableSkeleton cols={6} rows={6} hasFilterBar={false} />
-      ) : (
-        <Card noAccentLine className="flex-1 flex flex-col overflow-hidden border border-admin-border bg-admin-bg-surface rounded-lg shadow-xs">
-          <div className="overflow-x-auto flex-1 table-scroll-shadow">
-            <table className="w-full text-sm text-left whitespace-nowrap">
-              <thead className="text-xs uppercase bg-admin-bg-subtle text-admin-text-secondary border-b border-admin-border sticky top-0 z-10 font-semibold">
-                <tr>
-                  <th className="px-6 py-3.5">Staff</th>
-                  <th className="px-6 py-3.5">Date</th>
-                  <th className="px-6 py-3.5">In / Out</th>
-                  <th className="px-6 py-3.5 text-center">Selfies</th>
-                  <th className="px-6 py-3.5">Location</th>
-                  <th className="px-6 py-3.5 text-right">Actions</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-admin-border bg-admin-bg-surface">
-                {records.length === 0 ? (
-                  <tr>
-                    <td colSpan={6} className="p-8">
-                      <EmptyState 
-                        heading="No attendance records found" 
-                        subtext="Try adjusting your filters or search query." 
-                        asCard={false}
-                      />
-                    </td>
-                  </tr>
-                ) : (
-                  records.map((record) => (
-                    <tr 
-                      key={record.id} 
-                      className="hover:bg-admin-bg-hover transition-colors"
-                    >
-                      <td className="px-6 py-4">
-                        <button 
-                          onClick={() => setSelectedStaff({ id: record.users.id, name: record.users.name, role: record.users.role })}
-                          className="font-semibold text-admin-accent hover:underline text-left cursor-pointer"
-                        >
-                          {record.users.name}
-                        </button>
-                        <div className="text-xs text-admin-text-muted capitalize">{record.users.role}</div>
-                      </td>
-                      <td className="px-6 py-4">
-                        <div className="flex items-center gap-1.5">
-                          <CalendarDays size={14} className="text-admin-text-muted" />
-                          <span className="text-admin-text-primary font-medium text-xs">
-                            {formatDate(record.date)}
-                          </span>
-                        </div>
-                        <Badge 
-                          variant={record.status === 'Present' ? 'success' : record.status === 'Halfday' ? 'warning' : 'danger'} 
-                          className="mt-1"
-                        >
-                          {record.status}
-                        </Badge>
-                      </td>
-                      <td className="px-6 py-4">
-                        <div className="space-y-1 text-xs">
-                          <div className="flex items-center gap-2 text-admin-text-secondary">
-                            <span className="w-8 font-semibold text-admin-text-muted">IN</span>
-                            <span className="font-mono">{record.check_in_time ? new Date(record.check_in_time).toLocaleTimeString([], {hour: '2-digit', minute:'2-digit'}) : '--:--'}</span>
-                          </div>
-                          <div className="flex items-center gap-2 text-admin-text-secondary">
-                            <span className="w-8 font-semibold text-admin-text-muted">OUT</span>
-                            <span className="font-mono">{record.check_out_time ? new Date(record.check_out_time).toLocaleTimeString([], {hour: '2-digit', minute:'2-digit'}) : '--:--'}</span>
-                          </div>
-                        </div>
-                      </td>
-                      <td className="px-6 py-4">
-                        <div className="flex gap-2 justify-center">
-                          <SelfieThumbnail url={record.checkInSelfieSignedUrl} alt="Check In" />
-                          <SelfieThumbnail url={record.checkOutSelfieSignedUrl} alt="Check Out" />
-                        </div>
-                      </td>
-                      <td className="px-6 py-4">
-                        <div className="flex flex-col gap-1 items-start">
-                          <Badge variant={record.at_location ? 'success' : 'danger'}>
-                            {record.at_location ? 'At Location' : 'Out of Bounds'}
-                          </Badge>
-                          {record.low_accuracy && (
-                            <Badge variant="warning">Weak GPS</Badge>
-                          )}
-                          {record.gps_lat && record.gps_lng && (
-                            <a
-                              href={`https://www.google.com/maps?q=${record.gps_lat},${record.gps_lng}`}
-                              target="_blank"
-                              rel="noopener noreferrer"
-                              className="text-xs text-admin-accent-text hover:underline flex items-center gap-1 mt-0.5"
-                            >
-                              <MapPin size={11} /> View Map
-                            </a>
-                          )}
-                        </div>
-                      </td>
-                      <td className="px-6 py-4 text-right">
-                        {record.review_status === 'pending' ? (
-                          <div className="flex justify-end gap-2">
-                            <Button size="sm" variant="primary" className="h-7 text-xs px-2.5" onClick={() => handleReviewAction(record.id, 'approved')}>Allow</Button>
-                            <Button size="sm" variant="danger" className="h-7 text-xs px-2.5" onClick={() => handleReviewAction(record.id, 'rejected')}>Deny</Button>
-                          </div>
-                        ) : (
-                          <div className="flex flex-col items-end gap-1">
-                            <Badge 
-                              variant={record.review_status === 'approved' ? 'success' : 'danger'} 
-                              className="capitalize"
-                            >
-                              {record.review_status || 'Approved'}
-                            </Badge>
-                            <button 
-                              onClick={() => handleReviewAction(record.id, 'pending')}
-                              className="text-xs text-admin-text-muted hover:text-admin-text-primary underline flex items-center gap-1 cursor-pointer"
-                            >
-                              <Clock size={10} /> Re-review
-                            </button>
-                          </div>
-                        )}
-                      </td>
-                    </tr>
-                  ))
-                )}
-              </tbody>
-            </table>
-          </div>
-          {records.length > 0 && (
-            <div className="p-4 border-t border-admin-border bg-admin-bg-surface">
-              <Pagination
-                currentPage={currentPage}
-                totalPages={totalPages}
-                onPageChange={setCurrentPage}
-              />
+      <DataTable
+        data={records}
+        columns={attendanceColumns}
+        keyExtractor={(record) => record.id}
+        isLoading={loading}
+        skeletonRows={6}
+        skeletonCols={5}
+        emptyState={
+          <EmptyState
+            heading="No attendance records found"
+            subtext="Try adjusting your filters or search query."
+            asCard={false}
+          />
+        }
+        renderMobileCard={(record) => (
+          <div className="space-y-2.5 min-w-0">
+            <div className="flex items-start justify-between gap-2 min-w-0">
+              <div className="min-w-0">
+                <button
+                  type="button"
+                  onClick={() => setSelectedStaff({ id: record.users.id, name: record.users.name, role: record.users.role })}
+                  className="font-semibold text-sm text-admin-accent hover:underline text-left truncate block max-w-full"
+                >
+                  {record.users.name}
+                </button>
+                <p className="text-xs text-admin-text-muted capitalize">
+                  {record.users.role} · {formatDate(record.date)}
+                </p>
+              </div>
+              <Badge
+                variant={record.status === 'Present' ? 'success' : record.status === 'Halfday' ? 'warning' : 'danger'}
+              >
+                {record.status}
+              </Badge>
             </div>
-          )}
-        </Card>
-      )}
+            <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-admin-text-secondary">
+              <span className="font-mono">
+                IN {record.check_in_time ? new Date(record.check_in_time).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : '--:--'} · OUT {record.check_out_time ? new Date(record.check_out_time).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : '--:--'}
+              </span>
+              <Badge variant={record.at_location ? 'success' : 'danger'}>
+                {record.at_location ? 'At Location' : 'Out of Bounds'}
+              </Badge>
+            </div>
+            <div className="flex items-center justify-between gap-2 pt-1 border-t border-admin-border/60">
+              <div className="flex gap-1.5">
+                <SelfieThumbnail url={record.checkInSelfieSignedUrl} alt="Check In" />
+                <SelfieThumbnail url={record.checkOutSelfieSignedUrl} alt="Check Out" />
+              </div>
+              {renderAttendanceActions(record)}
+            </div>
+          </div>
+        )}
+        footer={
+          records.length > 0 ? (
+            <Pagination
+              currentPage={currentPage}
+              totalPages={totalPages}
+              onPageChange={setCurrentPage}
+            />
+          ) : undefined
+        }
+      />
 
       {/* Image Preview Modal */}
       {previewImage && (

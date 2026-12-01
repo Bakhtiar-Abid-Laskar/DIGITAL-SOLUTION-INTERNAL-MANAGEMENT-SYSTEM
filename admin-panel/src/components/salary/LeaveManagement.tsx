@@ -172,47 +172,80 @@ export default function LeaveManagement({ staff, currentAdminId }: Props) {
           <p className={styles.hint}>No {activeTab} leave requests.</p>
         )}
         {!loading && leaves.length > 0 && (
-          <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 13 }}>
-            <thead>
-              <tr style={{ borderBottom: '1px solid var(--color-admin-border)', textAlign: 'left' }}>
-                <th style={{ padding: '8px 10px', color: 'var(--color-admin-text-secondary)', fontWeight: 600 }}>Staff</th>
-                <th style={{ padding: '8px 10px', color: 'var(--color-admin-text-secondary)', fontWeight: 600 }}>Leave Date</th>
-                <th style={{ padding: '8px 10px', color: 'var(--color-admin-text-secondary)', fontWeight: 600 }}>Reason</th>
-                <th style={{ padding: '8px 10px', color: 'var(--color-admin-text-secondary)', fontWeight: 600 }}>Requested</th>
-                <th style={{ padding: '8px 10px', color: 'var(--color-admin-text-secondary)', fontWeight: 600 }}>Status</th>
-                {activeTab === 'pending' && (
-                  <th style={{ padding: '8px 10px', color: 'var(--color-admin-text-secondary)', fontWeight: 600 }}>Actions</th>
-                )}
-              </tr>
-            </thead>
-            <tbody>
+          <>
+            <div className="hidden md:block w-full min-w-0">
+              <table className="w-full table-fixed text-left text-xs border-collapse">
+                <thead>
+                  <tr className="border-b border-admin-border text-admin-text-secondary">
+                    <th className="py-2 px-2.5 font-semibold w-[22%]">Staff</th>
+                    <th className="py-2 px-2.5 font-semibold w-[14%]">Leave Date</th>
+                    <th className="py-2 px-2.5 font-semibold w-[26%]">Reason</th>
+                    <th className="py-2 px-2.5 font-semibold w-[14%] hidden lg:table-cell">Requested</th>
+                    <th className="py-2 px-2.5 font-semibold w-[10%]">Status</th>
+                    {activeTab === 'pending' && (
+                      <th className="py-2 px-2.5 font-semibold text-right w-[18%]">Actions</th>
+                    )}
+                  </tr>
+                </thead>
+                <tbody>
+                  {leaves.map(lv => (
+                    <tr key={lv.id} className="border-b border-admin-border">
+                      <td className="py-2.5 px-2.5 min-w-0">
+                        <div className="font-medium truncate">{lv.user?.name || '—'}</div>
+                        <div className="text-[11px] text-admin-text-muted capitalize truncate">{lv.user?.role}</div>
+                      </td>
+                      <td className="py-2.5 px-2.5 truncate">{lv.leave_date}</td>
+                      <td className="py-2.5 px-2.5 truncate" title={lv.reason || undefined}>{lv.reason || '—'}</td>
+                      <td className="py-2.5 px-2.5 hidden lg:table-cell truncate">{formatDate(lv.created_at)}</td>
+                      <td className="py-2.5 px-2.5">
+                        <Badge variant={statusBadgeVariant(lv.status as LeaveStatus)}>{lv.status}</Badge>
+                      </td>
+                      {activeTab === 'pending' && (
+                        <td className="py-2.5 px-2.5">
+                          <div className="flex flex-wrap justify-end gap-1.5">
+                            <button className={styles.btnPrimary} onClick={() => handleApprove(lv)}
+                              style={{ padding: '4px 8px', fontSize: 12, display: 'inline-flex', alignItems: 'center', gap: 4 }}>
+                              <Check size={12} /> Approve
+                            </button>
+                            <button className={styles.btnDestructive} onClick={() => handleReject(lv)}
+                              style={{ padding: '4px 8px', fontSize: 12, display: 'inline-flex', alignItems: 'center', gap: 4 }}>
+                              <X size={12} /> Reject
+                            </button>
+                          </div>
+                        </td>
+                      )}
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+            <div className="md:hidden divide-y divide-admin-border border border-admin-border rounded-lg">
               {leaves.map(lv => (
-                <tr key={lv.id} style={{ borderBottom: '1px solid var(--color-admin-border)' }}>
-                  <td style={{ padding: '10px' }}>{lv.user?.name || '—'} <span style={{ color: 'var(--color-admin-text-muted)', fontSize: 11 }}>({lv.user?.role})</span></td>
-                  <td style={{ padding: '10px' }}>{lv.leave_date}</td>
-                  <td style={{ padding: '10px', maxWidth: 200, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{lv.reason || '—'}</td>
-                  <td style={{ padding: '10px' }}>{formatDate(lv.created_at)}</td>
-                  <td style={{ padding: '10px' }}>
+                <div key={lv.id} className="p-3 space-y-1.5 text-xs">
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="min-w-0">
+                      <p className="font-semibold text-admin-text-primary truncate">{lv.user?.name || '—'}</p>
+                      <p className="text-admin-text-muted capitalize">{lv.user?.role} · {lv.leave_date}</p>
+                    </div>
                     <Badge variant={statusBadgeVariant(lv.status as LeaveStatus)}>{lv.status}</Badge>
-                  </td>
+                  </div>
+                  <p className="text-admin-text-secondary break-words">{lv.reason || '—'}</p>
                   {activeTab === 'pending' && (
-                    <td style={{ padding: '10px' }}>
-                      <div style={{ display: 'flex', gap: 8 }}>
-                        <button className={styles.btnPrimary} onClick={() => handleApprove(lv)}
-                          style={{ padding: '4px 10px', fontSize: 12, display: 'inline-flex', alignItems: 'center', gap: 4 }}>
-                          <Check size={12} /> Approve
-                        </button>
-                        <button className={styles.btnDestructive} onClick={() => handleReject(lv)}
-                          style={{ padding: '4px 10px', fontSize: 12, display: 'inline-flex', alignItems: 'center', gap: 4 }}>
-                          <X size={12} /> Reject
-                        </button>
-                      </div>
-                    </td>
+                    <div className="flex justify-end gap-2 pt-1">
+                      <button className={styles.btnPrimary} onClick={() => handleApprove(lv)}
+                        style={{ padding: '4px 10px', fontSize: 12, display: 'inline-flex', alignItems: 'center', gap: 4 }}>
+                        <Check size={12} /> Approve
+                      </button>
+                      <button className={styles.btnDestructive} onClick={() => handleReject(lv)}
+                        style={{ padding: '4px 10px', fontSize: 12, display: 'inline-flex', alignItems: 'center', gap: 4 }}>
+                        <X size={12} /> Reject
+                      </button>
+                    </div>
                   )}
-                </tr>
+                </div>
               ))}
-            </tbody>
-          </table>
+            </div>
+          </>
         )}
 
         {/* Pagination */}

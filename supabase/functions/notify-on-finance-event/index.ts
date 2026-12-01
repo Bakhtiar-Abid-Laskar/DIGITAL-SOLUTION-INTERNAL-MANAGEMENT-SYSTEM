@@ -4,7 +4,11 @@ import { serve } from "https://deno.land/std@0.168.0/http/server.ts"
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.45.4'
 import { sendPushNotification, authorizeEdgeRequest } from '../_shared/notifications.ts'
 import { queueCustomerWhatsApp } from '../_shared/whatsappOutbox.ts'
-import { buildWhatsAppMessage, WhatsAppEventType } from '../_shared/whatsappTemplates.ts'
+import {
+  buildPendingPaymentReminderPayload,
+  buildWhatsAppMessage,
+  WhatsAppEventType,
+} from '../_shared/whatsappTemplates.ts'
 
 declare const Deno: any;
 
@@ -372,30 +376,119 @@ serve(async (req: Request) => {
 
     // ── 6. DIRECT ACTION: SEND PENDING PAYMENT REMINDER ───────────────────────
     if (payload.type === 'SEND_PENDING_REMINDER' || payload.action === 'SEND_PENDING_REMINDER') {
-      const { phone, customerName, reference, balanceDue, totalAmount, dueDate, jobId, saleId } = payload;
+      const {
+        phone,
+        customerName,
+        reference,
+        balanceDue,
+        totalAmount,
+        dueDate,
+        invoiceId: rawInvoiceId,
+        jobId: rawJobId,
+        saleId: rawSaleId,
+      } = payload;
 
-      if (!phone) {
+      let resolvedInvoiceId: string | undefined = rawInvoiceId || undefined;
+      let resolvedJobId: string | undefined = undefined;
+      let resolvedSaleId: string | undefined = undefined;
+      let resolvedPhone = phone;
+      let resolvedCustomerName = customerName;
+      let resolvedReference = reference;
+      let resolvedTotalAmount = totalAmount;
+      let resolvedBalanceDue = balanceDue;
+
+      const fetchInvoiceById = async (candidateId: string) => {
+        const { data } = await supabase
+          .from('invoices')
+          .select('id, job_id, invoice_code, customer_name, customer_contact, grand_total, amount_paid, created_at')
+          .eq('id', candidateId)
+          .maybeSingle();
+        return data;
+      };
+
+      if (resolvedInvoiceId) {
+        const inv = await fetchInvoiceById(resolvedInvoiceId);
+        if (inv) {
+          resolvedInvoiceId = inv.id;
+          resolvedJobId = inv.job_id || undefined;
+          resolvedPhone = resolvedPhone || inv.customer_contact;
+          resolvedCustomerName = resolvedCustomerName || inv.customer_name;
+          if (!resolvedReference && inv.invoice_code) {
+            resolvedReference = formatInvoiceCodeForDisplay(inv.invoice_code, inv.created_at);
+          }
+          if (resolvedTotalAmount === undefined || resolvedTotalAmount === null) {
+            resolvedTotalAmount = Number(inv.grand_total) || 0;
+          }
+          if (resolvedBalanceDue === undefined || resolvedBalanceDue === null) {
+            resolvedBalanceDue = Math.max(0, (Number(inv.grand_total) || 0) - (Number(inv.amount_paid) || 0));
+          }
+        } else {
+          resolvedInvoiceId = undefined;
+        }
+      }
+
+      if (!resolvedJobId && rawJobId) {
+        const { data: jobRow } = await supabase
+          .from('jobs')
+          .select('id')
+          .eq('id', rawJobId)
+          .maybeSingle();
+        if (jobRow?.id) {
+          resolvedJobId = jobRow.id;
+        } else if (!resolvedInvoiceId) {
+          const invFallback = await fetchInvoiceById(rawJobId);
+          if (invFallback) {
+            resolvedInvoiceId = invFallback.id;
+            resolvedJobId = invFallback.job_id || undefined;
+          }
+        }
+      }
+
+      if (rawSaleId) {
+        const { data: saleRow } = await supabase
+          .from('sales')
+          .select('id')
+          .eq('id', rawSaleId)
+          .maybeSingle();
+        if (saleRow?.id) {
+          resolvedSaleId = saleRow.id;
+        } else if (!resolvedInvoiceId) {
+          const invFallback = await fetchInvoiceById(rawSaleId);
+          if (invFallback) {
+            resolvedInvoiceId = invFallback.id;
+            resolvedJobId = invFallback.job_id || undefined;
+          }
+        }
+      }
+
+      if (!resolvedPhone) {
         return jsonResponse({ error: 'Missing customer phone number' }, 400);
       }
 
-      const reminderMsg = buildWhatsAppMessage(WhatsAppEventType.PAYMENT_PENDING, {
-        customerName,
-        reference,
-        totalAmount,
-        balanceDue,
-        dueDate,
-      });
+      const reminderMsg = buildWhatsAppMessage(
+        WhatsAppEventType.PAYMENT_PENDING,
+        buildPendingPaymentReminderPayload({
+          customerName: resolvedCustomerName,
+          reference: resolvedReference,
+          totalAmount: resolvedTotalAmount,
+          balanceDue: resolvedBalanceDue,
+          dueDate,
+        })
+      );
 
-      const isTest = String(reference || '').toLowerCase().includes('test');
+      const isTest = String(resolvedReference || '').toLowerCase().includes('test');
       const dedupeBucket = Math.floor(Date.now() / 60000);
       const result = await queueCustomerWhatsApp(supabase, {
-        phone,
-        customerName,
+        phone: resolvedPhone,
+        customerName: resolvedCustomerName,
         eventType: isTest ? 'TEST_MESSAGE' : 'PAYMENT_PENDING',
         messageText: reminderMsg,
-        jobId,
-        saleId,
-        dedupeKey: isTest ? null : `payment_pending:${jobId || saleId || reference || phone}:${dedupeBucket}`,
+        invoiceId: resolvedInvoiceId,
+        jobId: resolvedJobId,
+        saleId: resolvedSaleId,
+        dedupeKey: isTest
+          ? null
+          : `payment_pending:${resolvedInvoiceId || resolvedJobId || resolvedSaleId || resolvedReference || resolvedPhone}:${dedupeBucket}`,
       });
 
       return jsonResponse(result, result.success ? 200 : 500);

@@ -565,39 +565,59 @@ export function CustomerLedgerTab({ customer }: CustomerLedgerTabProps) {
               No wallet advance transactions recorded for this customer.
             </p>
           ) : (
-            <div className="overflow-x-auto border border-admin-border rounded-lg bg-white">
-              <table className="w-full text-left text-xs whitespace-nowrap">
-                <thead className="bg-admin-bg-subtle text-admin-text-secondary border-b border-admin-border font-semibold">
-                  <tr>
-                    <th className="px-4 py-2.5">Date</th>
-                    <th className="px-4 py-2.5">Type</th>
-                    <th className="px-4 py-2.5">Amount</th>
-                    <th className="px-4 py-2.5">Applied Invoice</th>
-                    <th className="px-4 py-2.5">Notes</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-admin-border">
-                  {walletTransactions.map((tx) => (
-                    <tr key={tx.id} className="hover:bg-admin-bg-hover">
-                      <td className="px-4 py-2.5 text-admin-text-secondary">{formatDate(tx.created_at)}</td>
-                      <td className="px-4 py-2.5 font-semibold">
+            <div className="border border-admin-border rounded-lg bg-white overflow-hidden w-full min-w-0">
+              <div className="hidden md:block w-full min-w-0">
+                <table className="w-full table-fixed text-left text-xs">
+                  <thead className="bg-admin-bg-subtle text-admin-text-secondary border-b border-admin-border font-semibold">
+                    <tr>
+                      <th className="px-3 py-2.5 w-[18%]">Date</th>
+                      <th className="px-3 py-2.5 w-[24%]">Type</th>
+                      <th className="px-3 py-2.5 w-[16%]">Amount</th>
+                      <th className="px-3 py-2.5 w-[16%] hidden lg:table-cell">Invoice</th>
+                      <th className="px-3 py-2.5 w-[26%]">Notes</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-admin-border">
+                    {walletTransactions.map((tx) => (
+                      <tr key={tx.id} className="hover:bg-admin-bg-hover">
+                        <td className="px-3 py-2.5 text-admin-text-secondary truncate">{formatDate(tx.created_at)}</td>
+                        <td className="px-3 py-2.5 font-semibold truncate">
+                          {tx.type === 'deposit' && <span className="text-emerald-700">Deposit (+)</span>}
+                          {tx.type === 'applied_to_invoice' && <span className="text-indigo-700">Applied (-)</span>}
+                          {tx.type === 'refund' && <span className="text-rose-700">Refund (-)</span>}
+                        </td>
+                        <td className="px-3 py-2.5 font-mono font-bold text-admin-text-primary truncate">
+                          {formatCurrency(tx.amount)}
+                        </td>
+                        <td className="px-3 py-2.5 text-admin-text-muted font-mono hidden lg:table-cell truncate">
+                          {tx.applied_invoice_id ? tx.applied_invoice_id.slice(0, 8) : '—'}
+                        </td>
+                        <td className="px-3 py-2.5 text-admin-text-muted truncate" title={tx.notes || undefined}>
+                          {tx.notes || '—'}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+              <div className="md:hidden divide-y divide-admin-border">
+                {walletTransactions.map((tx) => (
+                  <div key={tx.id} className="p-3 space-y-1 text-xs">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="font-semibold">
                         {tx.type === 'deposit' && <span className="text-emerald-700">Deposit (+)</span>}
                         {tx.type === 'applied_to_invoice' && <span className="text-indigo-700">Applied to Invoice (-)</span>}
                         {tx.type === 'refund' && <span className="text-rose-700">Refund (-)</span>}
-                      </td>
-                      <td className="px-4 py-2.5 font-mono font-bold text-admin-text-primary">
-                        {formatCurrency(tx.amount)}
-                      </td>
-                      <td className="px-4 py-2.5 text-admin-text-muted font-mono">
-                        {tx.applied_invoice_id ? tx.applied_invoice_id.slice(0, 8) : '—'}
-                      </td>
-                      <td className="px-4 py-2.5 text-admin-text-muted">
-                        {tx.notes || '—'}
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
+                      </span>
+                      <span className="font-mono font-bold text-admin-text-primary">{formatCurrency(tx.amount)}</span>
+                    </div>
+                    <div className="flex items-center justify-between text-admin-text-muted">
+                      <span>{formatDate(tx.created_at)}</span>
+                      <span className="truncate max-w-[60%]">{tx.notes || '—'}</span>
+                    </div>
+                  </div>
+                ))}
+              </div>
             </div>
           )}
         </div>
@@ -617,21 +637,21 @@ export function CustomerLedgerTab({ customer }: CustomerLedgerTabProps) {
           </p>
         </div>
       ) : (
-        <div className="border border-admin-border rounded-xl overflow-hidden bg-admin-bg-surface shadow-xs">
-          <div className="overflow-x-auto custom-scrollbar">
-            <table className="w-full text-left text-xs whitespace-nowrap min-w-[960px]">
+        <div className="border border-admin-border rounded-xl overflow-hidden bg-admin-bg-surface shadow-xs w-full min-w-0">
+          <div className="hidden md:block w-full min-w-0">
+            <table className="w-full table-fixed text-left text-xs">
               <thead className="bg-admin-bg-subtle text-admin-text-secondary border-b border-admin-border font-semibold uppercase tracking-wider">
                 <tr>
-                  <th scope="col" className="px-4 py-3">Customer</th>
-                  <th scope="col" className="px-4 py-3">Invoice #</th>
-                  <th scope="col" className="px-4 py-3">Job #</th>
-                  <th scope="col" className="px-4 py-3 text-right">Total Amount</th>
-                  <th scope="col" className="px-4 py-3">Payment Date</th>
-                  <th scope="col" className="px-4 py-3 text-right">Amount Paid</th>
-                  <th scope="col" className="px-4 py-3">Payment Method</th>
-                  <th scope="col" className="px-4 py-3">Reference #</th>
-                  <th scope="col" className="px-4 py-3 text-right">Amount Left</th>
-                  <th scope="col" className="px-4 py-3 text-center">Status</th>
+                  <th scope="col" className="px-2.5 py-2.5 w-[14%] hidden xl:table-cell">Customer</th>
+                  <th scope="col" className="px-2.5 py-2.5 w-[15%]">Invoice #</th>
+                  <th scope="col" className="px-2.5 py-2.5 w-[11%] hidden lg:table-cell">Job #</th>
+                  <th scope="col" className="px-2.5 py-2.5 w-[12%] text-right">Total</th>
+                  <th scope="col" className="px-2.5 py-2.5 w-[12%]">Paid Date</th>
+                  <th scope="col" className="px-2.5 py-2.5 w-[12%] text-right">Paid</th>
+                  <th scope="col" className="px-2.5 py-2.5 w-[12%] hidden lg:table-cell">Method</th>
+                  <th scope="col" className="px-2.5 py-2.5 w-[12%] hidden xl:table-cell">Ref #</th>
+                  <th scope="col" className="px-2.5 py-2.5 w-[12%] text-right">Balance</th>
+                  <th scope="col" className="px-2.5 py-2.5 w-[12%] text-center">Status</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-admin-border bg-admin-bg-surface">
@@ -639,89 +659,68 @@ export function CustomerLedgerTab({ customer }: CustomerLedgerTabProps) {
                   <React.Fragment key={invoice.id}>
                     {/* Visual Invoice Header Row */}
                     <tr className="bg-slate-50/80 border-t border-b border-admin-border font-semibold text-admin-text-secondary">
-                      <td colSpan={10} className="px-4 py-2 text-xs">
-                        <div className="flex items-center justify-between">
-                          <div className="flex items-center gap-2">
+                      <td colSpan={10} className="px-3 py-2 text-xs">
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <div className="flex flex-wrap items-center gap-2">
                             <span className="font-mono text-admin-text-primary font-bold">
                               {formatInvoiceCode(invoice.invoice_code, invoice.created_at) || 'Invoice'}
                             </span>
                             <span className="text-admin-text-muted">•</span>
-                            <span>Date: {formatDate(invoice.created_at)}</span>
+                            <span>{formatDate(invoice.created_at)}</span>
                             <span className="text-admin-text-muted">•</span>
                             <span>
                               Total: <strong className="font-mono text-admin-text-primary">{formatCurrency(invoice.grand_total)}</strong>
                             </span>
                           </div>
-                          <div className="flex items-center gap-2">
-                            <span className="text-xs font-normal text-admin-text-muted">
-                              {rows.length} {rows.length === 1 ? 'entry' : 'installments'}
-                            </span>
-                          </div>
+                          <span className="text-xs font-normal text-admin-text-muted">
+                            {rows.length} {rows.length === 1 ? 'entry' : 'installments'}
+                          </span>
                         </div>
                       </td>
                     </tr>
 
                     {/* Individual Installment / Payment Rows */}
                     {rows.map((row) => (
-                      <tr 
-                        key={row.rowId} 
+                      <tr
+                        key={row.rowId}
                         className={`hover:bg-admin-bg-hover transition-colors ${
                           row.isHistorical ? 'bg-slate-50/40' : ''
                         }`}
                       >
-                        {/* 1. Customer */}
-                        <td className="px-4 py-3 font-medium text-admin-text-primary">
+                        <td className="px-2.5 py-2.5 font-medium text-admin-text-primary hidden xl:table-cell truncate" title={row.customerName}>
                           {row.customerName}
                         </td>
-
-                        {/* 2. Invoice # */}
-                        <td className="px-4 py-3 font-mono font-semibold text-admin-text-primary">
+                        <td className="px-2.5 py-2.5 font-mono font-semibold text-admin-text-primary truncate" title={row.invoiceCode}>
                           {row.invoiceCode}
                         </td>
-
-                        {/* 3. Job # */}
-                        <td className="px-4 py-3 font-mono text-admin-text-secondary">
+                        <td className="px-2.5 py-2.5 font-mono text-admin-text-secondary hidden lg:table-cell truncate">
                           {row.jobCode}
                         </td>
-
-                        {/* 4. Total Amount */}
-                        <td className="px-4 py-3 text-right font-mono text-admin-text-secondary">
+                        <td className="px-2.5 py-2.5 text-right font-mono text-admin-text-secondary truncate">
                           {formatCurrency(row.totalAmount)}
                         </td>
-
-                        {/* 5. Payment Date */}
-                        <td className="px-4 py-3 text-admin-text-secondary">
+                        <td className="px-2.5 py-2.5 text-admin-text-secondary truncate">
                           {row.paymentDate ? formatDate(row.paymentDate) : <span className="text-admin-text-muted">—</span>}
                         </td>
-
-                        {/* 6. Amount Paid (this installment) */}
-                        <td className="px-4 py-3 text-right font-mono font-bold text-emerald-700">
+                        <td className="px-2.5 py-2.5 text-right font-mono font-bold text-emerald-700 truncate">
                           {row.amountPaid > 0 ? (
                             formatCurrency(row.amountPaid)
                           ) : (
                             <span className="text-admin-text-muted font-normal">₹0.00</span>
                           )}
                         </td>
-
-                        {/* 7. Payment Method */}
-                        <td className="px-4 py-3 text-admin-text-secondary">
+                        <td className="px-2.5 py-2.5 text-admin-text-secondary hidden lg:table-cell truncate">
                           {row.paymentMethod}
                         </td>
-
-                        {/* 8. Reference # */}
-                        <td className="px-4 py-3 font-mono text-admin-text-muted text-xs">
+                        <td className="px-2.5 py-2.5 font-mono text-admin-text-muted text-xs hidden xl:table-cell truncate" title={row.referenceNumber}>
                           {row.referenceNumber}
                         </td>
-
-                        {/* 9. Amount Left After This Payment (Computed Live) */}
-                        <td className="px-4 py-3 text-right font-mono font-bold">
+                        <td className="px-2.5 py-2.5 text-right font-mono font-bold truncate">
                           <span className={row.amountLeftAfterPayment > 0 ? 'text-rose-600' : 'text-emerald-700'}>
                             {formatCurrency(row.amountLeftAfterPayment)}
                           </span>
                         </td>
-
-                        {/* 10. Status */}
-                        <td className="px-4 py-3 text-center">
+                        <td className="px-2.5 py-2.5 text-center">
                           {getStatusBadge(row.status, row.isHistorical)}
                         </td>
                       </tr>
@@ -730,6 +729,33 @@ export function CustomerLedgerTab({ customer }: CustomerLedgerTabProps) {
                 ))}
               </tbody>
             </table>
+          </div>
+
+          <div className="md:hidden divide-y divide-admin-border">
+            {groupedLedger.map(({ invoice, rows }) => (
+              <div key={invoice.id} className="p-3 space-y-2">
+                <div className="flex flex-wrap items-center justify-between gap-2 text-xs font-semibold border-b border-admin-border/60 pb-1.5">
+                  <span className="font-mono text-admin-text-primary">{formatInvoiceCode(invoice.invoice_code, invoice.created_at) || 'Invoice'}</span>
+                  <span className="font-mono text-admin-text-primary">{formatCurrency(invoice.grand_total)}</span>
+                </div>
+                {rows.map((row) => (
+                  <div key={row.rowId} className="rounded-lg border border-admin-border/70 p-2.5 space-y-1 text-xs bg-slate-50/40">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="font-mono font-semibold text-admin-text-primary">{row.invoiceCode}</span>
+                      {getStatusBadge(row.status, row.isHistorical)}
+                    </div>
+                    <div className="flex items-center justify-between text-admin-text-secondary">
+                      <span>Paid: <strong className="text-emerald-700 font-mono">{formatCurrency(row.amountPaid)}</strong> ({row.paymentMethod})</span>
+                      <span>Left: <strong className={row.amountLeftAfterPayment > 0 ? 'text-rose-600 font-mono' : 'text-emerald-700 font-mono'}>{formatCurrency(row.amountLeftAfterPayment)}</strong></span>
+                    </div>
+                    <div className="text-[11px] text-admin-text-muted flex justify-between">
+                      <span>{row.paymentDate ? formatDate(row.paymentDate) : '—'}</span>
+                      <span>{row.referenceNumber !== '—' ? `Ref: ${row.referenceNumber}` : ''}</span>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            ))}
           </div>
         </div>
       )}

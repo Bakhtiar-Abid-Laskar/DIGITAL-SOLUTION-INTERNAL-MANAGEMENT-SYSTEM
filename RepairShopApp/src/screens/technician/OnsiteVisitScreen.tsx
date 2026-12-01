@@ -130,15 +130,35 @@ export default function OnsiteVisitScreen() {
         const { error } = await supabase.from('onsite_visits').update(payload).eq('id', visit!.id);
         if (error) throw error;
       } else {
-        const payload = {
-          departure_time: timestamp,
-          departure_selfie_drive_file_id: data.driveFileId,
-          departure_photo_drive_link: data.driveLink,
-          departure_gps_lat: data.gpsLat,
-          departure_gps_lng: data.gpsLng
-        };
-        const { error } = await supabase.from('onsite_visits').update(payload).eq('id', visit!.id);
-        if (error) throw error;
+        const { error: rpcErr } = await supabase.rpc('record_onsite_completion_selfie', {
+          p_job_id: jobId,
+          p_technician_id: user.id,
+          p_drive_file_id: data.driveFileId,
+          p_drive_link: data.driveLink,
+          p_gps_lat: data.gpsLat,
+          p_gps_lng: data.gpsLng,
+        });
+
+        if (rpcErr) {
+          console.warn('[OnsiteVisit] RPC record_onsite_completion_selfie fallback:', rpcErr.message);
+          const payload = {
+            departure_time: timestamp,
+            departure_selfie_drive_file_id: data.driveFileId,
+            departure_photo_drive_link: data.driveLink,
+            departure_gps_lat: data.gpsLat,
+            departure_gps_lng: data.gpsLng,
+          };
+          const { error } = await supabase.from('onsite_visits').update(payload).eq('id', visit!.id);
+          if (error) throw error;
+          await supabase
+            .from('jobs')
+            .update({
+              onsite_completion_selfie_id: data.driveFileId,
+              onsite_completion_selfie_url: data.driveLink,
+              onsite_completion_at: timestamp,
+            })
+            .eq('id', jobId);
+        }
       }
       await fetchJobAndVisit();
       showToast({ title: 'Success', message: 'Photo and GPS saved.', type: 'success' });

@@ -7,7 +7,7 @@ import { Plus, Edit2, Trash2, Tag, CheckCircle2, XCircle } from "lucide-react";
 import JobTypeFormModal from "@/components/catalog/JobTypeFormModal";
 import { PageHeader } from "@/components/common/PageHeader";
 import { SearchFilterBar } from "@/components/common/SearchFilterBar";
-import { DataTable, TableHead, TableBody, TableRow, TableHeaderCell, TableCell } from "@/components/common/DataTable";
+import { DataTable, DataTableColumn } from "@/components/common/DataTable";
 import { Button } from "@/components/common/Button";
 import { EmptyState } from "@/components/common/EmptyState";
 import { ConfirmationModal } from "@/components/common/ConfirmationModal";
@@ -95,13 +95,93 @@ export default function JobTypesPage() {
     item.title.toLowerCase().includes(debouncedSearchQuery.toLowerCase())
   );
 
+  const jobTypeColumns: DataTableColumn<JobTypeItem>[] = [
+    {
+      key: 'title',
+      header: 'Job Type',
+      width: 'w-[34%]',
+      cell: (item) => (
+        <span className="font-bold text-admin-text-primary block truncate" title={item.title}>
+          {item.title}
+        </span>
+      ),
+    },
+    {
+      key: 'charge',
+      header: 'Customer Charge',
+      width: 'w-[20%]',
+      cell: (item) => (
+        <span className="font-semibold text-admin-accent">
+          {currency.format(item.customer_charge_amount || 0)}
+        </span>
+      ),
+    },
+    {
+      key: 'incentive',
+      header: 'Tech Incentive',
+      width: 'w-[20%]',
+      cell: (item) => (
+        <span className="font-medium text-admin-success">
+          +{currency.format(item.technician_incentive || 0)}
+        </span>
+      ),
+    },
+    {
+      key: 'status',
+      header: 'Status',
+      width: 'w-[14%]',
+      cell: (item) => (
+        <button
+          type="button"
+          onClick={() => handleToggleActive(item)}
+          className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-xs font-semibold border transition-colors cursor-pointer ${
+            item.is_active
+              ? 'bg-admin-completed-bg text-admin-completed-fg border-admin-completed-fg/30'
+              : 'bg-admin-urgent-bg text-admin-urgent-fg border-admin-urgent-fg/30'
+          }`}
+        >
+          {item.is_active ? <CheckCircle2 size={12} /> : <XCircle size={12} />}
+          {item.is_active ? 'Active' : 'Inactive'}
+        </button>
+      ),
+    },
+    {
+      key: 'actions',
+      header: 'Actions',
+      width: 'w-[12%]',
+      align: 'right',
+      cell: (item) => (
+        <div className="flex items-center justify-end gap-1">
+          <button
+            type="button"
+            onClick={() => { setEditingItem(item); setShowModal(true); }}
+            className="h-8 w-8 text-admin-text-secondary hover:text-admin-accent hover:bg-admin-bg-subtle rounded-md transition-colors inline-flex items-center justify-center cursor-pointer"
+            title="Edit Job Type"
+            aria-label="Edit Job Type"
+          >
+            <Edit2 size={14} />
+          </button>
+          <button
+            type="button"
+            onClick={() => handleDelete(item.id, item.title)}
+            className="h-8 w-8 text-admin-text-secondary hover:text-admin-danger hover:bg-admin-urgent-bg/20 rounded-md transition-colors inline-flex items-center justify-center cursor-pointer"
+            title="Delete Job Type"
+            aria-label="Delete Job Type"
+          >
+            <Trash2 size={14} />
+          </button>
+        </div>
+      ),
+    },
+  ];
+
   return (
-    <div className="space-y-6 h-full flex flex-col max-w-7xl mx-auto w-full">
+    <div className="space-y-5 w-full max-w-full min-w-0">
       <PageHeader
-        title="Job Types Catalog"
-        description="Configure base customer charges and technician incentive rates for repair job types."
+        title="Job Types & Rates"
+        description="Configure service catalog types, base customer charges, and technician incentives."
         actions={
-          <Button leftIcon={<Plus size={16} />} onClick={() => { setEditingItem(null); setShowModal(true); }}>
+          <Button size="sm" leftIcon={<Plus size={15} />} onClick={() => { setEditingItem(null); setShowModal(true); }}>
             Add Job Type
           </Button>
         }
@@ -116,76 +196,48 @@ export default function JobTypesPage() {
       />
 
       <DataTable
+        data={filtered}
+        columns={jobTypeColumns}
+        keyExtractor={(item) => item.id}
         isLoading={loading}
         skeletonRows={5}
         skeletonCols={5}
-        isEmpty={filtered.length === 0}
         emptyState={
           <EmptyState
             icon={<Tag size={40} className="text-admin-text-muted" />}
             heading="No job types found"
             subtext="Create a new job type to enable automatic customer charge and incentive accrual."
+            asCard={false}
           />
         }
-      >
-        <TableHead>
-          <tr>
-            <TableHeaderCell>Job Type Title</TableHeaderCell>
-            <TableHeaderCell>Base Customer Charge</TableHeaderCell>
-            <TableHeaderCell>Technician Incentive</TableHeaderCell>
-            <TableHeaderCell>Status</TableHeaderCell>
-            <TableHeaderCell align="right">Actions</TableHeaderCell>
-          </tr>
-        </TableHead>
-        <TableBody>
-          {filtered.map(item => (
-            <TableRow key={item.id}>
-              <TableCell className="font-bold text-admin-text-primary">
-                {item.title}
-              </TableCell>
-              <TableCell className="font-semibold text-admin-accent">
-                {currency.format(item.customer_charge_amount || 0)}
-              </TableCell>
-              <TableCell className="font-medium text-admin-success">
-                +{currency.format(item.technician_incentive || 0)}
-              </TableCell>
-              <TableCell>
-                <button
-                  onClick={() => handleToggleActive(item)}
-                  className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-semibold border transition-colors cursor-pointer ${
-                    item.is_active
-                      ? 'bg-admin-completed-bg text-admin-completed-fg border-admin-completed-fg/30'
-                      : 'bg-admin-urgent-bg text-admin-urgent-fg border-admin-urgent-fg/30'
-                  }`}
-                >
-                  {item.is_active ? <CheckCircle2 size={12} /> : <XCircle size={12} />}
-                  {item.is_active ? 'Active' : 'Inactive'}
-                </button>
-              </TableCell>
-              <TableCell align="right">
-                <div className="flex items-center justify-end gap-1.5">
-                  <button
-                    onClick={() => { setEditingItem(item); setShowModal(true); }}
-                    className="p-1.5 text-admin-text-secondary hover:text-admin-accent hover:bg-admin-bg-subtle rounded-md transition-colors inline-flex items-center justify-center cursor-pointer"
-                    title="Edit Job Type"
-                    aria-label="Edit Job Type"
-                  >
-                    <Edit2 size={15} />
-                  </button>
-                  <button
-                    onClick={() => handleDelete(item.id, item.title)}
-                    className="p-1.5 text-admin-text-secondary hover:text-admin-danger hover:bg-admin-urgent-bg/20 rounded-md transition-colors inline-flex items-center justify-center cursor-pointer"
-                    title="Delete Job Type"
-                    aria-label="Delete Job Type"
-                  >
-                    <Trash2 size={15} />
-                  </button>
-                </div>
-              </TableCell>
-            </TableRow>
-          ))}
-        </TableBody>
-      </DataTable>
+        renderMobileCard={(item) => (
+          <div className="space-y-2 min-w-0">
+            <div className="flex items-start justify-between gap-2 min-w-0">
+              <div className="min-w-0">
+                <p className="font-bold text-sm text-admin-text-primary truncate">{item.title}</p>
+                <p className="text-xs text-admin-text-secondary mt-0.5">
+                  Charge: <strong className="text-admin-accent">{currency.format(item.customer_charge_amount || 0)}</strong> · Tech: <strong className="text-admin-success">+{currency.format(item.technician_incentive || 0)}</strong>
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => handleToggleActive(item)}
+                className={`shrink-0 inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-xs font-semibold border ${
+                  item.is_active
+                    ? 'bg-admin-completed-bg text-admin-completed-fg border-admin-completed-fg/30'
+                    : 'bg-admin-urgent-bg text-admin-urgent-fg border-admin-urgent-fg/30'
+                }`}
+              >
+                {item.is_active ? 'Active' : 'Inactive'}
+              </button>
+            </div>
+            <div className="flex justify-end gap-1 pt-1 border-t border-admin-border/60">
+              <button type="button" onClick={() => { setEditingItem(item); setShowModal(true); }} className="h-8 w-8 rounded-md text-admin-text-secondary hover:bg-admin-bg-subtle inline-flex items-center justify-center" aria-label="Edit Job Type"><Edit2 size={14} /></button>
+              <button type="button" onClick={() => handleDelete(item.id, item.title)} className="h-8 w-8 rounded-md text-admin-danger hover:bg-admin-urgent-bg/20 inline-flex items-center justify-center" aria-label="Delete Job Type"><Trash2 size={14} /></button>
+            </div>
+          </div>
+        )}
+      />
 
       {showModal && (
         <JobTypeFormModal

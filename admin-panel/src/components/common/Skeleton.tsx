@@ -120,14 +120,14 @@ export function DataTableSkeleton({
         </div>
       )}
 
-      <Card noAccentLine className="flex-1 flex flex-col overflow-hidden border border-admin-border bg-admin-bg-surface rounded-lg shadow-xs">
-        <div className="overflow-x-auto flex-1">
-          <table className="w-full text-left text-sm whitespace-nowrap">
+      <Card noAccentLine className="w-full max-w-full min-w-0 flex flex-col overflow-hidden border border-admin-border bg-admin-bg-surface rounded-lg shadow-xs">
+        <div className="hidden md:block w-full min-w-0">
+          <table className="w-full table-fixed text-left text-sm">
             <thead className="bg-admin-bg-subtle text-admin-text-secondary border-b border-admin-border">
               <tr>
-                {Array.from({ length: cols }).map((_, i) => (
-                  <th key={i} className="px-6 py-3.5">
-                    <Skeleton className={cn("h-3.5 rounded", i === 0 ? "w-20" : i === cols - 1 ? "w-16 ml-auto" : "w-24")} />
+                {Array.from({ length: Math.min(cols, 5) }).map((_, i) => (
+                  <th key={i} className="px-3 py-2.5">
+                    <Skeleton className={cn("h-3.5 rounded max-w-full", i === 0 ? "w-16" : i === Math.min(cols, 5) - 1 ? "w-12 ml-auto" : "w-20")} />
                   </th>
                 ))}
               </tr>
@@ -135,12 +135,12 @@ export function DataTableSkeleton({
             <tbody className="divide-y divide-admin-border bg-admin-bg-surface">
               {Array.from({ length: rows }).map((_, r) => (
                 <tr key={r} className="hover:bg-admin-bg-hover transition-colors">
-                  {Array.from({ length: cols }).map((_, c) => (
-                    <td key={c} className="px-6 py-4">
+                  {Array.from({ length: Math.min(cols, 5) }).map((_, c) => (
+                    <td key={c} className="px-3 py-2.5">
                       <Skeleton
                         className={cn(
-                          "h-4 rounded",
-                          c === 0 ? "w-24" : c === 1 ? "w-36" : c === cols - 1 ? "w-16 ml-auto" : "w-20"
+                          "h-4 rounded max-w-full",
+                          c === 0 ? "w-20" : c === 1 ? "w-28" : c === Math.min(cols, 5) - 1 ? "w-12 ml-auto" : "w-16"
                         )}
                         style={{ opacity: Math.max(0.4, 1 - (c * 0.08 + (r % 2) * 0.05)) }}
                       />
@@ -150,6 +150,14 @@ export function DataTableSkeleton({
               ))}
             </tbody>
           </table>
+        </div>
+        <div className="md:hidden divide-y divide-admin-border p-3.5 space-y-3">
+          {Array.from({ length: Math.min(rows, 4) }).map((_, r) => (
+            <div key={r} className="pt-2 first:pt-0 space-y-2">
+              <Skeleton className="h-4 w-36 rounded" />
+              <Skeleton className="h-3.5 w-48 rounded" />
+            </div>
+          ))}
         </div>
       </Card>
     </div>

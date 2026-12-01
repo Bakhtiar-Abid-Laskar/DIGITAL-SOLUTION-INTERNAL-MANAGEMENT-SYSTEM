@@ -9,6 +9,7 @@ import Animated, {
 import { Job } from '../../types/job';
 import { colors, radius, shadow, spacing, typography, SPRING, getStatusCard, getPriorityCard } from '../../tokens';
 import StatusBadge from './StatusBadge';
+import { CheckCircle2 } from 'lucide-react-native';
 
 interface JobCardProps {
   job: Job & { technician_name?: string };
@@ -16,6 +17,9 @@ interface JobCardProps {
   index?: number;
   isTechnicianView?: boolean;
   suppressEnter?: boolean;
+  canMarkDelivered?: boolean;
+  onMarkDelivered?: (job: Job) => void;
+  delivering?: boolean;
 }
 
 const AnimatedPressable = Animated.createAnimatedComponent(Pressable);
@@ -30,7 +34,16 @@ const getTimeAgo = (dateStr: string) => {
   return `${Math.floor(hours / 24)}d ago`;
 };
 
-const JobCard = React.memo(function JobCard({ job, onPress, index = 0, isTechnicianView = false, suppressEnter = false }: JobCardProps) {
+const JobCard = React.memo(function JobCard({
+  job,
+  onPress,
+  index = 0,
+  isTechnicianView = false,
+  suppressEnter = false,
+  canMarkDelivered = false,
+  onMarkDelivered,
+  delivering = false,
+}: JobCardProps) {
   const { fill, ink } = getStatusCard(job.status);
   const { ink: priorityColor, fill: priorityBg } = getPriorityCard(job.priority);
   const scale = useSharedValue(1);
@@ -98,6 +111,28 @@ const JobCard = React.memo(function JobCard({ job, onPress, index = 0, isTechnic
             : getTimeAgo(job.created_at)}
         </Text>
       </View>
+
+      {canMarkDelivered && !isTechnicianView && job.status === 'Completed' && onMarkDelivered && (
+        <Pressable
+          style={({ pressed }) => [
+            styles.deliverBtn,
+            pressed && { opacity: 0.85 },
+            delivering && { opacity: 0.6 },
+          ]}
+          disabled={delivering}
+          onPress={(e: any) => {
+            e?.stopPropagation?.();
+            onMarkDelivered(job);
+          }}
+          accessibilityRole="button"
+          accessibilityLabel={`Mark ${job.job_code} as Delivered`}
+        >
+          <CheckCircle2 size={14} color="#FFFFFF" />
+          <Text style={styles.deliverBtnText}>
+            {delivering ? 'Marking Delivered...' : 'Mark as Delivered'}
+          </Text>
+        </Pressable>
+      )}
     </AnimatedPressable>
   );
 
@@ -173,6 +208,22 @@ const styles = StyleSheet.create({
     fontWeight: '700',
     textTransform: 'uppercase',
     letterSpacing: 0.3,
+  },
+  deliverBtn: {
+    marginTop: spacing.md,
+    backgroundColor: colors.success,
+    borderRadius: radius.sm,
+    paddingVertical: spacing.sm,
+    paddingHorizontal: spacing.md,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 6,
+  },
+  deliverBtnText: {
+    ...typography.caption,
+    fontWeight: '700',
+    color: '#FFFFFF',
   },
 });
 

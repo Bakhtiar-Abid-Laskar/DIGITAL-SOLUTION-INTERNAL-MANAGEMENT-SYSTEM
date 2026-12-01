@@ -28,7 +28,15 @@ import {
 
 import { useAuth } from '../../context/AuthContext';
 import { supabase } from '../../lib/supabase';
-import { formatCurrency, getTodayDateString, getStartOfTodayIST } from '@repairshop/shared';
+import {
+  formatCurrency,
+  getTodayDateString,
+  getStartOfTodayIST,
+  MIN_RANKING_REVIEWS,
+  selectTopTechnician,
+  TechnicianPerformanceRow,
+  TechnicianPerformanceSummary,
+} from '@repairshop/shared';
 import { colors, radius, spacing, typography, shadow, QUICK_ACTION_COLORS } from '../../tokens';
 import RoleDashboard, { StatCard, QuickAction, KpiCard } from '../../components/shared/RoleDashboard';
 import BottomSheet from '../../components/common/BottomSheet';
@@ -49,6 +57,8 @@ export default function OverviewScreen() {
   const [staffPresent, setStaffPresent] = useState<number>(0);
   const [lowStockCount, setLowStockCount] = useState<number>(0);
   const [urgentJobsCount, setUrgentJobsCount] = useState<number>(0);
+  const [perfSummary, setPerfSummary] = useState<TechnicianPerformanceSummary | null>(null);
+  const [topTechName, setTopTechName] = useState<string>('Pending');
 
   const [logoutVisible, setLogoutVisible] = useState(false);
   const [menuVisible, setMenuVisible] = useState(false);
@@ -76,7 +86,7 @@ export default function OverviewScreen() {
       const today = getTodayDateString();
       const startOfToday = getStartOfTodayIST();
 
-      const [jobsRes, billsRes, salesRes, staffRes, stockRes, urgentRes, unreadRes] = await Promise.all([
+      const [jobsRes, billsRes, salesRes, staffRes, stockRes, urgentRes, unreadRes, perfRes] = await Promise.all([
         supabase
           .from('jobs')
           .select('*', { count: 'exact', head: true })
@@ -108,6 +118,10 @@ export default function OverviewScreen() {
           .from('notifications')
           .select('id', { count: 'exact', head: true })
           .eq('recipient_user_id', user?.id),
+        supabase.rpc('get_technician_performance_stats', {
+          p_technician_id: null,
+          p_min_reviews: MIN_RANKING_REVIEWS,
+        }),
       ]);
 
       const invoiceRev = (billsRes.data || []).reduce((sum, b: any) => sum + (Number(b.grand_total) || 0), 0);
@@ -123,6 +137,19 @@ export default function OverviewScreen() {
       setLowStockCount(lowStock);
       setUrgentJobsCount(urgentRes.count || 0);
       setUnreadCount(unreadRes.count || 0);
+
+      if (!perfRes.error && perfRes.data) {
+        const parsedPerf = perfRes.data as {
+          summary?: TechnicianPerformanceSummary;
+          technicians?: TechnicianPerformanceRow[];
+        };
+        setPerfSummary(parsedPerf.summary || null);
+        const top = selectTopTechnician(
+          Array.isArray(parsedPerf.technicians) ? parsedPerf.technicians : [],
+          parsedPerf.summary?.min_reviews_threshold || MIN_RANKING_REVIEWS
+        );
+        setTopTechName(top ? `${top.name} (${top.avg_technician_rating.toFixed(1)}★)` : `Min ${MIN_RANKING_REVIEWS} reviews`);
+      }
     } catch (err) {
       console.log('Error fetching admin stats:', err);
     }
@@ -203,6 +230,39 @@ export default function OverviewScreen() {
             <Text style={{ ...typography.h2, color: colors.accentLightPurple, marginTop: spacing.xs }}>{staffPresent}</Text>
           </AppPressable>
         </View>
+        {perfSummary && (
+          <AppPressable
+            style={{
+              backgroundColor: colors.surface,
+              padding: spacing.md,
+              borderRadius: radius.md,
+              borderWidth: 1,
+              borderColor: colors.border,
+              marginBottom: spacing.xl,
+            }}
+            onPress={() => navigation.navigate('Reports')}
+          >
+            <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: spacing.sm }}>
+              <Text style={{ ...typography.bodyBold, color: colors.textPrimary }}>Technician Feedback</Text>
+              <Text style={{ ...typography.caption, color: colors.primary }}>View Reports →</Text>
+            </View>
+            <View style={{ flexDirection: 'row', justifyContent: 'space-between', gap: spacing.sm }}>
+              <View style={{ flex: 1 }}>
+                <Text style={{ ...typography.caption, color: colors.textSecondary }}>Avg Rating</Text>
+                <Text style={{ ...typography.bodyBold, color: colors.textPrimary }}>{perfSummary.avg_technician_rating.toFixed(1)} ★ ({perfSummary.total_reviews})</Text>
+              </View>
+              <View style={{ flex: 1 }}>
+                <Text style={{ ...typography.caption, color: colors.textSecondary }}>Response Rate</Text>
+                <Text style={{ ...typography.bodyBold, color: colors.textPrimary }}>{perfSummary.completion_rate.toFixed(0)}%</Text>
+              </View>
+              <View style={{ flex: 1 }}>
+                <Text style={{ ...typography.caption, color: colors.textSecondary }}>Low (1-2★)</Text>
+                <Text style={{ ...typography.bodyBold, color: perfSummary.low_ratings_count > 0 ? colors.accentRed : colors.textPrimary }}>{perfSummary.low_ratings_count}</Text>
+              </View>
+            </View>
+            <Text style={{ ...typography.caption, color: colors.textMuted, marginTop: spacing.xs }}>Top Tech: {topTechName}</Text>
+          </AppPressable>
+        )}
         {/* ALERTS SECTION */}
         <View style={styles.alertsSection}>
           <Text style={styles.sectionTitle}>Alerts</Text>

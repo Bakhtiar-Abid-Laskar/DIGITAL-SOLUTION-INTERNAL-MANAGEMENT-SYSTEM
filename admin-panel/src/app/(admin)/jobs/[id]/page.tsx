@@ -3,7 +3,8 @@
 import { useEffect, useState, use, useCallback, useReducer } from "react";
 import { useRouter } from "next/navigation";
 import { supabase } from "@/lib/supabase";
-import { Job, canCompleteJobMaterials } from '@repairshop/shared';
+import { Job, canCompleteJobMaterials, canEditJobVisitType, canMarkJobDelivered } from '@repairshop/shared';
+import { useAuth } from "@/context/AuthContext";
 import { PageHeader } from "@/components/common/PageHeader";
 import { Card } from "@/components/common/Card";
 import { Button } from "@/components/common/Button";
@@ -29,6 +30,7 @@ export default function JobDetailPage({ params }: { params: Promise<{ id: string
   const router = useRouter();
   const { id } = use(params);
   const { showToast } = useToast();
+  const { role } = useAuth();
 
   const [state, dispatch] = useReducer(jobDetailReducer, initialState);
   const [jobCardPrintState, setJobCardPrintState] = useState<PrintProgressState | null>(null);
@@ -115,12 +117,34 @@ export default function JobDetailPage({ params }: { params: Promise<{ id: string
   if (state.error || !state.job) return <div className="p-10"><ErrorState message={state.error || 'Job not found'} /></div>;
 
   const handleSaveJob = async () => {
+    if (!state.job) return;
     try {
       if (!state.editForm.customer_name?.trim() || !state.editForm.customer_contact?.trim()) {
         showToast("Name and Contact are required.", "error");
         return;
       }
       
+      const nextJobType = state.editForm.job_type;
+      const visitTypeChanged = nextJobType !== undefined && nextJobType !== state.job.job_type;
+      if (visitTypeChanged && !canEditJobVisitType(role, state.job.status)) {
+        showToast(
+          state.job.status === 'Delivered'
+            ? 'Visit type cannot be changed once a job is Delivered.'
+            : 'Technicians cannot change visit type.',
+          'error'
+        );
+        return;
+      }
+
+      if (
+        state.editForm.status === 'Delivered' &&
+        state.job.status !== 'Delivered' &&
+        !canMarkJobDelivered(role, state.job.status)
+      ) {
+        showToast('Only jobs with status Completed can be marked as Delivered.', 'error');
+        return;
+      }
+
       const updateData: any = {
         customer_name: state.editForm.customer_name,
         customer_contact: state.editForm.customer_contact,
@@ -128,11 +152,14 @@ export default function JobDetailPage({ params }: { params: Promise<{ id: string
         device_type_id: state.editForm.device_type || (state.editForm as any).device_type_id,
         reported_issue: state.editForm.reported_issue,
         remarks: state.editForm.remarks || null,
-        job_type: state.editForm.job_type,
         priority: state.editForm.priority,
         status: state.editForm.status,
         technician_id: state.editForm.technician_id
       };
+
+      if (visitTypeChanged && canEditJobVisitType(role, state.job.status)) {
+        updateData.job_type = nextJobType;
+      }
 
       if (state.editForm.status === 'Completed' && state.job?.status !== 'Completed') {
         updateData.completed_at = new Date().toISOString();
@@ -196,7 +223,11 @@ export default function JobDetailPage({ params }: { params: Promise<{ id: string
           />
 
           {state.job.job_type === 'Onsite' && (
-            <OnsiteDetailsCard onsiteVisits={state.onsiteVisits} />
+            <OnsiteDetailsCard
+              onsiteVisits={state.onsiteVisits}
+              job={state.job}
+              onJobUpdated={() => fetchData()}
+            />
           )}
 
           <JobNotesCard

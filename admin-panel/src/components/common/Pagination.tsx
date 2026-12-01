@@ -18,8 +18,8 @@ export function Pagination({ currentPage, totalPages, totalItems, pageSize = 20,
   const endItem = totalItems ? Math.min(currentPage * pageSize, totalItems) : currentPage * pageSize;
 
   return (
-    <div className="flex items-center justify-between px-6 py-3 border-t border-admin-border bg-admin-bg-base">
-      <div className="text-sm text-admin-text-secondary">
+    <div className="flex flex-wrap items-center justify-between gap-2 px-4 py-3 border-t border-admin-border bg-admin-bg-base w-full min-w-0">
+      <div className="text-xs sm:text-sm text-admin-text-secondary min-w-0">
         {totalItems ? (
           <>
             Showing <span className="font-medium text-admin-text-primary">{startItem}–{endItem}</span> of <span className="font-medium text-admin-text-primary">{totalItems}</span> items (Page <span className="font-medium text-admin-text-primary">{currentPage}</span> of <span className="font-medium text-admin-text-primary">{totalPages}</span>)

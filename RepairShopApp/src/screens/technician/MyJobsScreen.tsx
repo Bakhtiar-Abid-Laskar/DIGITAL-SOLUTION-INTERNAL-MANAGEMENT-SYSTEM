@@ -36,6 +36,7 @@ export default function MyJobsScreen() {
     'In Progress': 0,
     'Waiting for Materials': 0,
     Completed: 0,
+    'Not Repairable': 0,
     Urgent: 0,
   });
 
@@ -56,6 +57,7 @@ export default function MyJobsScreen() {
           'In Progress': Number(countsObj['In Progress']) || 0,
           'Waiting for Materials': Number(countsObj['Waiting for Materials']) || 0,
           Completed: Number(countsObj['Completed']) || 0,
+          'Not Repairable': Number(countsObj['Not Repairable']) || 0,
           Urgent: Number(data.urgent) || 0,
         });
         setUnreadCount(unreadRes.count ?? 0);
@@ -65,14 +67,15 @@ export default function MyJobsScreen() {
     } catch (err) {
       console.warn('RPC get_job_status_counts fallback for technician:', err);
       try {
-        const [allRes, recRes, progRes, waitRes, compRes, unreadRes, urgRes] = await Promise.all([
+        const [allRes, recRes, progRes, waitRes, compRes, notRepRes, unreadRes, urgRes] = await Promise.all([
           supabase.from('jobs').select('id, job_technicians!inner(technician_id, removed_at)', { count: 'exact', head: true }).eq('job_technicians.technician_id', user.id).is('job_technicians.removed_at', null),
           supabase.from('jobs').select('id, job_technicians!inner(technician_id, removed_at)', { count: 'exact', head: true }).eq('job_technicians.technician_id', user.id).is('job_technicians.removed_at', null).eq('status', 'Received'),
           supabase.from('jobs').select('id, job_technicians!inner(technician_id, removed_at)', { count: 'exact', head: true }).eq('job_technicians.technician_id', user.id).is('job_technicians.removed_at', null).eq('status', 'In Progress'),
           supabase.from('jobs').select('id, job_technicians!inner(technician_id, removed_at)', { count: 'exact', head: true }).eq('job_technicians.technician_id', user.id).is('job_technicians.removed_at', null).eq('status', 'Waiting for Materials'),
           supabase.from('jobs').select('id, job_technicians!inner(technician_id, removed_at)', { count: 'exact', head: true }).eq('job_technicians.technician_id', user.id).is('job_technicians.removed_at', null).eq('status', 'Completed'),
+          supabase.from('jobs').select('id, job_technicians!inner(technician_id, removed_at)', { count: 'exact', head: true }).eq('job_technicians.technician_id', user.id).is('job_technicians.removed_at', null).eq('status', 'Not Repairable'),
           supabase.from('notifications').select('id', { count: 'exact', head: true }).eq('recipient_user_id', user.id),
-          supabase.from('jobs').select('id, job_technicians!inner(technician_id, removed_at)', { count: 'exact', head: true }).eq('job_technicians.technician_id', user.id).is('job_technicians.removed_at', null).eq('priority', 'Urgent').neq('status', 'Completed'),
+          supabase.from('jobs').select('id, job_technicians!inner(technician_id, removed_at)', { count: 'exact', head: true }).eq('job_technicians.technician_id', user.id).is('job_technicians.removed_at', null).eq('priority', 'Urgent').not('status', 'in', '("Completed","Not Repairable","Delivered","Cancelled")'),
         ]);
 
         setCounts({
@@ -81,6 +84,7 @@ export default function MyJobsScreen() {
           'In Progress': progRes.count || 0,
           'Waiting for Materials': waitRes.count || 0,
           Completed: compRes.count || 0,
+          'Not Repairable': notRepRes.count || 0,
           Urgent: urgRes.count || 0,
         });
         setUnreadCount(unreadRes.count ?? 0);
@@ -106,7 +110,7 @@ export default function MyJobsScreen() {
       } else if (activeTab === 'Completed Today') {
         query = query.eq('status', 'Completed').gte('completed_at', startOfToday);
       } else if (activeTab === 'Urgent') {
-        query = query.eq('priority', 'Urgent').neq('status', 'Completed');
+        query = query.eq('priority', 'Urgent').not('status', 'in', '("Completed","Not Repairable","Delivered","Cancelled")');
       } else if (activeTab !== 'All') {
         query = query.eq('status', activeTab);
       }
@@ -200,6 +204,7 @@ export default function MyJobsScreen() {
     { label: 'In Progress', value: 'In Progress', count: counts['In Progress'] },
     { label: 'Waiting', value: 'Waiting for Materials', count: counts['Waiting for Materials'] },
     { label: 'Completed', value: 'Completed', count: counts['Completed'] },
+    { label: 'Not Repairable', value: 'Not Repairable', count: counts['Not Repairable'] },
     { label: 'Urgent', value: 'Urgent', count: counts['Urgent'] },
   ];
 

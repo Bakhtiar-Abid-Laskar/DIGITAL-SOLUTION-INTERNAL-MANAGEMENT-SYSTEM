@@ -22,6 +22,7 @@ import { supabase } from "@/lib/supabase";
 import { PageHeader } from "@/components/common/PageHeader";
 import { StatCard } from "@/components/common/StatCard";
 import { SearchFilterBar } from "@/components/common/SearchFilterBar";
+import { DataTable, DataTableColumn } from "@/components/common/DataTable";
 import { Button } from "@/components/common/Button";
 import { Badge } from "@/components/common/Badge";
 import { Modal } from "@/components/common/Modal";
@@ -30,7 +31,16 @@ import { Select } from "@/components/common/Select";
 import { Textarea } from "@/components/common/Textarea";
 import { ErrorState } from "@/components/common/ErrorState";
 import { EmptyState } from "@/components/common/EmptyState";
-import { formatCurrency, formatInvoiceCode, buildWhatsAppLink, buildWhatsAppMessage, WhatsAppEventType, useDebounceValue } from '@repairshop/shared';
+import {
+  formatCurrency,
+  formatInvoiceCode,
+  buildWhatsAppLink,
+  buildWhatsAppMessage,
+  buildPendingPaymentReminderPayload,
+  buildPendingPaymentReminderRequest,
+  WhatsAppEventType,
+  useDebounceValue,
+} from '@repairshop/shared';
 import { formatDate } from "@/utils/formatDate";
 import { useToast } from "@/components/common/ToastProvider";
 import { Skeleton } from "@/components/common/Skeleton";
@@ -289,36 +299,41 @@ export default function PendingPaymentsPage() {
       showToast("No contact number available for this customer.", "error");
       return;
     }
-    const reminderPayload = {
+    const reminderInput = {
       customerName,
+      customerContact,
       reference: invoice.reference,
       totalAmount: invoice.grand_total,
       balanceDue: invoice.balance,
+      invoiceId: invoice.id,
+      jobId: invoice.job_id || undefined,
     };
-    const msg = buildWhatsAppMessage(WhatsAppEventType.PAYMENT_PENDING, reminderPayload);
+    const msg = buildWhatsAppMessage(
+      WhatsAppEventType.PAYMENT_PENDING,
+      buildPendingPaymentReminderPayload(reminderInput)
+    );
 
     try {
-      showToast(`Sending WhatsApp reminder to ${customerName}...`, 'info');
+      showToast(`Queuing WhatsApp reminder for ${customerName}...`, 'info');
       const { data, error } = await supabase.functions.invoke('notify-on-finance-event', {
-        body: {
-          action: 'SEND_PENDING_REMINDER',
-          phone: customerContact,
-          ...reminderPayload,
-          jobId: invoice.type === 'Job' ? invoice.id : undefined,
-          saleId: invoice.type === 'Sale' ? invoice.id : undefined,
-        }
+        body: buildPendingPaymentReminderRequest(reminderInput),
       });
 
       if (!error && data?.success) {
-        showToast(`WhatsApp reminder sent to ${customerName}`, 'success');
-      } else {
-        const url = buildWhatsAppLink(customerContact, msg);
-        if (url) {
-          window.open(url, '_blank', 'noopener,noreferrer');
-          showToast('Opened WhatsApp chat draft', 'info');
+        if (data?.skipped) {
+          showToast('Pending payment WhatsApp notifications are disabled in WhatsApp Settings.', 'info');
         } else {
-          showToast('Invalid customer contact number for WhatsApp.', 'error');
+          showToast(`WhatsApp reminder queued for ${customerName}`, 'success');
         }
+        return;
+      }
+
+      const url = buildWhatsAppLink(customerContact, msg);
+      if (url) {
+        window.open(url, '_blank', 'noopener,noreferrer');
+        showToast('Opened WhatsApp chat draft', 'info');
+      } else {
+        showToast('Invalid customer contact number for WhatsApp.', 'error');
       }
     } catch {
       const url = buildWhatsAppLink(customerContact, msg);
@@ -597,75 +612,140 @@ const CustomerPendingGroupCard = React.memo(function CustomerPendingGroupCard({
 
       {/* Expanded Customer Invoices Table */}
       {isExpanded && (
-        <div className="border-t border-admin-border bg-slate-50/40 p-4">
-          <div className="overflow-x-auto border border-admin-border rounded-lg bg-admin-bg-surface">
-            <table className="w-full text-left text-xs whitespace-nowrap">
-              <thead className="bg-admin-bg-subtle text-admin-text-secondary border-b border-admin-border font-semibold uppercase tracking-wider">
-                <tr>
-                  <th className="px-4 py-2.5">Reference</th>
-                  <th className="px-4 py-2.5">Type</th>
-                  <th className="px-4 py-2.5">Created Date</th>
-                  <th className="px-4 py-2.5 text-right">Grand Total</th>
-                  <th className="px-4 py-2.5 text-right">Paid So Far</th>
-                  <th className="px-4 py-2.5 text-right font-bold text-rose-600">Balance Due</th>
-                  <th className="px-4 py-2.5 text-right">Actions</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-admin-border">
-                {group.invoices.map((inv) => (
-                  <tr key={inv.id} className="hover:bg-admin-bg-hover transition-colors">
-                    <td className="px-4 py-3 font-mono font-bold text-admin-text-primary">
+        <div className="border-t border-admin-border bg-slate-50/40 p-3 sm:p-4 min-w-0">
+          <DataTable<PendingInvoiceItem>
+            data={group.invoices}
+            keyExtractor={(inv) => inv.id}
+            tableClassName="text-xs"
+            columns={[
+              {
+                key: 'reference',
+                header: 'Reference',
+                width: 'w-[24%]',
+                cell: (inv) => (
+                  <div className="min-w-0">
+                    <div className="font-mono font-bold text-admin-text-primary truncate" title={inv.reference}>
                       {inv.reference}
-                    </td>
-                    <td className="px-4 py-3 text-admin-text-secondary">
-                      <span className={`inline-block px-2 py-0.5 rounded text-2xs font-semibold ${
-                        inv.type === 'Job' ? 'bg-blue-50 text-blue-700' : 'bg-emerald-50 text-emerald-700'
-                      }`}>
+                    </div>
+                    <div className="flex items-center gap-1.5 mt-0.5 text-[11px] text-admin-text-muted">
+                      <span
+                        className={`inline-block px-1.5 py-0.2 rounded font-semibold ${
+                          inv.type === 'Job' ? 'bg-blue-50 text-blue-700' : 'bg-emerald-50 text-emerald-700'
+                        }`}
+                      >
                         {inv.type}
                       </span>
-                    </td>
-                    <td className="px-4 py-3 text-admin-text-secondary">
-                      {formatDate(inv.created_at)}
-                    </td>
-                    <td className="px-4 py-3 text-right font-mono text-admin-text-secondary">
-                      {formatCurrency(inv.grand_total)}
-                    </td>
-                    <td className="px-4 py-3 text-right font-mono text-emerald-700 font-semibold">
-                      {formatCurrency(inv.amount_paid)}
-                    </td>
-                    <td className="px-4 py-3 text-right font-mono font-bold text-rose-600">
-                      {formatCurrency(inv.balance)}
-                    </td>
-                    <td className="px-4 py-3 text-right">
-                      <div className="flex items-center justify-end gap-2">
-                        {group.customerContact && (
-                          <Button
-                            variant="ghost"
-                            size="sm"
-                            onClick={() => onSendWhatsApp(inv, group.customerName, group.customerContact)}
-                            className="h-7 px-2 text-xs text-admin-text-secondary"
-                            leftIcon={<MessageCircle size={13} />}
-                          >
-                            Notify
-                          </Button>
-                        )}
-
-                        <Button
-                          variant="outline"
-                          size="sm"
-                          onClick={() => onRecordPayment(inv, group.customerName, group.customerContact)}
-                          className="h-7 px-2.5 text-xs text-emerald-700 border-emerald-300 bg-emerald-50 hover:bg-emerald-100"
-                          leftIcon={<Plus size={13} />}
-                        >
-                          Record Payment
-                        </Button>
-                      </div>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
+                      <span className="truncate">{formatDate(inv.created_at)}</span>
+                    </div>
+                  </div>
+                ),
+              },
+              {
+                key: 'grand_total',
+                header: 'Total',
+                width: 'w-[16%]',
+                align: 'right',
+                hideBelow: 'lg',
+                cell: (inv) => (
+                  <span className="font-mono text-admin-text-secondary">
+                    {formatCurrency(inv.grand_total)}
+                  </span>
+                ),
+              },
+              {
+                key: 'paid',
+                header: 'Paid',
+                width: 'w-[16%]',
+                align: 'right',
+                hideBelow: 'xl',
+                cell: (inv) => (
+                  <span className="font-mono text-emerald-700 font-semibold">
+                    {formatCurrency(inv.amount_paid)}
+                  </span>
+                ),
+              },
+              {
+                key: 'balance',
+                header: 'Balance Due',
+                width: 'w-[18%]',
+                align: 'right',
+                cell: (inv) => (
+                  <div className="min-w-0">
+                    <div className="font-mono font-bold text-rose-600">{formatCurrency(inv.balance)}</div>
+                    <div className="text-[10px] text-admin-text-muted lg:hidden">
+                      of {formatCurrency(inv.grand_total)}
+                    </div>
+                  </div>
+                ),
+              },
+              {
+                key: 'actions',
+                header: 'Actions',
+                width: 'w-[26%]',
+                align: 'right',
+                cell: (inv) => (
+                  <div className="flex flex-wrap items-center justify-end gap-1.5">
+                    {group.customerContact && (
+                      <Button
+                        variant="ghost"
+                        size="sm"
+                        onClick={() => onSendWhatsApp(inv, group.customerName, group.customerContact)}
+                        className="h-7 px-2 text-xs text-admin-text-secondary"
+                        leftIcon={<MessageCircle size={13} />}
+                      >
+                        Notify
+                      </Button>
+                    )}
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      onClick={() => onRecordPayment(inv, group.customerName, group.customerContact)}
+                      className="h-7 px-2 text-xs text-emerald-700 border-emerald-300 bg-emerald-50 hover:bg-emerald-100"
+                      leftIcon={<Plus size={13} />}
+                    >
+                      Pay
+                    </Button>
+                  </div>
+                ),
+              },
+            ]}
+            renderMobileCard={(inv) => (
+              <div className="space-y-2 min-w-0">
+                <div className="flex items-start justify-between gap-2 min-w-0">
+                  <div className="min-w-0">
+                    <p className="font-mono font-bold text-xs text-admin-text-primary truncate">{inv.reference}</p>
+                    <p className="text-xs text-admin-text-muted">{inv.type} · {formatDate(inv.created_at)}</p>
+                  </div>
+                  <div className="text-right shrink-0">
+                    <p className="font-mono font-bold text-sm text-rose-600">{formatCurrency(inv.balance)}</p>
+                    <p className="text-[11px] text-admin-text-muted">of {formatCurrency(inv.grand_total)}</p>
+                  </div>
+                </div>
+                <div className="flex flex-wrap items-center justify-end gap-1.5 pt-1 border-t border-admin-border/60">
+                  {group.customerContact && (
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      onClick={() => onSendWhatsApp(inv, group.customerName, group.customerContact)}
+                      className="h-7 px-2 text-xs text-admin-text-secondary"
+                      leftIcon={<MessageCircle size={13} />}
+                    >
+                      Notify
+                    </Button>
+                  )}
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    onClick={() => onRecordPayment(inv, group.customerName, group.customerContact)}
+                    className="h-7 px-2.5 text-xs text-emerald-700 border-emerald-300 bg-emerald-50 hover:bg-emerald-100"
+                    leftIcon={<Plus size={13} />}
+                  >
+                    Record Payment
+                  </Button>
+                </div>
+              </div>
+            )}
+          />
         </div>
       )}
     </div>

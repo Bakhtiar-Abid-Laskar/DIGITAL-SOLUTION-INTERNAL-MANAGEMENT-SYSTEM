@@ -13,6 +13,10 @@ export type WhatsAppOutboxKind =
   | 'SALE_CREATED'
   | 'INVOICE_PDF'
   | 'PAYMENT_PENDING'
+  | 'ONSITE_COMPLETION_PIN'
+  | 'FEEDBACK_COMPLETED'
+  | 'FEEDBACK_NOT_REPAIRABLE'
+  | 'FEEDBACK_REMINDER'
   | 'TEST_MESSAGE';
 
 export interface QueueWhatsAppOptions {
@@ -32,6 +36,7 @@ export interface QueueWhatsAppOptions {
 const QUIET_HOURS_DEFERRED_KINDS = new Set<WhatsAppOutboxKind>([
   'PAYMENT_PENDING',
   'REVIEW_REQUEST',
+  'FEEDBACK_REMINDER',
 ]);
 
 /**

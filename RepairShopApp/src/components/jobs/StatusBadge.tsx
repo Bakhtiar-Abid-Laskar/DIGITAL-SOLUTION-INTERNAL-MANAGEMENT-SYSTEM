@@ -9,6 +9,8 @@ const icons: Record<string, React.ElementType> = {
   'In Progress': Wrench,
   'Waiting for Materials': Package,
   'Completed': CheckCircle2,
+  'Not Repairable': AlertTriangle,
+  'Delivered': CheckCircle2,
   'Assigned': UserPlus,
   'Urgent': AlertTriangle,
 };
@@ -31,6 +33,9 @@ export default function StatusBadge({ status, isUrgent = false }: { status: stri
       case 'Completed':
       case 'Delivered':
         bg = colors.statusCompletedBg; fg = colors.statusCompletedFg; break;
+      case 'Not Repairable':
+      case 'Cancelled':
+        bg = colors.statusUrgentBg; fg = colors.statusUrgentFg; break;
       case 'Assigned':
         bg = colors.statusAssignedBg; fg = colors.statusAssignedFg; break;
       case 'Urgent':

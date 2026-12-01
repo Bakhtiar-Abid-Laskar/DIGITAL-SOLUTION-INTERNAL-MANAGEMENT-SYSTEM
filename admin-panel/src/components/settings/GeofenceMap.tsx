@@ -218,8 +218,8 @@ export default function GeofenceMap({ initialSetting, onSave, radius = 40 }: Geo
     <div className="flex flex-col gap-4">
 
       {/* ── Search Bar + Current Location ──────────────────────────────────── */}
-      <div className="flex gap-2">
-      <div ref={searchRef} className="relative flex-1">
+      <div className="flex flex-wrap gap-2 min-w-0">
+      <div ref={searchRef} className="relative flex-1 min-w-[200px]">
         <div className="flex items-center gap-2 bg-admin-bg border border-admin-border rounded-xl px-4 py-2 focus-within:border-admin-accent transition-colors">
           <svg className="w-4 h-4 text-admin-text-muted shrink-0" fill="none" stroke="currentColor" strokeWidth={2} viewBox="0 0 24 24">
             <path strokeLinecap="round" strokeLinejoin="round" d="M21 21l-4.35-4.35M17 11A6 6 0 1 1 5 11a6 6 0 0 1 12 0z" />

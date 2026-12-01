@@ -32,12 +32,12 @@ export function SearchFilterBar({
   return (
     <Card 
       noAccentLine 
-      className={cn("p-4 flex flex-wrap gap-4 items-center justify-between bg-admin-bg-surface border border-admin-border rounded-lg shadow-xs shrink-0", className)} 
+      className={cn("p-4 flex flex-wrap gap-3 items-center justify-between bg-admin-bg-surface border border-admin-border rounded-lg shadow-xs shrink-0 w-full max-w-full min-w-0", className)} 
       {...props}
     >
       <div className="flex flex-wrap items-center gap-3 flex-1 min-w-0">
         {hasSearch && (
-          <div className="relative flex-1 min-w-[240px] max-w-md">
+          <div className="relative w-full sm:w-auto sm:flex-1 sm:min-w-[180px] max-w-md min-w-0">
             <Search className="absolute left-3 top-1/2 -translate-y-1/2 text-admin-text-muted pointer-events-none" size={16} />
             <Input
               type="text"
@@ -76,7 +76,7 @@ export function SearchFilterBar({
         )}
       </div>
       {actions && (
-        <div className="flex items-center gap-3 shrink-0">
+        <div className="flex flex-wrap items-center gap-2 shrink-0 max-w-full">
           {actions}
         </div>
       )}

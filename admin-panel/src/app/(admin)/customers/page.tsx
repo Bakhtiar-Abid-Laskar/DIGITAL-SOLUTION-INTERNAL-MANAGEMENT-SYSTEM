@@ -30,7 +30,7 @@ import { StatCard } from '@/components/common/StatCard';
 import { Card } from '@/components/common/Card';
 import { SearchFilterBar } from '@/components/common/SearchFilterBar';
 import { Pagination } from '@/components/common/Pagination';
-import { DataTableSkeleton } from '@/components/common/Skeleton';
+import { DataTable, DataTableColumn } from '@/components/common/DataTable';
 import { Button } from '@/components/common/Button';
 import { Input } from '@/components/common/Input';
 import { Textarea } from '@/components/common/Textarea';
@@ -260,8 +260,110 @@ export default function CustomersPage() {
     };
   }, [customers, totalCount, searchQuery, globalStats]);
 
+  const customerColumns: DataTableColumn<Customer>[] = [
+    {
+      key: 'name',
+      header: 'Customer',
+      width: 'w-[28%]',
+      cell: (cust) => (
+        <div className="flex items-center gap-2.5 min-w-0">
+          <div className="w-7 h-7 rounded-full bg-admin-accent/10 border border-admin-accent/20 text-admin-accent flex items-center justify-center font-bold text-xs shrink-0">
+            {cust.name.charAt(0).toUpperCase()}
+          </div>
+          <div className="min-w-0">
+            <div className="font-semibold text-admin-text-primary truncate" title={cust.name}>
+              {cust.name}
+            </div>
+            <div className="font-mono text-xs text-admin-text-muted truncate">
+              {cust.phone || '—'}
+            </div>
+          </div>
+        </div>
+      ),
+    },
+    {
+      key: 'email',
+      header: 'Email',
+      width: 'w-[20%]',
+      hideBelow: 'lg',
+      cell: (cust) =>
+        cust.email ? (
+          <span className="truncate block text-admin-text-secondary text-xs" title={cust.email}>
+            {cust.email}
+          </span>
+        ) : (
+          <span className="text-admin-text-muted text-xs">—</span>
+        ),
+    },
+    {
+      key: 'gstin',
+      header: 'GSTIN',
+      width: 'w-[14%]',
+      hideBelow: 'xl',
+      cell: (cust) => (
+        <span className="font-mono text-xs font-semibold text-admin-text-primary truncate block" title={cust.gstin || undefined}>
+          {cust.gstin || <span className="text-admin-text-muted font-normal">—</span>}
+        </span>
+      ),
+    },
+    {
+      key: 'address',
+      header: 'Address',
+      width: 'w-[16%]',
+      hideBelow: 'xl',
+      cell: (cust) => (
+        <span className="text-admin-text-secondary text-xs truncate block" title={cust.address || undefined}>
+          {cust.address || <span className="text-admin-text-muted">—</span>}
+        </span>
+      ),
+    },
+    {
+      key: 'activity',
+      header: 'Activity',
+      width: 'w-[13%]',
+      align: 'center',
+      cell: (cust) => (
+        <div className="flex flex-wrap items-center justify-center gap-1">
+          {Number(cust.total_jobs || 0) > 0 && (
+            <Badge variant="accent" className="text-xs">
+              {cust.total_jobs} {Number(cust.total_jobs) === 1 ? 'Job' : 'Jobs'}
+            </Badge>
+          )}
+          {Number(cust.total_sales || 0) > 0 && (
+            <Badge variant="success" className="text-xs">
+              {cust.total_sales} {Number(cust.total_sales) === 1 ? 'Sale' : 'Sales'}
+            </Badge>
+          )}
+          {Number(cust.total_jobs || 0) === 0 && Number(cust.total_sales || 0) === 0 && (
+            <span className="text-xs text-admin-text-muted font-normal">New</span>
+          )}
+        </div>
+      ),
+    },
+    {
+      key: 'actions',
+      header: 'Actions',
+      width: 'w-[9%]',
+      align: 'right',
+      cell: (cust) => (
+        <Button
+          variant="ghost"
+          size="sm"
+          onClick={(e) => {
+            e.stopPropagation();
+            loadCustomerDetails(cust);
+          }}
+          className="h-8 px-2 text-xs text-admin-accent hover:bg-admin-accent-dim"
+          leftIcon={<Eye size={13} />}
+        >
+          View
+        </Button>
+      ),
+    },
+  ];
+
   return (
-    <div className="space-y-6 max-w-7xl mx-auto w-full">
+    <div className="space-y-5 w-full max-w-full min-w-0">
       <PageHeader
         title="Customers Directory"
         description="Central registry of customer contact information, GST numbers, addresses, and service histories."
@@ -318,65 +420,90 @@ export default function CustomersPage() {
       />
 
       {/* Main Customers Table Card */}
-      {loading && customers.length === 0 ? (
-        <DataTableSkeleton rows={6} cols={7} hasFilterBar={false} />
-      ) : error ? (
+      {error ? (
         <ErrorState message={error} onRetry={() => { refetchCustomers(); }} />
-      ) : customers.length === 0 ? (
-        <EmptyState
-          icon={<Users size={40} className="text-admin-text-muted" />}
-          heading="No customers found"
-          subtext={
-            searchQuery
-              ? `No customer matches "${searchQuery}". Try searching with a different name, phone number, email, or address.`
-              : "New customers will automatically populate here whenever a Job or Sale is created."
+      ) : (
+        <DataTable
+          data={customers}
+          columns={customerColumns}
+          keyExtractor={(cust) => cust.id}
+          onRowClick={loadCustomerDetails}
+          isLoading={loading && customers.length === 0}
+          skeletonRows={6}
+          skeletonCols={5}
+          emptyState={
+            <EmptyState
+              icon={<Users size={40} className="text-admin-text-muted" />}
+              heading="No customers found"
+              subtext={
+                searchQuery
+                  ? `No customer matches "${searchQuery}". Try searching with a different name, phone number, email, or address.`
+                  : "New customers will automatically populate here whenever a Job or Sale is created."
+              }
+              asCard={false}
+              action={
+                searchQuery ? (
+                  <Button variant="outline" size="sm" onClick={() => setSearchQuery('')}>
+                    Clear Search
+                  </Button>
+                ) : undefined
+              }
+            />
           }
-          action={
-            searchQuery ? (
-              <Button variant="outline" size="sm" onClick={() => setSearchQuery('')}>
-                Clear Search
-              </Button>
+          renderMobileCard={(cust) => (
+            <div className="space-y-2 min-w-0">
+              <div className="flex items-start justify-between gap-2 min-w-0">
+                <div className="flex items-center gap-2.5 min-w-0">
+                  <div className="w-8 h-8 rounded-full bg-admin-accent/10 border border-admin-accent/20 text-admin-accent flex items-center justify-center font-bold text-xs shrink-0">
+                    {cust.name.charAt(0).toUpperCase()}
+                  </div>
+                  <div className="min-w-0">
+                    <p className="font-semibold text-sm text-admin-text-primary truncate">{cust.name}</p>
+                    <p className="text-xs font-mono text-admin-text-muted truncate">{cust.phone || '—'}</p>
+                    {cust.email && <p className="text-xs text-admin-text-muted truncate">{cust.email}</p>}
+                  </div>
+                </div>
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    loadCustomerDetails(cust);
+                  }}
+                  className="h-8 px-2 text-xs text-admin-accent shrink-0"
+                  leftIcon={<Eye size={13} />}
+                >
+                  View
+                </Button>
+              </div>
+              <div className="flex flex-wrap items-center gap-1.5">
+                {Number(cust.total_jobs || 0) > 0 && (
+                  <Badge variant="accent" className="text-xs">
+                    {cust.total_jobs} {Number(cust.total_jobs) === 1 ? 'Job' : 'Jobs'}
+                  </Badge>
+                )}
+                {Number(cust.total_sales || 0) > 0 && (
+                  <Badge variant="success" className="text-xs">
+                    {cust.total_sales} {Number(cust.total_sales) === 1 ? 'Sale' : 'Sales'}
+                  </Badge>
+                )}
+                {cust.gstin && <span className="text-[11px] font-mono text-admin-text-muted">GST: {cust.gstin}</span>}
+              </div>
+            </div>
+          )}
+          footer={
+            customers.length > 0 ? (
+              <Pagination
+                currentPage={currentPage}
+                totalPages={totalPages}
+                totalItems={totalCount}
+                pageSize={pageSize}
+                onPageChange={(page) => setCurrentPage(page)}
+                disabled={loading}
+              />
             ) : undefined
           }
         />
-      ) : (
-        <Card noAccentLine className="overflow-hidden border border-admin-border bg-admin-bg-surface rounded-lg shadow-xs">
-          <div className="overflow-x-auto table-scroll-shadow">
-            <table className="w-full text-left text-sm whitespace-nowrap">
-              <thead className="bg-admin-bg-subtle text-admin-text-secondary border-b border-admin-border sticky top-0 z-10 text-xs uppercase tracking-wider font-semibold">
-                <tr>
-                  <th scope="col" className="px-6 py-3.5">Customer Name</th>
-                  <th scope="col" className="px-6 py-3.5">Phone / Contact</th>
-                  <th scope="col" className="px-6 py-3.5">Email Address</th>
-                  <th scope="col" className="px-6 py-3.5">GSTIN</th>
-                  <th scope="col" className="px-6 py-3.5">Address</th>
-                  <th scope="col" className="px-6 py-3.5 text-center">Activity</th>
-                  <th scope="col" className="px-6 py-3.5 text-right">Actions</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-admin-border bg-admin-bg-surface">
-                {customers.map((cust) => (
-                  <CustomerTableRow
-                    key={cust.id}
-                    cust={cust}
-                    onSelect={loadCustomerDetails}
-                  />
-                ))}
-              </tbody>
-            </table>
-          </div>
-
-          <div className="p-4 border-t border-admin-border bg-admin-bg-surface">
-            <Pagination
-              currentPage={currentPage}
-              totalPages={totalPages}
-              totalItems={totalCount}
-              pageSize={pageSize}
-              onPageChange={(page) => setCurrentPage(page)}
-              disabled={loading}
-            />
-          </div>
-        </Card>
       )}
 
       {/* Customer Details & History Modal */}
@@ -386,7 +513,7 @@ export default function CustomersPage() {
           onClose={() => setSelectedCustomer(null)}
           size="4xl"
           title={
-            <div className="flex items-center justify-between w-full pr-8">
+            <div className="flex flex-wrap items-center justify-between gap-2 w-full pr-8 min-w-0">
               <div className="flex items-center gap-3 min-w-0">
                 <div className="w-10 h-10 rounded-xl bg-admin-accent/10 border border-admin-accent/20 flex items-center justify-center text-admin-accent font-bold text-base shrink-0">
                   {selectedCustomer.customer.name.charAt(0).toUpperCase()}
@@ -727,84 +854,3 @@ export default function CustomersPage() {
     </div>
   );
 }
-
-interface CustomerTableRowProps {
-  cust: Customer;
-  onSelect: (cust: Customer) => void;
-}
-
-const CustomerTableRow = React.memo(function CustomerTableRow({
-  cust,
-  onSelect,
-}: CustomerTableRowProps) {
-  return (
-    <tr
-      onClick={() => onSelect(cust)}
-      className="hover:bg-admin-bg-hover transition-colors cursor-pointer group"
-    >
-      <td className="px-6 py-4 font-semibold text-admin-text-primary">
-        <div className="flex items-center gap-2.5">
-          <div className="w-8 h-8 rounded-full bg-admin-accent/10 border border-admin-accent/20 text-admin-accent flex items-center justify-center font-bold text-xs shrink-0 group-hover:scale-105 transition-transform">
-            {cust.name.charAt(0).toUpperCase()}
-          </div>
-          <span className="truncate">{cust.name}</span>
-        </div>
-      </td>
-
-      <td className="px-6 py-4 font-mono text-admin-text-secondary text-sm">
-        {cust.phone || <span className="text-admin-text-muted text-xs">—</span>}
-      </td>
-
-      <td className="px-6 py-4 text-admin-text-secondary text-sm">
-        {cust.email ? (
-          <span className="truncate block max-w-[180px]">{cust.email}</span>
-        ) : (
-          <span className="text-admin-text-muted text-xs">—</span>
-        )}
-      </td>
-
-      <td className="px-6 py-4 font-mono text-xs font-semibold text-admin-text-primary">
-        {cust.gstin || <span className="text-admin-text-muted font-normal">—</span>}
-      </td>
-
-      <td className="px-6 py-4 text-admin-text-secondary text-xs max-w-xs truncate">
-        {cust.address || <span className="text-admin-text-muted">—</span>}
-      </td>
-
-      <td className="px-6 py-4 text-center">
-        <div className="flex items-center justify-center gap-1.5">
-          {Number(cust.total_jobs || 0) > 0 && (
-            <Badge variant="accent" className="text-xs">
-              {cust.total_jobs} {Number(cust.total_jobs) === 1 ? 'Job' : 'Jobs'}
-            </Badge>
-          )}
-          {Number(cust.total_sales || 0) > 0 && (
-            <Badge variant="success" className="text-xs">
-              {cust.total_sales} {Number(cust.total_sales) === 1 ? 'Sale' : 'Sales'}
-            </Badge>
-          )}
-          {Number(cust.total_jobs || 0) === 0 && Number(cust.total_sales || 0) === 0 && (
-            <span className="text-xs text-admin-text-muted font-normal">New</span>
-          )}
-        </div>
-      </td>
-
-      <td className="px-6 py-4 text-right">
-        <div className="flex items-center justify-end gap-1.5">
-          <Button
-            variant="ghost"
-            size="sm"
-            onClick={(e) => {
-              e.stopPropagation();
-              onSelect(cust);
-            }}
-            className="h-8 px-2.5 text-xs text-admin-accent hover:bg-admin-accent-dim"
-            leftIcon={<Eye size={13} />}
-          >
-            View & History
-          </Button>
-        </div>
-      </td>
-    </tr>
-  );
-});

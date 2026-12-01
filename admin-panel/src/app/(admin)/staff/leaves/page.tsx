@@ -4,7 +4,7 @@ import { useEffect, useState, useCallback } from "react";
 import { useAuth } from "@/context/AuthContext";
 import { supabase } from "@/lib/supabase";
 import { PageHeader } from "@/components/common/PageHeader";
-import { DataTable, TableHead, TableBody, TableRow, TableHeaderCell, TableCell } from "@/components/common/DataTable";
+import { DataTable, DataTableColumn } from "@/components/common/DataTable";
 import { useToast } from "@/components/common/ToastProvider";
 import { Badge } from "@/components/common/Badge";
 import { EmptyState } from "@/components/common/EmptyState";
@@ -94,78 +94,131 @@ export default function LeavesPage() {
     );
   }
 
+  interface LeaveRecord {
+    id: string;
+    leave_date: string;
+    reason?: string | null;
+    status: 'pending' | 'approved' | 'rejected';
+    user?: { name?: string | null } | null;
+  }
+
+  const leaveColumns: DataTableColumn<LeaveRecord>[] = [
+    {
+      key: 'employee',
+      header: 'Employee',
+      width: 'w-[22%]',
+      cell: (leave) => (
+        <span className="font-semibold text-admin-text-primary block truncate">
+          {leave.user?.name || 'Unknown'}
+        </span>
+      ),
+    },
+    {
+      key: 'leave_date',
+      header: 'Leave Date',
+      width: 'w-[16%]',
+      cell: (leave) => (
+        <span className="text-admin-text-secondary text-xs block truncate">
+          {formatDate(leave.leave_date)}
+        </span>
+      ),
+    },
+    {
+      key: 'reason',
+      header: 'Reason',
+      width: 'w-[34%]',
+      cell: (leave) => (
+        <span className="text-admin-text-secondary block truncate" title={leave.reason || undefined}>
+          {leave.reason || '-'}
+        </span>
+      ),
+    },
+    {
+      key: 'status',
+      header: 'Status',
+      width: 'w-[14%]',
+      cell: (leave) => (
+        <>
+          {leave.status === 'pending' && <Badge variant="warning">Pending</Badge>}
+          {leave.status === 'approved' && <Badge variant="success">Approved</Badge>}
+          {leave.status === 'rejected' && <Badge variant="danger">Rejected</Badge>}
+        </>
+      ),
+    },
+    {
+      key: 'actions',
+      header: 'Actions',
+      width: 'w-[14%]',
+      align: 'right',
+      cell: (leave) =>
+        leave.status === 'pending' ? (
+          <div className="flex items-center justify-end gap-1">
+            <button
+              type="button"
+              onClick={() => handleUpdateStatus(leave.id, 'approved')}
+              className="h-8 w-8 text-admin-completed-fg bg-admin-completed-bg hover:opacity-80 rounded-md transition-colors inline-flex items-center justify-center cursor-pointer border border-admin-completed-fg/20"
+              title="Approve Leave"
+              aria-label="Approve Leave"
+            >
+              <Check size={14} />
+            </button>
+            <button
+              type="button"
+              onClick={() => handleUpdateStatus(leave.id, 'rejected')}
+              className="h-8 w-8 text-admin-urgent-fg bg-admin-urgent-bg hover:opacity-80 rounded-md transition-colors inline-flex items-center justify-center cursor-pointer border border-admin-urgent-fg/20"
+              title="Reject Leave"
+              aria-label="Reject Leave"
+            >
+              <X size={14} />
+            </button>
+          </div>
+        ) : null,
+    },
+  ];
+
   return (
-    <div className="space-y-6 h-full flex flex-col">
+    <div className="space-y-5 w-full max-w-full min-w-0">
       <PageHeader 
         title="Leave Requests" 
         description="Manage and approve employee leave applications."
       />
 
-      <DataTable
+      <DataTable<LeaveRecord>
+        data={leaves as LeaveRecord[]}
+        columns={leaveColumns}
+        keyExtractor={(leave) => leave.id}
         isLoading={loading}
         skeletonRows={5}
         skeletonCols={5}
-        isEmpty={leaves.length === 0}
         emptyState={
-          <EmptyState 
+          <EmptyState
             icon={<CalendarX size={40} className="text-admin-text-muted" />}
             heading="No leave requests"
             subtext="There are currently no leave requests to manage."
+            asCard={false}
           />
         }
-      >
-        <TableHead>
-          <tr>
-            <TableHeaderCell>Employee</TableHeaderCell>
-            <TableHeaderCell>Leave Date</TableHeaderCell>
-            <TableHeaderCell>Reason</TableHeaderCell>
-            <TableHeaderCell>Status</TableHeaderCell>
-            <TableHeaderCell align="right">Actions</TableHeaderCell>
-          </tr>
-        </TableHead>
-        <TableBody>
-          {leaves.map(leave => (
-            <TableRow key={leave.id}>
-              <TableCell className="font-semibold text-admin-text-primary">
-                {leave.user?.name || 'Unknown'}
-              </TableCell>
-              <TableCell className="text-admin-text-secondary text-xs">
-                {formatDate(leave.leave_date)}
-              </TableCell>
-              <TableCell className="text-admin-text-secondary max-w-[240px] truncate" title={leave.reason}>
-                {leave.reason || '-'}
-              </TableCell>
-              <TableCell>
-                {leave.status === 'pending' && <Badge variant="warning">Pending</Badge>}
-                {leave.status === 'approved' && <Badge variant="success">Approved</Badge>}
-                {leave.status === 'rejected' && <Badge variant="danger">Rejected</Badge>}
-              </TableCell>
-              <TableCell align="right">
-                {leave.status === 'pending' && (
-                  <div className="flex items-center justify-end gap-1.5">
-                    <button 
-                      onClick={() => handleUpdateStatus(leave.id, 'approved')}
-                      className="p-1.5 text-admin-completed-fg bg-admin-completed-bg hover:opacity-80 rounded-md transition-colors inline-flex items-center justify-center cursor-pointer border border-admin-completed-fg/20"
-                      title="Approve Leave"
-                      aria-label="Approve Leave"
-                    >
-                      <Check size={14} />
-                    </button>
-                    <button 
-                      onClick={() => handleUpdateStatus(leave.id, 'rejected')}
-                      className="p-1.5 text-admin-urgent-fg bg-admin-urgent-bg hover:opacity-80 rounded-md transition-colors inline-flex items-center justify-center cursor-pointer border border-admin-urgent-fg/20"
-                      title="Reject Leave"
-                      aria-label="Reject Leave"
-                    >
-                      <X size={14} />
-                    </button>
-                  </div>
-                )}
-              </TableCell>
-            </TableRow>
-          ))}
-        </TableBody>
-      </DataTable>
+        renderMobileCard={(leave) => (
+          <div className="space-y-2 min-w-0">
+            <div className="flex items-start justify-between gap-2 min-w-0">
+              <div className="min-w-0">
+                <p className="font-semibold text-sm text-admin-text-primary truncate">{leave.user?.name || 'Unknown'}</p>
+                <p className="text-xs text-admin-text-muted">{formatDate(leave.leave_date)}</p>
+              </div>
+              {leave.status === 'pending' && <Badge variant="warning">Pending</Badge>}
+              {leave.status === 'approved' && <Badge variant="success">Approved</Badge>}
+              {leave.status === 'rejected' && <Badge variant="danger">Rejected</Badge>}
+            </div>
+            <p className="text-xs text-admin-text-secondary break-words">{leave.reason || '-'}</p>
+            {leave.status === 'pending' && (
+              <div className="flex justify-end gap-1.5 pt-1 border-t border-admin-border/60">
+                <button type="button" onClick={() => handleUpdateStatus(leave.id, 'approved')} className="h-8 w-8 text-admin-completed-fg bg-admin-completed-bg rounded-md inline-flex items-center justify-center border border-admin-completed-fg/20" aria-label="Approve Leave"><Check size={14} /></button>
+                <button type="button" onClick={() => handleUpdateStatus(leave.id, 'rejected')} className="h-8 w-8 text-admin-urgent-fg bg-admin-urgent-bg rounded-md inline-flex items-center justify-center border border-admin-urgent-fg/20" aria-label="Reject Leave"><X size={14} /></button>
+              </div>
+            )}
+          </div>
+        )}
+      />
 
       {confirmModal?.isOpen && (
         <ConfirmationModal

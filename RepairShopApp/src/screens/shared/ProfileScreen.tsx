@@ -4,12 +4,16 @@ import * as ImagePicker from 'expo-image-picker';
 import AppHeader from '../../components/common/AppHeader';
 import Button from '../../components/common/Button';
 import BottomSheet from '../../components/common/BottomSheet';
-import { colors, spacing, typography } from '../../tokens';
+import { colors, radius, spacing, typography } from '../../tokens';
 import { useAuth } from '../../context/AuthContext';
 import { useBottomInsetPadding } from '../../hooks/useBottomInsetPadding';
 import { useToast } from '../../context/ToastContext';
 import { supabase } from '../../lib/supabase';
-import { cleanPhoneNumber } from '@repairshop/shared';
+import {
+  cleanPhoneNumber,
+  MIN_RANKING_REVIEWS,
+  TechnicianPerformanceRow,
+} from '@repairshop/shared';
 import { compressImage } from '../../utils/compressImage';
 import { uploadFileToSupabaseStorage } from '../../utils/supabaseStorage';
 import { ProfileInfoCard }     from '../../components/profile/ProfileInfoCard';
@@ -47,6 +51,22 @@ export default function ProfileScreen() {
   );
 
   const { logoutVisible, photoModalVisible, phone, email, avatarSignedUrl, avatarLoading, editingPhone, phoneInput, savingPhone, editingEmail, emailInput, savingEmail, oldPassword, newPassword, confirmPassword, showOldPass, showNewPass, showConfirmPass, changingPassword } = state;
+  const [techPerformance, setTechPerformance] = useState<TechnicianPerformanceRow | null>(null);
+
+  const fetchTechnicianPerformance = useCallback(async (cancelled = false) => {
+    if (!user || role !== 'technician') return;
+    try {
+      const { data, error } = await supabase.rpc('get_technician_performance_stats', {
+        p_technician_id: user.id,
+        p_min_reviews: MIN_RANKING_REVIEWS,
+      });
+      if (cancelled || error || !data) return;
+      const parsed = data as { technician?: TechnicianPerformanceRow | null };
+      setTechPerformance(parsed.technician || null);
+    } catch {
+      // Non-fatal performance fetch error
+    }
+  }, [user, role]);
 
   const fetchUserProfile = useCallback(async (cancelled = false) => {
     if (!user) return;
@@ -69,8 +89,9 @@ export default function ProfileScreen() {
   useEffect(() => {
     let cancelled = false;
     fetchUserProfile(cancelled);
+    fetchTechnicianPerformance(cancelled);
     return () => { cancelled = true; };
-  }, [fetchUserProfile]);
+  }, [fetchUserProfile, fetchTechnicianPerformance]);
 
   const handleSavePhone = async () => {
     if (!user) return;
@@ -204,6 +225,41 @@ export default function ProfileScreen() {
           onSaveEmail={handleSaveEmail}
         />
 
+        {role === 'technician' && (
+          <View style={styles.perfCard}>
+            <Text style={styles.sectionTitle}>My Performance</Text>
+            <View style={styles.perfGrid}>
+              <View style={styles.perfTile}>
+                <Text style={styles.perfLabel}>Avg Rating</Text>
+                <Text style={styles.perfValue}>
+                  {techPerformance && techPerformance.feedback_count > 0
+                    ? `${techPerformance.avg_technician_rating.toFixed(2)} ★`
+                    : '—'}
+                </Text>
+              </View>
+              <View style={styles.perfTile}>
+                <Text style={styles.perfLabel}>Score</Text>
+                <Text style={styles.perfValue}>
+                  {techPerformance && techPerformance.feedback_count > 0
+                    ? `${techPerformance.performance_score.toFixed(1)}%`
+                    : '—'}
+                </Text>
+              </View>
+              <View style={styles.perfTile}>
+                <Text style={styles.perfLabel}>Feedback Count</Text>
+                <Text style={styles.perfValue}>{techPerformance?.feedback_count ?? 0}</Text>
+              </View>
+              <View style={styles.perfTile}>
+                <Text style={styles.perfLabel}>Completed Jobs</Text>
+                <Text style={styles.perfValue}>{techPerformance?.completed_jobs ?? 0}</Text>
+              </View>
+            </View>
+            <Text style={styles.perfHint}>
+              Top ranking qualification requires at least {MIN_RANKING_REVIEWS} customer reviews.
+            </Text>
+          </View>
+        )}
+
         <Text style={styles.sectionTitle}>Change Password</Text>
         <ProfilePasswordCard
           oldPassword={oldPassword} newPassword={newPassword} confirmPassword={confirmPassword}
@@ -244,4 +300,26 @@ const styles = StyleSheet.create({
   scrollContent: { paddingTop: spacing.lg, paddingHorizontal: spacing.lg },
   sectionTitle: { ...typography.h3, color: colors.textPrimary, marginBottom: spacing.md },
   logoutBtn: { marginTop: spacing.xs },
+  perfCard: {
+    backgroundColor: colors.surface,
+    borderRadius: radius.md,
+    borderWidth: 1,
+    borderColor: colors.border,
+    padding: spacing.lg,
+    marginBottom: spacing.lg,
+  },
+  perfGrid: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: spacing.sm,
+  },
+  perfTile: {
+    width: '48%',
+    backgroundColor: colors.backgroundAlt,
+    borderRadius: radius.sm,
+    padding: spacing.md,
+  },
+  perfLabel: { ...typography.caption, color: colors.textSecondary },
+  perfValue: { ...typography.h3, color: colors.textPrimary, marginTop: spacing.xs },
+  perfHint: { ...typography.caption, color: colors.textMuted, marginTop: spacing.sm },
 });

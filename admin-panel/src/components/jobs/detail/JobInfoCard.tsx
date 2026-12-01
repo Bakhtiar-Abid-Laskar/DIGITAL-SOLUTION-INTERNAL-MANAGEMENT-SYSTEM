@@ -70,7 +70,6 @@ export function JobInfoCard({
         device_type_id: deviceVal,
         reported_issue: editForm.reported_issue,
         remarks: editForm.remarks?.trim() || null,
-        job_type: editForm.job_type,
         priority: editForm.priority,
         status: editForm.status
       };
@@ -125,21 +124,19 @@ export function JobInfoCard({
             <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
               <div className="flex flex-col gap-1.5"><label className="text-sm font-medium text-admin-text-secondary">Status</label><Select  value={editForm.status || 'Received'} onChange={(e) => setEditForm({ ...editForm, status: e.target.value as any })}>
                 <option value="Received">Received</option>
-                <option value="Assigned">Assigned</option>
                 <option value="In Progress">In Progress</option>
                 <option value="Waiting for Materials">Waiting for Materials</option>
                 <option value="Completed">Completed</option>
+                <option value="Not Repairable">Not Repairable</option>
+                <option value="Delivered">Delivered</option>
+                <option value="Cancelled">Cancelled</option>
               </Select></div>
               <div className="flex flex-col gap-1.5"><label className="text-sm font-medium text-admin-text-secondary">Priority</label><Select  value={editForm.priority || 'Normal'} onChange={(e) => setEditForm({ ...editForm, priority: e.target.value as any })}>
                 <option value="Normal">Normal</option>
                 <option value="High">High</option>
                 <option value="Urgent">Urgent</option>
               </Select></div>
-              <div className="flex flex-col gap-1.5"><label className="text-sm font-medium text-admin-text-secondary">Job Type</label><Select  value={editForm.job_type || 'Repair'} onChange={(e) => setEditForm({ ...editForm, job_type: e.target.value as any })}>
-                <option value="Repair">Repair</option>
-                <option value="Service">Service</option>
-                <option value="Inspection">Inspection</option>
-              </Select></div>
+              <div className="flex flex-col gap-1.5"><label className="text-sm font-medium text-admin-text-secondary">Job Type</label><div className="px-3 py-2 rounded-lg border border-admin-border bg-admin-bg-subtle text-sm font-medium text-admin-text-primary">{job.job_type}</div></div>
             </div>
             <div className="flex flex-col gap-1.5">
               <label className="text-sm font-medium text-admin-text-secondary">Remarks & Physical Condition</label>

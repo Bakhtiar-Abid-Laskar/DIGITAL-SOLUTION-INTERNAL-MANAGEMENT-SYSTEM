@@ -1,5 +1,5 @@
 import React from 'react';
-import { Job, User } from '@repairshop/shared';
+import { Job, User, canEditJobVisitType, canMarkJobDelivered } from '@repairshop/shared';
 import { Card } from "@/components/common/Card";
 import { Button } from "@/components/common/Button";
 import { Select } from "@/components/common/Select";
@@ -7,6 +7,7 @@ import { StatusBadge } from "@/components/common/StatusBadge";
 import { PriorityBadge } from "@/components/common/PriorityBadge";
 import { Edit, Save, CheckCircle2, AlertCircle } from "lucide-react";
 import { useAppConfig } from "@/context/AppConfigContext";
+import { useAuth } from "@/context/AuthContext";
 
 interface JobConfigCardProps {
   job: Job;
@@ -24,15 +25,17 @@ export function JobConfigCard({
   job, isEditing, setIsEditing, editForm, setEditForm, technicians, onSaveJob, onManageTechnicians, saving = false
 }: JobConfigCardProps) {
   const { config } = useAppConfig();
+  const { role } = useAuth();
+  const visitTypeEditable = canEditJobVisitType(role, job.status);
 
   const isDirty = React.useMemo(() => {
     if (!editForm) return false;
     return (
       (editForm.status !== undefined && editForm.status !== job.status) ||
       (editForm.priority !== undefined && editForm.priority !== job.priority) ||
-      (editForm.job_type !== undefined && editForm.job_type !== job.job_type)
+      (visitTypeEditable && editForm.job_type !== undefined && editForm.job_type !== job.job_type)
     );
-  }, [editForm, job]);
+  }, [editForm, job, visitTypeEditable]);
 
   if (isEditing) {
     return (
@@ -59,9 +62,14 @@ export function JobConfigCard({
               onChange={e => setEditForm({...editForm, status: e.target.value as any})}
               disabled={saving}
             >
-              {config.jobStatuses.map(s => (
-                <option key={s.id} value={s.id}>{s.id}</option>
-              ))}
+              {(config.jobStatuses.some(s => s.id === 'Not Repairable')
+                ? config.jobStatuses
+                : [...config.jobStatuses, { id: 'Not Repairable', color_hex: '#EF4444', sort_order: 7 }]
+              )
+                .filter(s => s.id !== 'Delivered' || job.status === 'Delivered' || canMarkJobDelivered(role, job.status))
+                .map(s => (
+                  <option key={s.id} value={s.id}>{s.id}</option>
+                ))}
             </Select>
           </div>
           <div>
@@ -78,15 +86,26 @@ export function JobConfigCard({
           </div>
           <div>
             <label className="block text-sm font-medium text-admin-text-secondary mb-1">Job Type</label>
-            <Select 
-              value={editForm.job_type} 
-              onChange={e => setEditForm({...editForm, job_type: e.target.value as any})}
-              disabled={saving}
-            >
-              {config.serviceLocations.map(l => (
-                <option key={l.id} value={l.id}>{l.id}</option>
-              ))}
-            </Select>
+            {visitTypeEditable ? (
+              <Select 
+                value={editForm.job_type} 
+                onChange={e => setEditForm({...editForm, job_type: e.target.value as any})}
+                disabled={saving}
+              >
+                {config.serviceLocations.map(l => (
+                  <option key={l.id} value={l.id}>{l.id}</option>
+                ))}
+              </Select>
+            ) : (
+              <div className="px-3 py-2 rounded-lg border border-admin-border bg-admin-bg-subtle text-sm font-medium text-admin-text-primary">
+                {job.job_type}
+                <p className="text-xs font-normal text-admin-text-muted mt-0.5">
+                  {job.status === 'Delivered'
+                    ? 'Visit type cannot be changed once Delivered.'
+                    : 'Only reception or admin can change visit type.'}
+                </p>
+              </div>
+            )}
           </div>
         </div>
         <div className="flex justify-between items-center border-t border-admin-border p-4 bg-admin-bg-subtle rounded-b-xl">

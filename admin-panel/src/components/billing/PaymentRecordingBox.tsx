@@ -230,7 +230,7 @@ export function PaymentRecordingBox({
             <span className="text-[11px] font-semibold text-admin-text-muted uppercase tracking-wider">
               Fast Cash
             </span>
-            <div className="flex items-center gap-1.5 overflow-x-auto pb-0.5 no-scrollbar whitespace-nowrap">
+            <div className="flex flex-wrap items-center gap-1.5 pb-0.5">
               <button
                 type="button"
                 onClick={handleSetFullAmount}

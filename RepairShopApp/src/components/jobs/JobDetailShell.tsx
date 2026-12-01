@@ -1,22 +1,31 @@
-import React from 'react';
-import { View, Text, StyleSheet, ScrollView, Linking, StyleProp, ViewStyle } from 'react-native';
+import React, { useState } from 'react';
+import { View, Text, StyleSheet, ScrollView, Linking, StyleProp, ViewStyle, Alert, ActivityIndicator, TextInput } from 'react-native';
 import { AppPressable } from '../common/AppPressable';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Animated, { FadeInUp } from 'react-native-reanimated';
 import { Navigation } from 'lucide-react-native';
-import { Job } from '../../types/job';
-import { formatDate, formatTime } from '@repairshop/shared';
+import { Job, JobType } from '../../types/job';
+import { canEditJobVisitType, formatDate, formatTime } from '@repairshop/shared';
 import AppHeader from '../common/AppHeader';
 import SectionLabel from '../common/SectionLabel';
 import DetailRow from '../common/DetailRow';
 import StatusBadge from './StatusBadge';
 import PriorityBadge from './PriorityBadge';
+import SegmentedControl from '../shared/SegmentedControl';
+import BottomSheet from '../common/BottomSheet';
+import Button from '../common/Button';
+import { useAuth } from '../../context/AuthContext';
+import { useToast } from '../../context/ToastContext';
+import { supabase } from '../../lib/supabase';
+import { mapErrorToUserMessage } from '../../utils/errorMessages';
 import { colors, radius, spacing, shadow, getStatusCard, typography, BOTTOM_TAB_HEIGHT } from '../../tokens';
 import { useBottomInsetPadding } from '../../hooks/useBottomInsetPadding';
 
 export interface JobDetailShellProps {
   job: Job;
   feedbackMessage?: string | null;
+  allowVisitTypeEdit?: boolean;
+  onJobUpdated?: () => void;
   children?: React.ReactNode;
   contentContainerStyle?: StyleProp<ViewStyle>;
 }
@@ -24,11 +33,101 @@ export interface JobDetailShellProps {
 export default function JobDetailShell({
   job,
   feedbackMessage,
+  allowVisitTypeEdit = false,
+  onJobUpdated,
   children,
   contentContainerStyle,
 }: JobDetailShellProps) {
   const insets = useSafeAreaInsets();
   const bottomPadding = useBottomInsetPadding('nav');
+  const { role } = useAuth();
+  const { showToast } = useToast();
+  const [savingVisitType, setSavingVisitType] = useState(false);
+  const [overrideSheetVisible, setOverrideSheetVisible] = useState(false);
+  const [overrideReason, setOverrideReason] = useState('');
+  const [overrideSubmitting, setOverrideSubmitting] = useState(false);
+
+  const canEditVisitType = allowVisitTypeEdit && canEditJobVisitType(role, job?.status);
+  const canAdminOverridePin =
+    allowVisitTypeEdit &&
+    role === 'admin' &&
+    job?.job_type === 'Onsite' &&
+    job?.status !== 'Delivered' &&
+    Boolean(job?.onsite_arrival_at || job?.onsite_arrival_selfie_id) &&
+    Boolean(job?.onsite_completion_at || job?.onsite_completion_selfie_id) &&
+    !job?.onsite_pin_verified_at &&
+    !job?.onsite_pin_override_at;
+
+  const handleAdminOverridePin = async () => {
+    const cleanReason = overrideReason.trim();
+    if (cleanReason.length < 5) {
+      showToast({ title: 'Reason Required', message: 'Enter at least 5 characters.', type: 'error' });
+      return;
+    }
+    try {
+      setOverrideSubmitting(true);
+      const { data, error } = await supabase.functions.invoke('onsite-completion-pin', {
+        body: { action: 'admin_override', jobId: job.id, reason: cleanReason },
+      });
+      if (error || !data?.success) {
+        throw new Error(data?.error || error?.message || 'Override failed');
+      }
+      showToast({ title: 'PIN Overridden', message: 'Customer completion PIN overridden.', type: 'success' });
+      setOverrideSheetVisible(false);
+      setOverrideReason('');
+      onJobUpdated?.();
+    } catch (err: any) {
+      showToast({ title: 'Override Failed', message: mapErrorToUserMessage(err), type: 'error' });
+    } finally {
+      setOverrideSubmitting(false);
+    }
+  };
+
+  const handleVisitTypeSelect = (nextValue: string) => {
+    const nextType = nextValue as JobType;
+    if (savingVisitType || !job || nextType === job.job_type) return;
+    if (!canEditJobVisitType(role, job.status)) return;
+
+    const note =
+      nextType === 'Onsite'
+        ? 'Remaining onsite steps (arrival/completion selfie checks) will apply from now on.'
+        : 'Any pending unused onsite completion PIN will be cleared.';
+
+    Alert.alert(
+      'Change Visit Type',
+      `Switch ${job.job_code} from ${job.job_type} to ${nextType}?\n\n${note}`,
+      [
+        { text: 'Cancel', style: 'cancel' },
+        {
+          text: `Switch to ${nextType}`,
+          onPress: async () => {
+            try {
+              setSavingVisitType(true);
+              const { error } = await supabase
+                .from('jobs')
+                .update({ job_type: nextType })
+                .eq('id', job.id);
+              if (error) throw error;
+              showToast({
+                title: 'Visit Type Updated',
+                message: `Changed to ${nextType}.`,
+                type: 'success',
+              });
+              onJobUpdated?.();
+            } catch (err: any) {
+              showToast({
+                title: 'Update Failed',
+                message: mapErrorToUserMessage(err),
+                type: 'error',
+              });
+            } finally {
+              setSavingVisitType(false);
+            }
+          },
+        },
+      ]
+    );
+  };
   
   const { fill, ink } = getStatusCard(job?.status || 'Received');
 
@@ -89,7 +188,24 @@ export default function JobDetailShell({
         <SectionLabel title="DEVICE & ISSUE" />
         <View style={[styles.card, styles.cardSpaced]}>
           <DetailRow label="Device"   value={job.device_type_id} showDivider />
-          <DetailRow label="Job Type" value={job.job_type} />
+          {canEditVisitType ? (
+            <View style={{ paddingVertical: spacing.xs }}>
+              <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: spacing.xs }}>
+                <Text style={styles.rowLabel}>Visit Type</Text>
+                {savingVisitType && <ActivityIndicator size="small" color={colors.primary} />}
+              </View>
+              <SegmentedControl
+                options={[
+                  { label: 'Inhouse', value: 'Inhouse' },
+                  { label: 'Onsite', value: 'Onsite' },
+                ]}
+                selectedValue={job.job_type}
+                onValueChange={handleVisitTypeSelect}
+              />
+            </View>
+          ) : (
+            <DetailRow label="Job Type" value={job.job_type} />
+          )}
           <Text style={styles.subLabel}>Reported Issue</Text>
           <View style={styles.box}>
             <Text style={styles.boxText}>{job.reported_issue}</Text>
@@ -104,10 +220,79 @@ export default function JobDetailShell({
           )}
         </View>
 
+        {allowVisitTypeEdit && job.job_type === 'Onsite' && (
+          <>
+            <SectionLabel title="ONSITE VERIFICATION" />
+            <View style={[styles.card, styles.cardSpaced]}>
+              <DetailRow
+                label="Arrival Selfie"
+                value={job.onsite_arrival_at ? `Captured ${formatTime(job.onsite_arrival_at)}` : 'Pending'}
+                showDivider
+              />
+              <DetailRow
+                label="Completion Selfie"
+                value={job.onsite_completion_at ? `Captured ${formatTime(job.onsite_completion_at)}` : 'Pending'}
+                showDivider
+              />
+              <DetailRow
+                label="Completion PIN"
+                value={
+                  job.onsite_pin_verified_at
+                    ? `Verified ${formatTime(job.onsite_pin_verified_at)}`
+                    : job.onsite_pin_override_at
+                      ? 'Admin Overridden'
+                      : 'Pending'
+                }
+              />
+              {canAdminOverridePin && (
+                <View style={{ marginTop: spacing.md }}>
+                  <Button
+                    label="Override Completion PIN"
+                    variant="secondary"
+                    onPress={() => setOverrideSheetVisible(true)}
+                  />
+                </View>
+              )}
+            </View>
+          </>
+        )}
+
         {/* Custom Role Content */}
         {children}
 
       </ScrollView>
+
+      <BottomSheet visible={overrideSheetVisible} onClose={() => !overrideSubmitting && setOverrideSheetVisible(false)}>
+        <Text style={{ ...typography.h2, marginBottom: spacing.xs }}>Override Completion PIN</Text>
+        <Text style={{ ...typography.caption, color: colors.textSecondary, marginBottom: spacing.md }}>
+          Use only when the customer cannot share the WhatsApp PIN. This action is audited.
+        </Text>
+        <TextInput
+          style={[styles.box, styles.boxText, { minHeight: 80, textAlignVertical: 'top', marginBottom: spacing.md }]}
+          placeholder="Enter override reason (min 5 chars)..."
+          placeholderTextColor={colors.textMuted}
+          value={overrideReason}
+          onChangeText={setOverrideReason}
+          multiline
+          editable={!overrideSubmitting}
+        />
+        <View style={{ flexDirection: 'row', gap: spacing.md }}>
+          <Button
+            label="Cancel"
+            variant="secondary"
+            onPress={() => setOverrideSheetVisible(false)}
+            disabled={overrideSubmitting}
+            style={{ flex: 1 }}
+          />
+          <Button
+            label="Confirm Override"
+            onPress={handleAdminOverridePin}
+            loading={overrideSubmitting}
+            disabled={overrideSubmitting || overrideReason.trim().length < 5}
+            style={{ flex: 1.4 }}
+          />
+        </View>
+      </BottomSheet>
     </View>
   );
 }

@@ -18,7 +18,7 @@ import { supabase } from "@/lib/supabase";
 import { PageHeader } from "@/components/common/PageHeader";
 import { StatCard } from "@/components/common/StatCard";
 import { SearchFilterBar } from "@/components/common/SearchFilterBar";
-import { DataTable, TableHead, TableBody, TableRow, TableHeaderCell, TableCell } from "@/components/common/DataTable";
+import { DataTable, DataTableColumn } from "@/components/common/DataTable";
 import { Button } from "@/components/common/Button";
 import { Select } from "@/components/common/Select";
 import { Badge } from "@/components/common/Badge";
@@ -417,8 +417,8 @@ export default function MaterialsPage() {
       </div>
 
       {/* Filter Tabs + Search Bar */}
-      <div className="space-y-3">
-        <div className="flex items-center gap-2 border-b border-admin-border pb-1">
+      <div className="space-y-3 min-w-0">
+        <div className="flex flex-wrap items-center gap-2 border-b border-admin-border pb-1">
           <button
             onClick={() => setActiveTab('allotted')}
             className={`px-4 py-2 text-sm font-semibold border-b-2 transition-colors cursor-pointer ${
@@ -456,7 +456,7 @@ export default function MaterialsPage() {
           onSearchChange={setSearchQuery}
           searchPlaceholder="Search by material, job code, customer, or technician..."
         >
-          <div className="w-48">
+          <div className="w-full sm:w-48 min-w-0">
             <Select
               value={selectedTech}
               onChange={(e) => setSelectedTech(e.target.value)}
@@ -475,167 +475,225 @@ export default function MaterialsPage() {
       </div>
 
       {/* Main Table */}
-      {loading ? (
-        <div className="space-y-3">
-          {Array.from({ length: 5 }).map((_, i) => (
-            <div key={i} className="h-16 rounded-xl bg-admin-bg-surface border border-admin-border skeleton-pulse" />
-          ))}
-        </div>
-      ) : error ? (
+      {error ? (
         <ErrorState message={error} onRetry={fetchData} />
-      ) : filteredMaterials.length === 0 ? (
-        <EmptyState
-          heading="No allocated materials found"
-          subtext={
-            activeTab === 'allotted'
-              ? "All technicians have zero outstanding parts holding. No pending items."
-              : "No records matched your search or filters."
-          }
-        />
       ) : (
-        <DataTable>
-          <TableHead>
-            <tr>
-              <TableHeaderCell>Material / Part</TableHeaderCell>
-              <TableHeaderCell>Technician</TableHeaderCell>
-              <TableHeaderCell>Source Job</TableHeaderCell>
-              <TableHeaderCell align="center">Quantity</TableHeaderCell>
-              <TableHeaderCell align="right">Unit Cost</TableHeaderCell>
-              <TableHeaderCell align="right">Total Value</TableHeaderCell>
-              <TableHeaderCell>Status / Date</TableHeaderCell>
-              <TableHeaderCell align="right">Actions</TableHeaderCell>
-            </tr>
-          </TableHead>
-          <TableBody>
-            {filteredMaterials.map((row) => (
-              <TableRow key={row.id}>
-                <TableCell className="font-semibold text-admin-text-primary">
-                  <div className="flex items-center gap-2.5">
-                    <div className="w-8 h-8 rounded-lg bg-admin-bg-subtle border border-admin-border text-admin-text-secondary flex items-center justify-center shrink-0">
-                      <Package size={16} />
-                    </div>
-                    <div>
-                      <span className="leading-tight block">{row.material_name}</span>
-                      {row.notes && (
-                        <span className="text-xs text-admin-text-muted font-normal block mt-0.5">{row.notes}</span>
-                      )}
-                    </div>
+        <DataTable<AllottedMaterialRow>
+          data={filteredMaterials}
+          isLoading={loading}
+          skeletonRows={5}
+          skeletonCols={6}
+          keyExtractor={(row) => row.id}
+          columns={[
+            {
+              key: 'material',
+              header: 'Material / Part',
+              width: 'w-[22%]',
+              cell: (row) => (
+                <div className="flex items-center gap-2 min-w-0">
+                  <div className="w-7 h-7 rounded-lg bg-admin-bg-subtle border border-admin-border text-admin-text-secondary flex items-center justify-center shrink-0">
+                    <Package size={14} />
                   </div>
-                </TableCell>
-
-                <TableCell>
-                  <div className="flex items-center gap-2 text-admin-text-primary font-medium">
-                    <div className="w-6 h-6 rounded-full bg-admin-accent/10 border border-admin-accent/20 flex items-center justify-center text-admin-accent text-xs font-bold shrink-0">
-                      {row.technician_name[0].toUpperCase()}
-                    </div>
-                    <span className={row.technician_name === "Unassigned" ? "text-admin-text-muted italic" : "text-admin-text-primary"}>
-                      {row.technician_name}
+                  <div className="min-w-0">
+                    <span className="font-semibold text-admin-text-primary leading-tight block truncate" title={row.material_name}>
+                      {row.material_name}
                     </span>
+                    {row.notes && (
+                      <span className="text-[11px] text-admin-text-muted block truncate" title={row.notes}>
+                        {row.notes}
+                      </span>
+                    )}
                   </div>
-                </TableCell>
-
-                <TableCell>
-                  {row.job_code ? (
-                    <button
-                      onClick={() => row.job_id && router.push(`/jobs/${row.job_id}`)}
-                      className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-admin-accent-dim text-admin-accent hover:bg-admin-accent/20 font-semibold text-xs transition-colors cursor-pointer"
-                      title="View Job"
-                    >
-                      <Wrench size={13} />
-                      <span>{row.job_code}</span>
-                      {row.customer_name && (
-                        <span className="text-admin-text-muted font-normal">({row.customer_name})</span>
-                      )}
-                    </button>
-                  ) : (
-                    <span className="text-admin-text-muted text-xs">—</span>
-                  )}
-                </TableCell>
-
-                <TableCell align="center">
-                  <span className={`inline-block px-2.5 py-0.5 rounded-full font-mono font-bold text-xs border ${
+                </div>
+              ),
+            },
+            {
+              key: 'technician',
+              header: 'Technician',
+              width: 'w-[16%]',
+              cell: (row) => (
+                <div className="flex items-center gap-1.5 min-w-0">
+                  <div className="w-6 h-6 rounded-full bg-admin-accent/10 border border-admin-accent/20 flex items-center justify-center text-admin-accent text-xs font-bold shrink-0">
+                    {row.technician_name[0].toUpperCase()}
+                  </div>
+                  <span
+                    className={`truncate text-xs font-medium ${row.technician_name === 'Unassigned' ? 'text-admin-text-muted italic' : 'text-admin-text-primary'}`}
+                    title={row.technician_name}
+                  >
+                    {row.technician_name}
+                  </span>
+                </div>
+              ),
+            },
+            {
+              key: 'job',
+              header: 'Source Job',
+              width: 'w-[17%]',
+              hideBelow: 'lg',
+              cell: (row) =>
+                row.job_code ? (
+                  <button
+                    type="button"
+                    onClick={() => row.job_id && router.push(`/jobs/${row.job_id}`)}
+                    className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-admin-accent-dim text-admin-accent hover:bg-admin-accent/20 font-semibold text-xs transition-colors cursor-pointer max-w-full"
+                    title={`${row.job_code}${row.customer_name ? ` (${row.customer_name})` : ''}`}
+                  >
+                    <Wrench size={12} className="shrink-0" />
+                    <span className="truncate">{row.job_code}</span>
+                  </button>
+                ) : (
+                  <span className="text-admin-text-muted text-xs">—</span>
+                ),
+            },
+            {
+              key: 'quantity',
+              header: 'Qty',
+              width: 'w-[9%]',
+              align: 'center',
+              cell: (row) => (
+                <span
+                  className={`inline-block px-2 py-0.5 rounded-full font-mono font-bold text-xs border ${
                     row.status === 'allotted'
                       ? 'bg-amber-50 text-amber-700 border-amber-200'
                       : row.status === 'used'
                       ? 'bg-blue-50 text-blue-700 border-blue-200'
                       : 'bg-emerald-50 text-emerald-700 border-emerald-200'
-                  }`}>
-                    {row.quantity} unit(s)
-                  </span>
-                </TableCell>
-
-                <TableCell align="right" className="text-admin-text-secondary font-medium">
+                  }`}
+                >
+                  {row.quantity}
+                </span>
+              ),
+            },
+            {
+              key: 'unit_cost',
+              header: 'Unit Cost',
+              width: 'w-[10%]',
+              align: 'right',
+              hideBelow: 'xl',
+              cell: (row) => (
+                <span className="text-admin-text-secondary text-xs font-medium">
                   {formatCurrency(row.unit_cost)}
-                </TableCell>
-
-                <TableCell align="right" className="font-bold text-admin-text-primary">
+                </span>
+              ),
+            },
+            {
+              key: 'total_cost',
+              header: 'Value',
+              width: 'w-[11%]',
+              align: 'right',
+              cell: (row) => (
+                <span className="font-bold text-admin-text-primary text-xs">
                   {formatCurrency(row.total_cost)}
-                </TableCell>
-
-                <TableCell>
-                  <div className="space-y-1">
-                    <div>
-                      {row.status === 'returned' ? (
-                        <Badge variant="success">Returned</Badge>
-                      ) : row.status === 'used' ? (
-                        <Badge variant="neutral">Used on Job</Badge>
-                      ) : (
-                        <Badge variant="warning">Holding</Badge>
-                      )}
-                    </div>
-                    <div className="text-xs text-admin-text-muted font-medium">
-                      {formatDate(row.allotted_at)}
-                    </div>
-                  </div>
-                </TableCell>
-
-                <TableCell align="right">
-                  <div className="flex items-center justify-end gap-1.5">
-                    {row.status === 'allotted' && (
-                      <>
-                        <Button
-                          variant="ghost"
-                          size="sm"
-                          className="h-7 px-2 text-xs text-admin-text-secondary hover:text-admin-text-primary"
-                          isLoading={notifyingId === row.id}
-                          onClick={() => handleNotify(row)}
-                          title="Remind technician to return part"
-                          leftIcon={<Bell size={13} />}
-                        >
-                          Notify
-                        </Button>
-
-                        <Button
-                          variant="outline"
-                          size="sm"
-                          className="h-7 px-2.5 text-xs text-admin-success border-admin-success/30 hover:bg-admin-success/10"
-                          isLoading={returningId === row.id}
-                          onClick={() => handleReturn(row)}
-                          title="Return part to central inventory"
-                          leftIcon={<RotateCcw size={13} />}
-                        >
-                          Mark Returned
-                        </Button>
-                      </>
-                    )}
-
-                    {row.status === 'returned' && (
-                      <span className="text-xs text-admin-text-muted italic flex items-center gap-1">
-                        <CheckCircle2 size={13} className="text-emerald-500" /> Returned
-                      </span>
-                    )}
-
-                    {row.status === 'used' && (
-                      <span className="text-xs text-admin-text-muted italic flex items-center gap-1">
-                        <CheckCircle2 size={13} className="text-blue-500" /> Used on Job
-                      </span>
+                </span>
+              ),
+            },
+            {
+              key: 'status',
+              header: 'Status',
+              width: 'w-[13%]',
+              cell: (row) => (
+                <div className="space-y-0.5 min-w-0">
+                  <div>
+                    {row.status === 'returned' ? (
+                      <Badge variant="success">Returned</Badge>
+                    ) : row.status === 'used' ? (
+                      <Badge variant="neutral">Used</Badge>
+                    ) : (
+                      <Badge variant="warning">Holding</Badge>
                     )}
                   </div>
-                </TableCell>
-              </TableRow>
-            ))}
-          </TableBody>
-        </DataTable>
+                  <div className="text-[11px] text-admin-text-muted truncate">{formatDate(row.allotted_at)}</div>
+                </div>
+              ),
+            },
+            {
+              key: 'actions',
+              header: 'Actions',
+              width: 'w-[18%]',
+              align: 'right',
+              cell: (row) => (
+                <div className="flex flex-wrap items-center justify-end gap-1">
+                  {row.status === 'allotted' && (
+                    <>
+                      <Button
+                        variant="ghost"
+                        size="sm"
+                        className="h-7 px-2 text-xs text-admin-text-secondary"
+                        isLoading={notifyingId === row.id}
+                        onClick={() => handleNotify(row)}
+                        title="Remind technician to return part"
+                        leftIcon={<Bell size={12} />}
+                      >
+                        Notify
+                      </Button>
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        className="h-7 px-2 text-xs text-admin-success border-admin-success/30 hover:bg-admin-success/10"
+                        isLoading={returningId === row.id}
+                        onClick={() => handleReturn(row)}
+                        title="Return part to central inventory"
+                        leftIcon={<RotateCcw size={12} />}
+                      >
+                        Return
+                      </Button>
+                    </>
+                  )}
+                  {row.status === 'returned' && (
+                    <span className="text-xs text-admin-text-muted italic inline-flex items-center gap-1">
+                      <CheckCircle2 size={12} className="text-emerald-500" /> Done
+                    </span>
+                  )}
+                  {row.status === 'used' && (
+                    <span className="text-xs text-admin-text-muted italic inline-flex items-center gap-1">
+                      <CheckCircle2 size={12} className="text-blue-500" /> Used
+                    </span>
+                  )}
+                </div>
+              ),
+            },
+          ]}
+          emptyState={
+            <EmptyState
+              heading="No allocated materials found"
+              subtext={
+                activeTab === 'allotted'
+                  ? 'All technicians have zero outstanding parts holding. No pending items.'
+                  : 'No records matched your search or filters.'
+              }
+              asCard={false}
+            />
+          }
+          renderMobileCard={(row) => (
+            <div className="space-y-2 min-w-0">
+              <div className="flex items-start justify-between gap-2 min-w-0">
+                <div className="min-w-0">
+                  <p className="font-semibold text-sm text-admin-text-primary truncate">{row.material_name}</p>
+                  <p className="text-xs text-admin-text-muted truncate">
+                    Tech: {row.technician_name} {row.job_code ? `· ${row.job_code}` : ''}
+                  </p>
+                </div>
+                <div className="text-right shrink-0">
+                  <p className="font-bold text-sm text-admin-text-primary">{formatCurrency(row.total_cost)}</p>
+                  <p className="text-xs text-admin-text-muted">{row.quantity} unit(s)</p>
+                </div>
+              </div>
+              <div className="flex flex-wrap items-center justify-between gap-2 pt-1 border-t border-admin-border/60">
+                <span className="text-[11px] text-admin-text-muted">{formatDate(row.allotted_at)}</span>
+                <div className="flex items-center gap-1.5">
+                  {row.status === 'allotted' ? (
+                    <>
+                      <Button variant="ghost" size="sm" className="h-7 px-2 text-xs" isLoading={notifyingId === row.id} onClick={() => handleNotify(row)} leftIcon={<Bell size={12} />}>Notify</Button>
+                      <Button variant="outline" size="sm" className="h-7 px-2 text-xs text-admin-success border-admin-success/30" isLoading={returningId === row.id} onClick={() => handleReturn(row)} leftIcon={<RotateCcw size={12} />}>Return</Button>
+                    </>
+                  ) : (
+                    <Badge variant={row.status === 'returned' ? 'success' : 'neutral'}>{row.status}</Badge>
+                  )}
+                </div>
+              </div>
+            </div>
+          )}
+        />
       )}
     </div>
   );

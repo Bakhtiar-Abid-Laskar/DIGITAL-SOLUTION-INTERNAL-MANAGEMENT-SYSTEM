@@ -4,7 +4,7 @@ import { AppPressable } from '../../components/common/AppPressable';
 import { useRoute, useNavigation, useFocusEffect } from '@react-navigation/native';
 import { supabase } from '../../lib/supabase';
 import { useAuth } from '../../context/AuthContext';
-import { Job, JobMaterial, JobStatus, JobType } from '../../types/job';
+import { Job, JobMaterial, JobStatus } from '../../types/job';
 import JobDetailShell from '../../components/jobs/JobDetailShell';
 import { SkeletonList } from '../../components/common/SkeletonCard';
 import ErrorState from '../../components/common/ErrorState';
@@ -29,6 +29,7 @@ const ALL_STATUS_OPTIONS: JobStatus[] = [
   'In Progress',
   'Waiting for Materials',
   'Delay for Customer Response',
+  'Not Repairable',
   'Other',
   'Completed',
 ];
@@ -67,12 +68,20 @@ export default function UpdateWorkScreen() {
       materialToDelete: null as string | null,
       confirmingMaterialsVisible: false,
       usageQuantities: {} as Record<string, string>,
-      selectedJobType: 'Inhouse' as JobType,
       arrivalRequired: false,
       completionSelfieRequired: false,
       visitData: null as any,
       otherReasonModalVisible: false,
       otherReasonText: '',
+      pinInput: '',
+      pinSending: false,
+      pinVerifying: false,
+      pinCooldown: 0,
+      pinExpiresAt: null as string | null,
+      pinAttemptsRemaining: null as number | null,
+      pinMaskedPhone: null as string | null,
+      pinError: null as string | null,
+      pinLockedUntil: null as string | null,
     }
   );
 
@@ -95,11 +104,19 @@ export default function UpdateWorkScreen() {
     materialToDelete,
     confirmingMaterialsVisible,
     usageQuantities,
-    selectedJobType,
     arrivalRequired,
     completionSelfieRequired,
     otherReasonModalVisible,
     otherReasonText,
+    pinInput,
+    pinSending,
+    pinVerifying,
+    pinCooldown,
+    pinExpiresAt,
+    pinAttemptsRemaining,
+    pinMaskedPhone,
+    pinError,
+    pinLockedUntil,
   } = state;
 
   const fetchCatalog = useCallback(async () => {
@@ -198,8 +215,20 @@ export default function UpdateWorkScreen() {
         }
 
         visitRecord = visitData;
-        const hasArrivalSelfie = !!(visitData?.arrival_selfie_drive_file_id || visitData?.arrival_selfie_url);
-        const hasDepartureSelfie = !!(visitData?.departure_selfie_drive_file_id || visitData?.departure_selfie_url);
+        const hasArrivalSelfie = !!(
+          jobData.onsite_arrival_at ||
+          jobData.onsite_arrival_selfie_id ||
+          visitData?.arrival_selfie_drive_file_id ||
+          visitData?.arrival_selfie_url ||
+          visitData?.arrival_time
+        );
+        const hasDepartureSelfie = !!(
+          jobData.onsite_completion_at ||
+          jobData.onsite_completion_selfie_id ||
+          visitData?.departure_selfie_drive_file_id ||
+          visitData?.departure_selfie_url ||
+          visitData?.departure_time
+        );
 
         if (!hasArrivalSelfie) {
           isArrivalRequired = true;
@@ -213,11 +242,31 @@ export default function UpdateWorkScreen() {
         notes: jobData.work_notes || '',
         selectedStatus: jobData.status,
         selectedCatalogId: jobData.job_type_ref_id || '',
-        selectedJobType: jobData.job_type || 'Inhouse',
         arrivalRequired: isArrivalRequired,
         completionSelfieRequired: isCompletionRequired,
         visitData: visitRecord,
       });
+
+      if (
+        jobData.job_type === 'Onsite' &&
+        !isArrivalRequired &&
+        !isCompletionRequired &&
+        !jobData.onsite_pin_verified_at &&
+        !jobData.onsite_pin_override_at &&
+        jobData.status !== 'Completed'
+      ) {
+        const { data: pinStatus } = await supabase.functions.invoke('onsite-completion-pin', {
+          body: { action: 'status', jobId },
+        });
+        if (pinStatus?.success) {
+          setState({
+            pinCooldown: pinStatus.cooldownRemainingSeconds || 0,
+            pinExpiresAt: pinStatus.pendingPin?.expiresAt || null,
+            pinAttemptsRemaining: pinStatus.pendingPin?.attemptsRemaining ?? null,
+            pinLockedUntil: pinStatus.lockedUntil || null,
+          });
+        }
+      }
 
       const { data: matsData } = await supabase
         .from('job_materials')
@@ -277,19 +326,6 @@ export default function UpdateWorkScreen() {
       await fetchJobData();
     } catch (err: any) {
       showToast({ title: 'Error', message: mapErrorToUserMessage(err), type: 'error' });
-    }
-  };
-
-  const handleChangeJobLocationType = async (val: JobType) => {
-    setState({ selectedJobType: val });
-    try {
-      const { error } = await supabase.from('jobs').update({ job_type: val }).eq('id', jobId);
-      if (error) throw error;
-      showToast({ title: 'Success', message: `Job location type changed to ${val}`, type: 'success' });
-      await fetchJobData();
-    } catch (err: any) {
-      showToast({ title: 'Update Failed', message: mapErrorToUserMessage(err), type: 'error' });
-      fetchJobData();
     }
   };
 
@@ -388,6 +424,117 @@ export default function UpdateWorkScreen() {
     }
   };
 
+  React.useEffect(() => {
+    if (pinCooldown <= 0) return;
+    const t = setTimeout(() => setState({ pinCooldown: Math.max(0, pinCooldown - 1) }), 1000);
+    return () => clearTimeout(t);
+  }, [pinCooldown]);
+
+  const extractFunctionError = async (error: any, fallback: string) => {
+    try {
+      const ctx = error?.context;
+      if (ctx && typeof ctx.json === 'function') {
+        const body = await ctx.json();
+        if (body?.error) return { message: String(body.error), data: body };
+      }
+    } catch {
+      // ignore parse failure
+    }
+    return { message: error?.message || fallback, data: null };
+  };
+
+  const handleSendCompletionPin = async () => {
+    if (!job || pinSending || pinCooldown > 0) return;
+    setState({ pinSending: true, pinError: null });
+    try {
+      const actionName = pinExpiresAt ? 'resend' : 'generate_and_send';
+      const { data, error } = await supabase.functions.invoke('onsite-completion-pin', {
+        body: { action: actionName, jobId },
+      });
+
+      if (error || !data?.success) {
+        const parsed = error
+          ? await extractFunctionError(error, 'Failed to send completion PIN.')
+          : { message: data?.error || 'Failed to send completion PIN.', data };
+        if (parsed.data?.cooldownRemainingSeconds) {
+          setState({ pinCooldown: parsed.data.cooldownRemainingSeconds });
+        }
+        if (parsed.data?.lockedUntil) {
+          setState({ pinLockedUntil: parsed.data.lockedUntil });
+        }
+        setState({ pinError: parsed.message });
+        showToast({ title: 'PIN Send Failed', message: parsed.message, type: 'error' });
+        return;
+      }
+
+      if (data.alreadyVerified) {
+        await fetchJobData();
+        return;
+      }
+
+      setState({
+        pinCooldown: data.cooldownSeconds || 60,
+        pinExpiresAt: data.expiresAt || null,
+        pinMaskedPhone: data.maskedPhone || null,
+        pinAttemptsRemaining: 5,
+        pinError: null,
+        pinLockedUntil: null,
+      });
+      showToast({
+        title: 'Completion PIN Sent',
+        message: `6-digit PIN sent to customer WhatsApp (${data.maskedPhone || 'on file'}).`,
+        type: 'success',
+      });
+    } catch (err: any) {
+      const msg = mapErrorToUserMessage(err);
+      setState({ pinError: msg });
+      showToast({ title: 'Error', message: msg, type: 'error' });
+    } finally {
+      setState({ pinSending: false });
+    }
+  };
+
+  const handleVerifyCompletionPin = async () => {
+    const cleanPin = pinInput.trim();
+    if (!/^\d{6}$/.test(cleanPin)) {
+      setState({ pinError: 'Enter the 6-digit PIN shared by the customer.' });
+      return;
+    }
+    setState({ pinVerifying: true, pinError: null });
+    try {
+      const { data, error } = await supabase.functions.invoke('onsite-completion-pin', {
+        body: { action: 'verify', jobId, pin: cleanPin },
+      });
+
+      if (error || !data?.success) {
+        const parsed = error
+          ? await extractFunctionError(error, 'PIN verification failed.')
+          : { message: data?.error || 'PIN verification failed.', data };
+        setState({
+          pinError: parsed.message,
+          pinAttemptsRemaining: parsed.data?.attemptsRemaining ?? pinAttemptsRemaining,
+          pinLockedUntil: parsed.data?.lockedUntil ?? pinLockedUntil,
+        });
+        showToast({ title: 'Verification Failed', message: parsed.message, type: 'error' });
+        return;
+      }
+
+      setState({ pinInput: '', pinError: null });
+      showToast({
+        title: 'PIN Verified',
+        message: 'Customer completion PIN verified. You can now mark this job Completed.',
+        type: 'success',
+      });
+      await fetchJobData();
+    } catch (err: any) {
+      const msg = mapErrorToUserMessage(err);
+      setState({ pinError: msg });
+      showToast({ title: 'Error', message: msg, type: 'error' });
+    } finally {
+      setState({ pinVerifying: false });
+    }
+  };
+
   const handleUpdate = async () => {
     if (!job) return;
     if (!job.job_type_ref_id) {
@@ -402,6 +549,19 @@ export default function UpdateWorkScreen() {
       showToast({
         title: 'Completion Selfie Required',
         message: 'You must capture a departure selfie at the customer location before completing this job.',
+        type: 'error',
+      });
+      return;
+    }
+    if (
+      selectedStatus === 'Completed' &&
+      job.job_type === 'Onsite' &&
+      !job.onsite_pin_verified_at &&
+      !job.onsite_pin_override_at
+    ) {
+      showToast({
+        title: 'Completion PIN Required',
+        message: 'Send and verify the customer 6-digit completion PIN (or ask Admin to override) before completing this Onsite job.',
         type: 'error',
       });
       return;
@@ -440,7 +600,12 @@ export default function UpdateWorkScreen() {
 
   const isCompleted = job.status === 'Completed';
   const hasServiceType = !!job.job_type_ref_id;
-  const statusOptions = completionSelfieRequired ? ALL_STATUS_OPTIONS.filter(s => s !== 'Completed') : ALL_STATUS_OPTIONS;
+  const isOnsite = job.job_type === 'Onsite';
+  const isOnsitePinVerified = !isOnsite || Boolean(job.onsite_pin_verified_at || job.onsite_pin_override_at);
+  const statusOptions =
+    completionSelfieRequired || !isOnsitePinVerified
+      ? ALL_STATUS_OPTIONS.filter(s => s !== 'Completed')
+      : ALL_STATUS_OPTIONS;
   const unconfirmedMaterials = materials.filter((m: any) => m.checkout_status === 'checked_out');
 
   const catalogOptions: DropdownOption[] = catalogItems.map((item: CatalogItem) => ({
@@ -454,18 +619,16 @@ export default function UpdateWorkScreen() {
     <KeyboardAvoidingView style={styles.container} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
       <JobDetailShell job={job}>
 
-        {/* JOB LOCATION TYPE */}
+        {/* JOB LOCATION TYPE (Read-only for technicians; managed by reception/admin) */}
         <SectionLabel title="JOB LOCATION" />
         <View style={styles.card}>
-          <Dropdown
-            options={[
-              { label: 'Inhouse', value: 'Inhouse' },
-              { label: 'Onsite', value: 'Onsite' },
-            ]}
-            selectedValue={selectedJobType}
-            onSelect={(val) => handleChangeJobLocationType(val as JobType)}
-            disabled={isCompleted}
-          />
+          <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
+            <Text style={{ ...typography.caption, color: colors.textSecondary }}>Visit Type</Text>
+            <Text style={{ ...typography.bodyBold, color: colors.textPrimary }}>{job.job_type}</Text>
+          </View>
+          <Text style={{ ...typography.caption, color: colors.textMuted, marginTop: spacing.xs }}>
+            Visit type is locked for technicians. Contact reception or admin to change it.
+          </Text>
         </View>
 
         {/* SERVICE / REPAIR TYPE SECTION */}
@@ -571,6 +734,102 @@ export default function UpdateWorkScreen() {
         {/* COMPLETION SELFIE GATE */}
         {completionSelfieRequired && !isCompleted && (
           <CompletionSelfieBanner onNavigate={() => navigation.navigate('OnsiteVisit', { jobId })} />
+        )}
+
+        {/* STEP 4: CUSTOMER 6-DIGIT COMPLETION PIN GATE (ONSITE ONLY AFTER COMPLETION SELFIE) */}
+        {isOnsite && !completionSelfieRequired && (
+          <>
+            <SectionLabel title="CUSTOMER COMPLETION PIN" />
+            <View
+              style={[
+                styles.card,
+                isOnsitePinVerified
+                  ? { borderColor: colors.accentGreen, backgroundColor: colors.statusCompletedBg }
+                  : styles.cardHighlight,
+              ]}
+            >
+              {isOnsitePinVerified ? (
+                <View style={{ flexDirection: 'row', alignItems: 'center', gap: spacing.sm }}>
+                  <CheckCircle2 size={20} color={colors.accentGreen} />
+                  <View style={{ flex: 1 }}>
+                    <Text style={{ ...typography.bodyBold, color: colors.accentGreen }}>
+                      {job.onsite_pin_override_at ? 'Completion PIN Overridden by Admin' : 'Customer Completion PIN Verified'}
+                    </Text>
+                    <Text style={{ ...typography.caption, color: colors.textSecondary, marginTop: 2 }}>
+                      {job.onsite_pin_override_at
+                        ? `Reason: ${job.onsite_pin_override_reason || 'Admin override'}`
+                        : 'Customer handover confirmed. You can mark this job Completed.'}
+                    </Text>
+                  </View>
+                </View>
+              ) : (
+                <View style={{ gap: spacing.md }}>
+                  <Text style={styles.diagnosisHelperText}>
+                    Ask the customer for the 6-digit completion PIN sent to their WhatsApp to unlock job completion.
+                  </Text>
+
+                  <Button
+                    label={
+                      pinCooldown > 0
+                        ? `Resend PIN (${pinCooldown}s)`
+                        : pinExpiresAt
+                          ? 'Resend PIN to Customer'
+                          : 'Send Completion PIN to Customer'
+                    }
+                    onPress={handleSendCompletionPin}
+                    loading={pinSending}
+                    disabled={pinSending || pinCooldown > 0 || !!pinLockedUntil}
+                    variant={pinExpiresAt ? 'secondary' : 'primary'}
+                  />
+
+                  {pinExpiresAt && (
+                    <Text style={{ ...typography.caption, color: colors.textSecondary }}>
+                      PIN sent to customer WhatsApp{pinMaskedPhone ? ` (${pinMaskedPhone})` : ''}.
+                      {pinAttemptsRemaining !== null ? ` Attempts remaining: ${pinAttemptsRemaining}.` : ''}
+                    </Text>
+                  )}
+
+                  {pinError && (
+                    <Text style={{ ...typography.caption, color: colors.error, fontWeight: '600' }}>
+                      {pinError}
+                    </Text>
+                  )}
+
+                  <View style={{ flexDirection: 'row', gap: spacing.sm, alignItems: 'center' }}>
+                    <TextInput
+                      style={[
+                        styles.notesInput,
+                        {
+                          flex: 1,
+                          minHeight: 48,
+                          maxHeight: 48,
+                          textAlignVertical: 'center',
+                          fontSize: 18,
+                          letterSpacing: 6,
+                          textAlign: 'center',
+                          fontWeight: '700',
+                        },
+                      ]}
+                      placeholder="6-digit PIN"
+                      placeholderTextColor={colors.textMuted}
+                      keyboardType="number-pad"
+                      maxLength={6}
+                      value={pinInput}
+                      onChangeText={(t) => setState({ pinInput: t.replace(/\D/g, '').slice(0, 6), pinError: null })}
+                      editable={!pinVerifying}
+                    />
+                    <Button
+                      label="Verify PIN"
+                      onPress={handleVerifyCompletionPin}
+                      loading={pinVerifying}
+                      disabled={pinVerifying || pinInput.trim().length !== 6 || !!pinLockedUntil}
+                      style={{ minWidth: 112, height: 48 }}
+                    />
+                  </View>
+                </View>
+              )}
+            </View>
+          </>
         )}
 
         {/* STATUS */}

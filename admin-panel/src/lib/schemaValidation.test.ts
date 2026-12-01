@@ -7,7 +7,7 @@ export const SALE_CODE_REGEX = /^SALE-\d{4}-\d{4}$/;
 export const PURCHASE_CODE_REGEX = /^PO-\d{4}-\d{4}$/;
 
 export const VALID_ROLES = ['admin', 'receptionist', 'technician'] as const;
-export const VALID_JOB_STATUSES = ['Received', 'In Progress', 'Waiting for Materials', 'Completed'] as const;
+export const VALID_JOB_STATUSES = ['Received', 'In Progress', 'Waiting for Materials', 'Completed', 'Not Repairable', 'Delivered'] as const;
 export const VALID_PRIORITIES = ['Normal', 'High', 'Urgent'] as const;
 export const VALID_DEVICE_TYPES = ['Laptop', 'PC', 'Other'] as const;
 export const VALID_ATTENDANCE_STATUSES = ['Present', 'Halfday', 'Leave', 'Absent'] as const;
@@ -60,7 +60,7 @@ describe('Database Schema Invariant & Model Validation', () => {
     });
 
     it('validates repair job status progression enums', () => {
-      expect(VALID_JOB_STATUSES).toEqual(['Received', 'In Progress', 'Waiting for Materials', 'Completed']);
+      expect(VALID_JOB_STATUSES).toEqual(['Received', 'In Progress', 'Waiting for Materials', 'Completed', 'Not Repairable', 'Delivered']);
     });
 
     it('validates attendance status enums', () => {

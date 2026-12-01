@@ -5,6 +5,7 @@ import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.45.4'
 import { sendPushNotification, authorizeEdgeRequest } from '../_shared/notifications.ts'
 import { queueCustomerWhatsApp } from '../_shared/whatsappOutbox.ts'
 import { buildWhatsAppMessage, WhatsAppEventType } from '../_shared/whatsappTemplates.ts'
+import { createAndQueueFeedbackRequest } from '../_shared/feedbackRequests.ts'
 
 declare const Deno: any;
 
@@ -170,37 +171,15 @@ serve(async (req: Request) => {
               dedupeKey: `job_completed:${newJob.id}:${newJob.completed_at || changeStamp}`,
             });
 
+            // Phase 5.2: Send Template A feedback request (idempotent per job_id)
+            await createAndQueueFeedbackRequest(supabase, newJob);
+
+          } else if (newJob.status === 'Not Repairable') {
+            // Phase 5.2: Send Template B feedback request (idempotent per job_id)
+            await createAndQueueFeedbackRequest(supabase, newJob);
+
           } else if (newJob.status === 'Delivered') {
-            // Customer collected device -> Queue Google Form Review Link (respects quiet hours)
-            let reviewUrl: string | undefined;
-            try {
-              const { data: ws } = await supabase
-                .from('whatsapp_settings')
-                .select('google_review_url')
-                .eq('is_active', true)
-                .limit(1)
-                .maybeSingle();
-
-              if (ws?.google_review_url?.trim()) {
-                reviewUrl = ws.google_review_url.trim();
-              }
-            } catch (_) {}
-
-            const reviewMsg = buildWhatsAppMessage(WhatsAppEventType.REVIEW_REQUEST, {
-              customerName: newJob.customer_name,
-              jobCode: newJob.job_code,
-              reviewUrl,
-            });
-
-            await queueCustomerWhatsApp(supabase, {
-              phone: newJob.customer_contact,
-              customerName: newJob.customer_name,
-              eventType: 'REVIEW_REQUEST',
-              messageText: reviewMsg,
-              jobId: newJob.id,
-              dedupeKey: `job_review:${newJob.id}`,
-            });
-
+            // Phase 5.2: Do NOT send feedback requests for Delivered (already sent on Completed / Not Repairable).
           } else if (newJob.status === 'Waiting for Materials') {
             const partsMsg = buildWhatsAppMessage(WhatsAppEventType.JOB_WAITING_MATERIALS, {
               customerName: newJob.customer_name,

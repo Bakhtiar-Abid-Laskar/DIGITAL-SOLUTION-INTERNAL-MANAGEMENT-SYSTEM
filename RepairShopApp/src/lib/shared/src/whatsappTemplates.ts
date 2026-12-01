@@ -16,6 +16,9 @@ export const WhatsAppEventType = {
   SALE_CREATED: 'SALE_CREATED',
   PAYMENT_PENDING: 'PAYMENT_PENDING',
   PAYMENT_RECEIVED: 'PAYMENT_RECEIVED',
+  ONSITE_COMPLETION_PIN: 'ONSITE_COMPLETION_PIN',
+  FEEDBACK_COMPLETED: 'FEEDBACK_COMPLETED',
+  FEEDBACK_NOT_REPAIRABLE: 'FEEDBACK_NOT_REPAIRABLE',
 } as const;
 
 export type WhatsAppEventType = (typeof WhatsAppEventType)[keyof typeof WhatsAppEventType];
@@ -111,6 +114,20 @@ export interface PaymentReceivedPayload extends WhatsAppBasePayload {
   paymentDate?: Date | string | null;
 }
 
+export interface OnsiteCompletionPinPayload extends WhatsAppBasePayload {
+  jobCode?: string | null;
+  device?: string | null;
+  pin: string;
+  expiresInMinutes?: number | null;
+}
+
+export interface FeedbackRequestPayload extends WhatsAppBasePayload {
+  jobCode?: string | null;
+  feedbackLink: string;
+  googleReviewLink?: string | null;
+  isReminder?: boolean;
+}
+
 export interface WhatsAppEventDataMap {
   [WhatsAppEventType.JOB_CREATED]: JobCreatedPayload;
   [WhatsAppEventType.ESTIMATE_READY]: EstimateReadyPayload;
@@ -124,6 +141,9 @@ export interface WhatsAppEventDataMap {
   [WhatsAppEventType.SALE_CREATED]: SaleCreatedPayload;
   [WhatsAppEventType.PAYMENT_PENDING]: PaymentPendingPayload;
   [WhatsAppEventType.PAYMENT_RECEIVED]: PaymentReceivedPayload;
+  [WhatsAppEventType.ONSITE_COMPLETION_PIN]: OnsiteCompletionPinPayload;
+  [WhatsAppEventType.FEEDBACK_COMPLETED]: FeedbackRequestPayload;
+  [WhatsAppEventType.FEEDBACK_NOT_REPAIRABLE]: FeedbackRequestPayload;
 }
 
 // ─── Shared Pure Formatters ───────────────────────────────────────────────────
@@ -132,14 +152,43 @@ const RUPEE = '\u20B9';
 const IST_TIMEZONE = 'Asia/Kolkata';
 
 /**
- * Safely trims user/DB text and eliminates literal "null"/"undefined"/placeholder noise.
+ * Strips control chars, newlines, link-like content, and enforces max length
+ * on untrusted customer/job text variables inserted into WhatsApp templates.
  */
-export function cleanWhatsAppText(value: unknown): string | null {
+export function sanitizeWhatsAppVariable(value: unknown, maxLength = 120): string | null {
   if (value === null || value === undefined) return null;
-  const str = String(value).replace(/\s+/g, ' ').trim();
+  let str = String(value)
+    .replace(/[\u0000-\u001F\u007F]/g, ' ')
+    .replace(/https?:\/\/\S+/gi, '')
+    .replace(/ftp:\/\/\S+/gi, '')
+    .replace(/www\.\S+/gi, '')
+    .replace(/wa\.me\/\S+/gi, '')
+    .replace(/\b[a-z0-9-]+\.(?:com|in|net|org|co|cc|io|me|link|xyz|info|biz)(?:\/\S*)?/gi, '')
+    .replace(/\s+/g, ' ')
+    .trim();
   if (!str) return null;
   const lower = str.toLowerCase();
   if (lower === 'null' || lower === 'undefined' || str === '—' || str === '-') return null;
+  if (str.length > maxLength) {
+    str = str.slice(0, maxLength).trim();
+  }
+  return str || null;
+}
+
+/**
+ * Safely trims user/DB text and eliminates literal "null"/"undefined"/link-injection noise.
+ */
+export function cleanWhatsAppText(value: unknown, maxLength = 120): string | null {
+  return sanitizeWhatsAppVariable(value, maxLength);
+}
+
+/**
+ * Validates and cleans server-supplied HTTPS/HTTP links for WhatsApp templates.
+ */
+export function cleanWhatsAppUrl(value: unknown): string | null {
+  if (value === null || value === undefined) return null;
+  const str = String(value).replace(/[\u0000-\u001F\u007F\s]/g, '').trim();
+  if (!/^https?:\/\/\S+$/i.test(str)) return null;
   return str;
 }
 
@@ -238,8 +287,9 @@ export function formatWhatsAppDateTime(dateInput?: Date | string | null): string
  */
 export function normalizePhoneForWhatsApp(input?: string | null): string | null {
   if (!input || typeof input !== 'string') return null;
-  const digits = input.replace(/\D/g, '');
+  let digits = input.replace(/\D/g, '');
   if (!digits) return null;
+  if (digits.startsWith('00')) digits = digits.slice(2);
 
   // 10-digit Indian mobile (6–9 prefix)
   if (digits.length === 10 && /^[6-9]/.test(digits)) {
@@ -294,7 +344,7 @@ function resolveShop(override?: Partial<ShopConfig>): ShopConfig {
     email: cleanWhatsAppText(override.email) || SHOP_CONFIG.email,
     gstNumber: cleanWhatsAppText(override.gstNumber) || SHOP_CONFIG.gstNumber,
     workingHours: cleanWhatsAppText(override.workingHours) || SHOP_CONFIG.workingHours,
-    defaultReviewUrl: cleanWhatsAppText(override.defaultReviewUrl) || SHOP_CONFIG.defaultReviewUrl,
+    defaultReviewUrl: cleanWhatsAppUrl(override.defaultReviewUrl) || SHOP_CONFIG.defaultReviewUrl,
   };
 }
 
@@ -335,7 +385,7 @@ export function buildWhatsAppMessage<E extends WhatsAppEventType>(
       const itemsReceived = cleanWhatsAppText(d.itemsReceived);
       const address = cleanWhatsAppText(d.customerAddress);
       const advance = toFiniteNumber(d.advanceAmount);
-      const trackingUrl = cleanWhatsAppText(d.trackingUrl);
+      const trackingUrl = cleanWhatsAppUrl(d.trackingUrl);
 
       const details: string[] = [
         `📋 *Job Code:* ${jobCode}`,
@@ -366,7 +416,7 @@ export function buildWhatsAppMessage<E extends WhatsAppEventType>(
       const deviceSuffix = formatCodeSuffix(d.device);
       const amount = toFiniteNumber(d.estimateAmount);
       const notes = cleanWhatsAppText(d.notes);
-      const trackingUrl = cleanWhatsAppText(d.trackingUrl);
+      const trackingUrl = cleanWhatsAppUrl(d.trackingUrl);
 
       const details: string[] = [`📋 *Job Code:* ${jobCode}${deviceSuffix}`];
       if (amount !== null && amount >= 0) details.push(`💰 *Estimated Cost:* ${formatWhatsAppCurrency(amount)}`);
@@ -413,7 +463,7 @@ export function buildWhatsAppMessage<E extends WhatsAppEventType>(
       const d = data as JobStatusUpdatePayload;
       const jobCode = cleanWhatsAppText(d.jobCode) || 'Service Job';
       const deviceSuffix = formatCodeSuffix(d.device);
-      const trackingUrl = cleanWhatsAppText(d.trackingUrl);
+      const trackingUrl = cleanWhatsAppUrl(d.trackingUrl);
 
       const lines = [
         greeting,
@@ -430,7 +480,7 @@ export function buildWhatsAppMessage<E extends WhatsAppEventType>(
       const d = data as JobStatusUpdatePayload;
       const jobCode = cleanWhatsAppText(d.jobCode) || 'Service Job';
       const deviceSuffix = formatCodeSuffix(d.device);
-      const trackingUrl = cleanWhatsAppText(d.trackingUrl);
+      const trackingUrl = cleanWhatsAppUrl(d.trackingUrl);
 
       const lines = [
         greeting,
@@ -449,7 +499,7 @@ export function buildWhatsAppMessage<E extends WhatsAppEventType>(
       const deviceSuffix = formatCodeSuffix(d.device);
       const grandTotal = toFiniteNumber(d.grandTotal);
       const balanceDue = toFiniteNumber(d.balanceDue);
-      const trackingUrl = cleanWhatsAppText(d.trackingUrl);
+      const trackingUrl = cleanWhatsAppUrl(d.trackingUrl);
 
       const billLines: string[] = [];
       if (grandTotal !== null && grandTotal > 0) {
@@ -502,7 +552,7 @@ export function buildWhatsAppMessage<E extends WhatsAppEventType>(
     case WhatsAppEventType.REVIEW_REQUEST: {
       const d = data as ReviewRequestPayload;
       const jobCode = cleanWhatsAppText(d.jobCode);
-      const reviewUrl = cleanWhatsAppText(d.reviewUrl) || shop.defaultReviewUrl;
+      const reviewUrl = cleanWhatsAppUrl(d.reviewUrl) || shop.defaultReviewUrl;
       const jobPhrase = jobCode ? ` for job *${jobCode}*` : '';
 
       return [
@@ -528,7 +578,7 @@ export function buildWhatsAppMessage<E extends WhatsAppEventType>(
       const grandTotal = toFiniteNumber(d.grandTotal);
       const amountPaid = toFiniteNumber(d.amountPaid);
       const balanceDue = toFiniteNumber(d.balanceDue);
-      const trackingUrl = cleanWhatsAppText(d.trackingUrl);
+      const trackingUrl = cleanWhatsAppUrl(d.trackingUrl);
 
       const details: string[] = [`🧾 *Invoice No:* ${invoiceCode}`];
       if (jobCode && jobCode !== invoiceCode) details.push(`📋 *Job Code:* ${jobCode}`);
@@ -557,7 +607,7 @@ export function buildWhatsAppMessage<E extends WhatsAppEventType>(
       const saleCode = cleanWhatsAppText(d.saleCode) || 'Counter Sale';
       const grandTotal = toFiniteNumber(d.grandTotal);
       const paymentMode = cleanWhatsAppText(d.paymentMode);
-      const reviewUrl = cleanWhatsAppText(d.reviewUrl) || shop.defaultReviewUrl;
+      const reviewUrl = cleanWhatsAppUrl(d.reviewUrl) || shop.defaultReviewUrl;
 
       const details: string[] = [`🧾 *Sale Invoice:* ${saleCode}`];
       if (grandTotal !== null) details.push(`💰 *Grand Total:* ${formatWhatsAppCurrency(grandTotal)}`);
@@ -631,9 +681,143 @@ export function buildWhatsAppMessage<E extends WhatsAppEventType>(
       ].join('\n');
     }
 
+    case WhatsAppEventType.ONSITE_COMPLETION_PIN: {
+      const d = data as OnsiteCompletionPinPayload;
+      const jobCode = cleanWhatsAppText(d.jobCode) || 'Service Job';
+      const device = cleanWhatsAppText(d.device);
+      const pin = cleanWhatsAppText(d.pin) || '';
+      const expiresInMinutes = Math.max(1, Math.round(toFiniteNumber(d.expiresInMinutes) ?? 30));
+
+      const details: string[] = [`🔢 *Job ID:* ${jobCode}`];
+      if (device) details.push(`💻 *Device:* ${device}`);
+      details.push(`🔐 *Completion PIN:* *${pin}*`);
+      details.push(`⏳ *Valid For:* ${expiresInMinutes} minutes`);
+
+      return [
+        greeting,
+        '',
+        `Our technician has completed your onsite service for *${jobCode}* at *${shop.name}*.`,
+        '',
+        ...details,
+        '',
+        'Please share this 6-digit PIN with our technician *only after you have verified the repair*.',
+        '',
+        ...signOff(shop),
+      ].join('\n');
+    }
+
+    case WhatsAppEventType.FEEDBACK_COMPLETED: {
+      const d = data as FeedbackRequestPayload;
+      const customerName = formatCustomerName(d.customerName);
+      const jobDisplayId = cleanWhatsAppText(d.jobCode, 40) || 'Service Job';
+      const feedbackLink = cleanWhatsAppUrl(d.feedbackLink) || '';
+      const googleReviewLink = cleanWhatsAppUrl(d.googleReviewLink) || shop.defaultReviewUrl;
+
+      const lines = [`Hi ${customerName} 👋`];
+      if (d.isReminder) {
+        lines.push('', 'Just a gentle reminder — we would still love to hear your feedback.');
+      }
+      lines.push(
+        '',
+        `Your repair job #${jobDisplayId} has been successfully completed. Thank you for choosing ${shop.name}! We would appreciate your feedback.`,
+        '',
+        `⭐ Rate your technician and repair experience: ${feedbackLink}`,
+        '',
+        `You can also leave us a Google review: ${googleReviewLink}`,
+        '',
+        'Your feedback helps us improve our service. Thank you!',
+        `— ${shop.name}`
+      );
+      return lines.join('\n');
+    }
+
+    case WhatsAppEventType.FEEDBACK_NOT_REPAIRABLE: {
+      const d = data as FeedbackRequestPayload;
+      const customerName = formatCustomerName(d.customerName);
+      const jobDisplayId = cleanWhatsAppText(d.jobCode, 40) || 'Service Job';
+      const feedbackLink = cleanWhatsAppUrl(d.feedbackLink) || '';
+      const googleReviewLink = cleanWhatsAppUrl(d.googleReviewLink) || shop.defaultReviewUrl;
+
+      const lines = [`Hi ${customerName} 👋`];
+      if (d.isReminder) {
+        lines.push('', 'Just a gentle reminder — we would still love to hear your feedback.');
+      }
+      lines.push(
+        '',
+        `Our technician inspected the device for repair job #${jobDisplayId} and it could not be repaired. Thank you for your time and for visiting ${shop.name}! We would appreciate your feedback.`,
+        '',
+        `⭐ Rate your technician and repair experience: ${feedbackLink}`,
+        '',
+        `You can also leave us a Google review: ${googleReviewLink}`,
+        '',
+        'Your feedback helps us improve our service. Thank you!',
+        `— ${shop.name}`
+      );
+      return lines.join('\n');
+    }
+
     default: {
       const _exhaustive: never = eventType;
       throw new Error(`Unhandled WhatsApp event type: ${String(_exhaustive)}`);
     }
   }
+}
+
+export interface PendingPaymentReminderInput {
+  customerName?: string | null;
+  customerContact?: string | null;
+  reference?: string | null;
+  totalAmount?: number | string | null;
+  balanceDue?: number | string | null;
+  dueDate?: Date | string | null;
+  invoiceId?: string | null;
+  jobId?: string | null;
+  saleId?: string | null;
+}
+
+export interface PendingPaymentReminderRequest {
+  action: 'SEND_PENDING_REMINDER';
+  phone: string;
+  customerName?: string | null;
+  reference?: string | null;
+  totalAmount?: number | string | null;
+  balanceDue?: number | string | null;
+  dueDate?: Date | string | null;
+  invoiceId?: string;
+  jobId?: string;
+  saleId?: string;
+}
+
+/**
+ * Single shared builder for PAYMENT_PENDING template payloads across Web,
+ * Mobile (Admin & Receptionist), and Edge Functions so all channels send identical text.
+ */
+export function buildPendingPaymentReminderPayload(
+  input: PendingPaymentReminderInput
+): PaymentPendingPayload {
+  return {
+    customerName: input.customerName ?? null,
+    reference: input.reference ?? null,
+    totalAmount: input.totalAmount ?? null,
+    balanceDue: input.balanceDue ?? 0,
+    dueDate: input.dueDate ?? null,
+  };
+}
+
+/**
+ * Builds the canonical notify-on-finance-event request body for pending payment
+ * reminders, keeping invoiceId, jobId, and saleId distinct.
+ */
+export function buildPendingPaymentReminderRequest(
+  input: PendingPaymentReminderInput
+): PendingPaymentReminderRequest {
+  const payload = buildPendingPaymentReminderPayload(input);
+  return {
+    action: 'SEND_PENDING_REMINDER',
+    phone: (input.customerContact || '').trim(),
+    ...payload,
+    invoiceId: input.invoiceId || undefined,
+    jobId: input.jobId || undefined,
+    saleId: input.saleId || undefined,
+  };
 }

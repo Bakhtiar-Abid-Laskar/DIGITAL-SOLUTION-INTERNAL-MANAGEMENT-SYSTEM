@@ -22,7 +22,16 @@ import { AppPressable } from '../../components/common/AppPressable';
 import EmptyState from '../../components/common/EmptyState';
 import { SkeletonList } from '../../components/common/SkeletonCard';
 import { colors, radius, spacing, typography, shadow } from '../../tokens';
-import { buildWhatsAppMessage, formatCurrency, formatDate, formatInvoiceCode, useDebounceValue, WhatsAppEventType } from '@repairshop/shared';
+import {
+  buildPendingPaymentReminderPayload,
+  buildPendingPaymentReminderRequest,
+  buildWhatsAppMessage,
+  formatCurrency,
+  formatDate,
+  formatInvoiceCode,
+  useDebounceValue,
+  WhatsAppEventType,
+} from '@repairshop/shared';
 import { openWhatsAppChat } from '../../utils/openWhatsAppChat';
 import { 
   Search, 
@@ -461,34 +470,42 @@ export default function PendingPaymentsScreen() {
       return;
     }
 
-    const reminderPayload = {
+    const reminderInput = {
       customerName,
+      customerContact,
       reference: invoice.reference,
       totalAmount: invoice.grand_total,
       balanceDue: invoice.balance,
+      invoiceId: invoice.id,
+      jobId: invoice.job_id || undefined,
     };
 
     try {
       showToast({ title: 'Sending WhatsApp...', message: `Notifying ${customerName}`, type: 'info' });
       const { data, error } = await supabase.functions.invoke('notify-on-finance-event', {
-        body: {
-          action: 'SEND_PENDING_REMINDER',
-          phone: customerContact,
-          ...reminderPayload,
-          jobId: invoice.type === 'Job' ? invoice.id : undefined,
-          saleId: invoice.type === 'Sale' ? invoice.id : undefined,
-        },
+        body: buildPendingPaymentReminderRequest(reminderInput),
       });
 
       if (!error && data?.success) {
-        showToast({ title: 'WhatsApp Sent', message: `Reminder delivered to ${customerName}`, type: 'success' });
+        if (data?.skipped) {
+          showToast({
+            title: 'Notifications Disabled',
+            message: 'Pending payment WhatsApp notifications are disabled in WhatsApp Settings.',
+            type: 'info',
+          });
+        } else {
+          showToast({ title: 'WhatsApp Queued', message: `Reminder queued for ${customerName}`, type: 'success' });
+        }
         return;
       }
     } catch {
       // Fall through to client deep link
     }
 
-    const msg = buildWhatsAppMessage(WhatsAppEventType.PAYMENT_PENDING, reminderPayload);
+    const msg = buildWhatsAppMessage(
+      WhatsAppEventType.PAYMENT_PENDING,
+      buildPendingPaymentReminderPayload(reminderInput)
+    );
     const res = await openWhatsAppChat(customerContact, msg);
     if (!res.success) {
       showToast({ title: 'Error', message: res.error || 'Could not launch WhatsApp.', type: 'error' });

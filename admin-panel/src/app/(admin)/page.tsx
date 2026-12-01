@@ -34,6 +34,8 @@ import { Select } from "@/components/common/Select";
 import { StatusBadge } from "@/components/common/StatusBadge";
 import { PriorityBadge } from "@/components/common/PriorityBadge";
 import { TableSkeleton } from "@/components/common/LoadingState";
+import { DataTable, DataTableColumn } from "@/components/common/DataTable";
+import { TechnicianPerformanceSection } from "@/components/reports/TechnicianPerformanceSection";
 import { cn } from "@/lib/utils";
 
 const RevenueChart = dynamic(() => import("@/components/dashboard/RevenueChart"), {
@@ -552,8 +554,79 @@ export default function OverviewPage() {
     year: "numeric",
   }).format(new Date());
 
+  const getTechLabel = (job: Job) => {
+    const techNames = [
+      job.technician?.name,
+      ...(job.job_technicians || []).map((jt: { technician?: { name?: string | null } | null }) => jt.technician?.name),
+    ].filter((v): v is string => Boolean(v));
+    const uniqueNames = Array.from(new Set(techNames));
+    return uniqueNames.length > 0 ? uniqueNames.join(', ') : 'Unassigned';
+  };
+
+  const recentJobColumns: DataTableColumn<Job>[] = [
+    {
+      key: 'job_code',
+      header: 'Job',
+      width: 'w-[16%]',
+      cell: (job) => (
+        <div className="min-w-0">
+          <div className="font-mono font-semibold text-xs text-admin-text-primary truncate">{job.job_code}</div>
+          <div className="text-[11px] text-admin-text-muted truncate">{new Date(job.created_at).toLocaleDateString()}</div>
+        </div>
+      ),
+    },
+    {
+      key: 'customer',
+      header: 'Customer',
+      width: 'w-[24%]',
+      cell: (job) => (
+        <div className="min-w-0">
+          <div className="font-medium text-admin-text-primary truncate" title={job.customer_name}>{job.customer_name}</div>
+          <div className="text-xs text-admin-text-muted truncate">{job.customer_contact}</div>
+        </div>
+      ),
+    },
+    {
+      key: 'device',
+      header: 'Device',
+      width: 'w-[16%]',
+      hideBelow: 'lg',
+      cell: (job) => {
+        const device = job.device_type || (job as { device_type_id?: string | null }).device_type_id || '—';
+        return <span className="text-admin-text-secondary block truncate" title={device}>{device}</span>;
+      },
+    },
+    {
+      key: 'technician',
+      header: 'Technician',
+      width: 'w-[20%]',
+      cell: (job) => {
+        const label = getTechLabel(job);
+        return <span className="text-admin-text-secondary text-xs block truncate" title={label}>{label}</span>;
+      },
+    },
+    {
+      key: 'status',
+      header: 'Status',
+      width: 'w-[14%]',
+      cell: (job) => (
+        <div className="flex flex-col items-start gap-1">
+          <StatusBadge status={job.status} />
+          <div className="xl:hidden"><PriorityBadge priority={job.priority} /></div>
+        </div>
+      ),
+    },
+    {
+      key: 'priority',
+      header: 'Priority',
+      width: 'w-[10%]',
+      hideBelow: 'xl',
+      cell: (job) => <PriorityBadge priority={job.priority} />,
+    },
+  ];
+
   return (
-    <div className="space-y-5 max-w-7xl mx-auto w-full">
+    <div className="space-y-5 w-full max-w-full min-w-0">
       <section className="flex flex-col xl:flex-row xl:items-center xl:justify-between gap-4">
         <div>
           <div className="flex items-center gap-3 flex-wrap">
@@ -686,8 +759,8 @@ export default function OverviewPage() {
         </Card>
       </section>
 
-      <section className="grid grid-cols-1 xl:grid-cols-3 gap-5">
-        <Card noAccentLine className="xl:col-span-2">
+      <section className="grid grid-cols-1 xl:grid-cols-3 gap-5 min-w-0">
+        <Card noAccentLine className="xl:col-span-2 min-w-0">
           <CardHeader className="flex flex-row items-center justify-between">
             <CardTitle>Material & Inventory Alerts</CardTitle>
             <Link href="/inventory" className="text-sm font-semibold text-admin-accent hover:text-admin-accent-dark">Open Inventory</Link>
@@ -725,71 +798,58 @@ export default function OverviewPage() {
         </Card>
       </section>
 
-      <Card noAccentLine>
-        <CardHeader className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4">
+      <Card noAccentLine className="min-w-0 w-full">
+        <CardHeader className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3">
           <CardTitle>Recent Jobs</CardTitle>
-          <div className="flex flex-col sm:flex-row gap-3 w-full lg:w-auto">
-            <div className="relative sm:w-72">
+          <div className="flex flex-wrap gap-2.5 w-full lg:w-auto min-w-0">
+            <div className="relative w-full sm:w-64 min-w-0">
               <Search className="absolute left-3 top-1/2 -translate-y-1/2 text-admin-text-muted" size={16} />
-              <Input placeholder="Search jobs, customers, serials..." value={recentSearch} onChange={(event) => setRecentSearch(event.target.value)} className="pl-9 h-10" />
+              <Input placeholder="Search jobs, customers, serials..." value={recentSearch} onChange={(event) => setRecentSearch(event.target.value)} className="pl-9 h-10 w-full" />
             </div>
-            <Select value={recentStatus} onChange={(event) => setRecentStatus(event.target.value)} className="h-10">
+            <Select value={recentStatus} onChange={(event) => setRecentStatus(event.target.value)} className="h-10 w-full sm:w-40">
               <option value="All">All Statuses</option>
               {PIPELINE_STATUSES.map((status) => <option key={status} value={status}>{status}</option>)}
             </Select>
-            <Select value={recentTechnician} onChange={(event) => setRecentTechnician(event.target.value)} className="h-10">
+            <Select value={recentTechnician} onChange={(event) => setRecentTechnician(event.target.value)} className="h-10 w-full sm:w-44">
               <option value="All">All Technicians</option>
               {data.technicians.map((technician) => <option key={technician.id} value={technician.id}>{technician.name}</option>)}
             </Select>
           </div>
         </CardHeader>
-        <div className="overflow-x-auto table-scroll-shadow">
-          <table className="w-full text-left text-sm whitespace-nowrap">
-            <thead className="bg-admin-bg-subtle text-admin-text-secondary border-y border-admin-border">
-              <tr>
-                <th className="px-6 py-3 font-medium">Job Code</th>
-                <th className="px-6 py-3 font-medium">Customer</th>
-                <th className="px-6 py-3 font-medium">Device</th>
-                <th className="px-6 py-3 font-medium">Technician</th>
-                <th className="px-6 py-3 font-medium">Status</th>
-                <th className="px-6 py-3 font-medium">Priority</th>
-                <th className="px-6 py-3 font-medium">Created</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-admin-border">
-              {filteredRecentJobs.length === 0 ? (
-                <tr>
-                  <td colSpan={7} className="px-6 py-8 text-center text-admin-text-muted">No recent jobs match the current filters.</td>
-                </tr>
-              ) : (
-                filteredRecentJobs.map((job) => (
-                  <tr key={job.id} onClick={() => router.push(`/jobs/${job.id}`)} className="hover:bg-admin-bg-hover transition-colors cursor-pointer">
-                    <td className="px-6 py-4 font-semibold text-admin-text-primary">{job.job_code}</td>
-                    <td className="px-6 py-4">
-                      <div className="font-medium text-admin-text-primary">{job.customer_name}</div>
-                      <div className="text-xs text-admin-text-muted">{job.customer_contact}</div>
-                    </td>
-                    <td className="px-6 py-4 text-admin-text-secondary">{job.device_type || (job as any).device_type_id || '—'}</td>
-                    <td className="px-6 py-4 text-admin-text-secondary">
-                      {(() => {
-                        const techNames = [
-                          job.technician?.name,
-                          ...(job.job_technicians || []).map((jt: any) => jt.technician?.name)
-                        ].filter(Boolean);
-                        const uniqueNames = Array.from(new Set(techNames));
-                        return uniqueNames.length > 0 ? uniqueNames.join(', ') : 'Unassigned';
-                      })()}
-                    </td>
-                    <td className="px-6 py-4"><StatusBadge status={job.status} /></td>
-                    <td className="px-6 py-4"><PriorityBadge priority={job.priority} /></td>
-                    <td className="px-6 py-4 text-xs text-admin-text-muted">{new Date(job.created_at).toLocaleDateString()}</td>
-                  </tr>
-                ))
-              )}
-            </tbody>
-          </table>
-        </div>
+        <DataTable
+          data={filteredRecentJobs}
+          columns={recentJobColumns}
+          keyExtractor={(job) => job.id}
+          onRowClick={(job) => router.push(`/jobs/${job.id}`)}
+          className="border-0 rounded-none shadow-none"
+          emptyState={
+            <p className="py-4 text-sm text-center text-admin-text-muted">
+              No recent jobs match the current filters.
+            </p>
+          }
+          renderMobileCard={(job) => (
+            <div className="space-y-1.5 min-w-0">
+              <div className="flex items-start justify-between gap-2 min-w-0">
+                <div className="min-w-0">
+                  <div className="flex items-center gap-2 flex-wrap">
+                    <span className="font-mono font-bold text-xs text-admin-text-primary">{job.job_code}</span>
+                    <StatusBadge status={job.status} />
+                    <PriorityBadge priority={job.priority} />
+                  </div>
+                  <p className="font-semibold text-sm text-admin-text-primary truncate mt-1">{job.customer_name}</p>
+                  <p className="text-xs text-admin-text-muted truncate">{job.customer_contact}</p>
+                </div>
+                <span className="text-[11px] text-admin-text-muted shrink-0">{new Date(job.created_at).toLocaleDateString()}</span>
+              </div>
+              <p className="text-xs text-admin-text-secondary truncate">
+                Tech: {getTechLabel(job)} · {job.device_type || (job as { device_type_id?: string | null }).device_type_id || '—'}
+              </p>
+            </div>
+          )}
+        />
       </Card>
+
+      <TechnicianPerformanceSection compact />
 
       <Card noAccentLine>
         <CardHeader>

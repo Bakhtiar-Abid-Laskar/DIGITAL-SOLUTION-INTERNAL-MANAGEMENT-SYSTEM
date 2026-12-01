@@ -1,33 +1,41 @@
 export type UserRole = 'admin' | 'receptionist' | 'technician';
 
-export type JobActionType = 'print_job_card' | 'whatsapp' | 'billing';
+export type JobActionType = 'print_job_card' | 'whatsapp' | 'billing' | 'edit_visit_type' | 'mark_delivered';
 
 export interface JobActionPermissionConfig {
   print_job_card: boolean;
   whatsapp: boolean;
   billing: boolean;
+  edit_visit_type: boolean;
+  mark_delivered: boolean;
 }
 
 /**
  * Single permission map defining which roles can perform actions on the Job Details screen.
  * Admin has complete superset capabilities matching and exceeding Receptionist.
- * Technicians have strict role boundaries: no printing job card, no WhatsApp, no billing.
+ * Technicians have strict role boundaries: no printing job card, no WhatsApp, no billing, no visit type edits, no marking Delivered.
  */
 export const JOB_DETAIL_ROLE_PERMISSIONS: Record<UserRole, JobActionPermissionConfig> = {
   admin: {
     print_job_card: true,
     whatsapp: true,
     billing: true,
+    edit_visit_type: true,
+    mark_delivered: true,
   },
   receptionist: {
     print_job_card: true,
     whatsapp: true,
     billing: true,
+    edit_visit_type: true,
+    mark_delivered: true,
   },
   technician: {
     print_job_card: false,
     whatsapp: false,
     billing: false,
+    edit_visit_type: false,
+    mark_delivered: false,
   },
 };
 
@@ -43,6 +51,30 @@ export function canPerformJobAction(
   const permissions = JOB_DETAIL_ROLE_PERMISSIONS[normalizedRole];
   if (!permissions) return false;
   return !!permissions[action];
+}
+
+/**
+ * Visit type (Inhouse / Onsite) can only be edited by admin or receptionist,
+ * and only while the job has not reached 'Delivered' status (even if In Progress).
+ */
+export function canEditJobVisitType(
+  role: string | null | undefined,
+  jobStatus?: string | null
+): boolean {
+  if (!canPerformJobAction(role, 'edit_visit_type')) return false;
+  return (jobStatus || '').trim().toLowerCase() !== 'delivered';
+}
+
+/**
+ * Only admin and receptionist can mark a job as Delivered,
+ * and strictly only when the job's current status is 'Completed'.
+ */
+export function canMarkJobDelivered(
+  role: string | null | undefined,
+  jobStatus?: string | null
+): boolean {
+  if (!canPerformJobAction(role, 'mark_delivered')) return false;
+  return (jobStatus || '').trim().toLowerCase() === 'completed';
 }
 
 export interface JobBillingState {

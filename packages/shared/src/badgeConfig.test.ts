@@ -7,6 +7,7 @@ describe('Badge Configuration & Styling (@repairshop/shared/badgeConfig.ts)', ()
       expect(getStatusBadgeConfig('In Progress')).toEqual({ label: 'In Progress', variant: 'accent' });
       expect(getStatusBadgeConfig('Waiting for Materials')).toEqual({ label: 'Waiting for Materials', variant: 'warning' });
       expect(getStatusBadgeConfig('Completed')).toEqual({ label: 'Completed', variant: 'success' });
+      expect(getStatusBadgeConfig('Not Repairable')).toEqual({ label: 'Not Repairable', variant: 'danger' });
       expect(getStatusBadgeConfig('Delivered')).toEqual({ label: 'Delivered', variant: 'neutral' });
       expect(getStatusBadgeConfig('Cancelled')).toEqual({ label: 'Cancelled', variant: 'danger' });
     });

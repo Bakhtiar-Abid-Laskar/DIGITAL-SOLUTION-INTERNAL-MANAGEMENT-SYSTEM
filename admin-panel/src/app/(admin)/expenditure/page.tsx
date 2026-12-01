@@ -152,7 +152,7 @@ export default function ExpenditurePage() {
           setTypeFilter('all');
         }}
       >
-        <div className="w-40">
+        <div className="w-full sm:w-40 min-w-0">
           <Input 
             type="month" 
             value={month} 
@@ -161,7 +161,7 @@ export default function ExpenditurePage() {
             aria-label="Filter Month"
           />
         </div>
-        <div className="w-48">
+        <div className="w-full sm:w-48 min-w-0">
           <Select 
             value={typeFilter} 
             onChange={e => setTypeFilter(e.target.value as PaymentType | 'all')}
@@ -173,7 +173,7 @@ export default function ExpenditurePage() {
         </div>
       </SearchFilterBar>
 
-      <div className="flex-1 overflow-hidden">
+      <div className="w-full min-w-0">
         <ExpenditureTable payments={filtered} isLoading={loading} />
       </div>
     </div>

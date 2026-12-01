@@ -21,6 +21,9 @@ export function getStatusBadgeConfig(status: string): BadgeConfig {
     case 'Completed':
       variant = 'success';
       break;
+    case 'Not Repairable':
+      variant = 'danger';
+      break;
     case 'Delivered':
       variant = 'neutral';
       break;

@@ -617,18 +617,18 @@ export default function CreateSalePage() {
             </div>
           </CardHeader>
           <CardContent className="p-0 overflow-visible">
-            <div className="w-full overflow-visible table-scroll-shadow pr-2">
-              <table className="w-full text-left text-sm">
-                <thead className="bg-admin-bg-subtle text-admin-text-secondary border-b border-admin-border">
+            <div className="hidden lg:block w-full overflow-visible min-w-0">
+              <table className="w-full table-fixed text-left text-sm">
+                <thead className="bg-admin-bg-subtle text-admin-text-secondary border-b border-admin-border text-xs">
                   <tr>
-                    <th className="px-4 py-3 font-medium min-w-[200px]">Item / Service</th>
-                    <th className="px-3 py-3 font-medium w-24">HSN/SAC</th>
-                    <th className="px-3 py-3 font-medium w-32">Serial No.</th>
-                    <th className="px-3 py-3 font-medium w-16 text-center">Qty</th>
-                    <th className="px-3 py-3 font-medium w-36 text-right">Price (₹)</th>
-                    <th className="px-3 py-3 font-medium w-20 text-right">Tax (%)</th>
-                    <th className="px-3 py-3 font-medium w-40 text-right">Line Total</th>
-                    <th className="px-3 py-3 font-medium w-10 text-center"></th>
+                    <th className="px-3 py-2.5 font-medium lg:w-[29%] xl:w-[25%]">Item / Service</th>
+                    <th className="px-2 py-2.5 font-medium lg:w-[10%] xl:w-[10%]">HSN/SAC</th>
+                    <th className="px-2 py-2.5 font-medium hidden xl:table-cell xl:w-[16%]">Serial No.</th>
+                    <th className="px-2 py-2.5 font-medium lg:w-[9%] xl:w-[8%] text-center">Qty</th>
+                    <th className="px-2 py-2.5 font-medium lg:w-[17%] xl:w-[14%] text-right">Price (₹)</th>
+                    <th className="px-2 py-2.5 font-medium lg:w-[10%] xl:w-[9%] text-right">Tax (%)</th>
+                    <th className="px-2 py-2.5 font-medium lg:w-[19%] xl:w-[14%] text-right">Total</th>
+                    <th className="px-1 py-2.5 font-medium lg:w-[6%] xl:w-[4%] text-center"></th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-admin-border">
@@ -785,19 +785,19 @@ export default function CreateSalePage() {
                         </td>
 
                         {/* HSN Code */}
-                        <td className="px-3 py-3 align-top">
+                        <td className="px-2 py-2.5 align-top hidden lg:table-cell">
                           <Input
                             aria-label="HSN Code"
                             type="text"
                             placeholder="HSN"
                             value={item.hsn_code || ""}
                             onChange={(e) => updateItem(index, { hsn_code: e.target.value })}
-                            className="text-xs h-10 px-2.5"
+                            className="text-xs h-10 px-2 w-full"
                           />
                         </td>
 
                         {/* Serial Number */}
-                        <td className="px-3 py-3 align-top min-w-[140px] max-w-[200px]">
+                        <td className="px-2 py-2.5 align-top hidden xl:table-cell min-w-0">
                           <SerialSelectionDropdown
                             productId={item.product_id}
                             productName={item.item_name}
@@ -874,7 +874,7 @@ export default function CreateSalePage() {
                         </td>
 
                         {/* Tax % */}
-                        <td className="px-3 py-3 align-top">
+                        <td className="px-2 py-2.5 align-top hidden md:table-cell">
                           <Input
                             aria-label="Tax %" 
                             type="number"
@@ -964,6 +964,130 @@ export default function CreateSalePage() {
                   })}
                 </tbody>
               </table>
+            </div>
+
+            {/* Mobile / Tablet Stacked Line Item Editor (< lg) */}
+            <div className="lg:hidden divide-y divide-admin-border">
+              {items.map((item, index) => {
+                const qty = Number(item.quantity) || 1;
+                const price = Number(item.rate_input) || 0;
+                const taxRate = Number(item.tax_percent) || 18;
+                const lineSub = qty * price;
+                const lineTax = lineSub * (taxRate / 100);
+                const lineTotal = lineSub + lineTax;
+
+                return (
+                  <div key={index} className="p-3.5 space-y-3 bg-admin-bg-surface min-w-0">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-xs font-bold uppercase tracking-wider text-admin-text-muted">
+                        Line Item #{index + 1}
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => setItems(curr => curr.length > 1 ? curr.filter((_, i) => i !== index) : curr)}
+                        className="text-admin-text-muted hover:text-admin-danger transition-colors p-1 rounded-md"
+                        title="Remove item"
+                      >
+                        <Trash2 size={15} />
+                      </button>
+                    </div>
+
+                    <div className="relative">
+                      <Input
+                        aria-label={`Item ${index + 1} Name`}
+                        placeholder="Item / Service name *"
+                        value={item.item_name}
+                        onChange={(e) => {
+                          updateItem(index, {
+                            item_name: e.target.value,
+                            inventory_id: "",
+                            product_id: null,
+                          });
+                        }}
+                        error={!!errors[`item_${index}`]}
+                        className="w-full text-sm h-10"
+                      />
+                    </div>
+
+                    <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
+                      <div>
+                        <label className="block text-[11px] font-medium text-admin-text-muted mb-1">HSN/SAC</label>
+                        <Input
+                          type="text"
+                          placeholder="HSN"
+                          value={item.hsn_code || ""}
+                          onChange={(e) => updateItem(index, { hsn_code: e.target.value })}
+                          className="text-xs h-9 w-full"
+                        />
+                      </div>
+                      <div>
+                        <label className="block text-[11px] font-medium text-admin-text-muted mb-1">Qty</label>
+                        <Input
+                          type="number"
+                          min="1"
+                          value={item.quantity}
+                          onChange={(e) => {
+                            const nextQty = Number(e.target.value);
+                            const rate = Number(item.rate_input);
+                            const calc = forwardCalcLine({ id: String(index), qty: nextQty, rate, taxPct: taxRate });
+                            updateItem(index, {
+                              quantity: nextQty,
+                              amount_input: rate && nextQty ? String(calc.subtotal) : item.amount_input,
+                              line_total_input: undefined,
+                              is_rate_auto_derived: false,
+                            });
+                          }}
+                          className="text-xs h-9 w-full text-center"
+                        />
+                      </div>
+                      <div>
+                        <label className="block text-[11px] font-medium text-admin-text-muted mb-1">Price (₹)</label>
+                        <Input
+                          type="number"
+                          step="0.01"
+                          min="0"
+                          placeholder="0.00"
+                          value={item.rate_input}
+                          onChange={(e) => {
+                            const rate = Number(e.target.value);
+                            const calc = forwardCalcLine({ id: String(index), qty, rate, taxPct: taxRate });
+                            updateItem(index, {
+                              rate_input: e.target.value,
+                              amount_input: rate && qty ? String(calc.subtotal) : "",
+                              line_total_input: undefined,
+                              is_rate_auto_derived: false,
+                            });
+                          }}
+                          className="text-xs h-9 w-full text-right"
+                        />
+                      </div>
+                      <div>
+                        <label className="block text-[11px] font-medium text-admin-text-muted mb-1">Tax (%)</label>
+                        <Input
+                          type="number"
+                          min="0"
+                          max="100"
+                          value={String(item.tax_percent ?? 18)}
+                          onChange={(e) => {
+                            const tax = parseFloat(e.target.value) || 0;
+                            updateItem(index, {
+                              tax_percent: tax,
+                              line_total_input: undefined,
+                              is_rate_auto_derived: false,
+                            });
+                          }}
+                          className="text-xs h-9 w-full text-right"
+                        />
+                      </div>
+                    </div>
+
+                    <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-admin-text-secondary">
+                      <span>Tax: {formatCurrency(lineTax)}</span>
+                      <span className="font-bold text-admin-text-primary">Line Total: {formatCurrency(lineTotal)}</span>
+                    </div>
+                  </div>
+                );
+              })}
             </div>
             <div className="p-4 border-t border-admin-border bg-admin-bg-subtle">
               <Button type="button" variant="outline" leftIcon={<Plus size={16} />} onClick={() => setItems([...items, { ...emptyItem }])}>

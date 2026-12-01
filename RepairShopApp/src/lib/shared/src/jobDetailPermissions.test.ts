@@ -1,6 +1,8 @@
 import {
   JOB_DETAIL_ROLE_PERMISSIONS,
   canPerformJobAction,
+  canEditJobVisitType,
+  canMarkJobDelivered,
   resolveJobBillingState,
   JobActionType,
   UserRole,
@@ -8,7 +10,7 @@ import {
 
 describe('Job Details Role Permissions & Actions Policy', () => {
   describe('Role-Based Action Visibility Map', () => {
-    const actions: JobActionType[] = ['print_job_card', 'whatsapp', 'billing'];
+    const actions: JobActionType[] = ['print_job_card', 'whatsapp', 'billing', 'edit_visit_type', 'mark_delivered'];
 
     it('grants Admin complete superset permissions matching Receptionist', () => {
       actions.forEach((action) => {
@@ -90,6 +92,68 @@ describe('Job Details Role Permissions & Actions Policy', () => {
       expect(res.buttonLabel).toBe('View Bill');
       expect(res.disabled).toBe(false);
       expect(res.hasInvoice).toBe(true);
+    });
+  });
+
+  describe('canEditJobVisitType (Visit Type Lock Rules)', () => {
+    const editableStatuses = ['Received', 'In Progress', 'Waiting for Materials', 'Completed', 'Cancelled'];
+
+    it('allows Admin and Receptionist to edit visit type at every non-Delivered status', () => {
+      editableStatuses.forEach((status) => {
+        expect(canEditJobVisitType('admin', status)).toBe(true);
+        expect(canEditJobVisitType('receptionist', status)).toBe(true);
+      });
+    });
+
+    it('locks visit type for Admin and Receptionist once status is Delivered', () => {
+      expect(canEditJobVisitType('admin', 'Delivered')).toBe(false);
+      expect(canEditJobVisitType('receptionist', 'Delivered')).toBe(false);
+      expect(canEditJobVisitType('admin', 'delivered')).toBe(false);
+    });
+
+    it('strictly forbids Technicians from editing visit type regardless of status', () => {
+      [...editableStatuses, 'Delivered'].forEach((status) => {
+        expect(canEditJobVisitType('technician', status)).toBe(false);
+      });
+    });
+
+    it('denies missing or invalid roles', () => {
+      expect(canEditJobVisitType(null, 'In Progress')).toBe(false);
+      expect(canEditJobVisitType(undefined, 'Received')).toBe(false);
+    });
+  });
+
+  describe('canMarkJobDelivered (Delivered Role & Strict Completed Guard)', () => {
+    it('allows Admin and Receptionist to mark ONLY Completed jobs as Delivered', () => {
+      ['Completed', 'completed', ' Completed '].forEach((status) => {
+        expect(canMarkJobDelivered('admin', status)).toBe(true);
+        expect(canMarkJobDelivered('receptionist', status)).toBe(true);
+      });
+    });
+
+    it('denies Mark as Delivered for all non-Completed statuses', () => {
+      [
+        'Received',
+        'In Progress',
+        'Waiting for Materials',
+        'Delay for Customer Response',
+        'Other',
+        'Not Repairable',
+        'Delivered',
+        'Cancelled',
+        '',
+        null,
+        undefined,
+      ].forEach((status) => {
+        expect(canMarkJobDelivered('admin', status)).toBe(false);
+        expect(canMarkJobDelivered('receptionist', status)).toBe(false);
+      });
+    });
+
+    it('strictly forbids Technicians from marking any job Delivered', () => {
+      ['Received', 'Completed', 'Not Repairable', 'Delivered'].forEach((status) => {
+        expect(canMarkJobDelivered('technician', status)).toBe(false);
+      });
     });
   });
 });

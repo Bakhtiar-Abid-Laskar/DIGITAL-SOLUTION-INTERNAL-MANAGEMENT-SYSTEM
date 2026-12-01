@@ -93,7 +93,19 @@ export function AppConfigProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   const getJobStatusColor = React.useCallback((statusId: string) => {
-    return config.jobStatuses.find(s => s.id === statusId)?.color_hex || '#9CA3AF'; // Fallback gray
+    const dbColor = config.jobStatuses.find(s => s.id === statusId)?.color_hex;
+    if (dbColor) return dbColor;
+    switch (statusId) {
+      case 'Received': return '#3B82F6';
+      case 'In Progress': return '#8B5CF6';
+      case 'Waiting for Materials':
+      case 'Delay for Customer Response': return '#F59E0B';
+      case 'Completed': return '#10B981';
+      case 'Not Repairable':
+      case 'Cancelled': return '#EF4444';
+      case 'Delivered': return '#0369A1';
+      default: return '#9CA3AF';
+    }
   }, [config.jobStatuses]);
 
   const getPriorityColor = React.useCallback((priorityId: string) => {

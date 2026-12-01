@@ -9,9 +9,9 @@ interface PageHeaderProps extends React.HTMLAttributes<HTMLDivElement> {
 
 export function PageHeader({ title, description, actions, className, ...props }: PageHeaderProps) {
   return (
-    <div className={cn("flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4", className)} {...props}>
-      <div>
-        <h1 className="text-2xl font-bold text-admin-text-primary tracking-tight">
+    <div className={cn("flex flex-col sm:flex-row justify-between items-start sm:items-center gap-3 w-full max-w-full min-w-0", className)} {...props}>
+      <div className="min-w-0">
+        <h1 className="text-xl sm:text-2xl font-bold text-admin-text-primary tracking-tight">
           {title}
         </h1>
         {description && (
@@ -21,7 +21,7 @@ export function PageHeader({ title, description, actions, className, ...props }:
         )}
       </div>
       {actions && (
-        <div className="flex items-center gap-3">
+        <div className="flex flex-wrap items-center gap-2 sm:gap-3 shrink-0 max-w-full">
           {actions}
         </div>
       )}

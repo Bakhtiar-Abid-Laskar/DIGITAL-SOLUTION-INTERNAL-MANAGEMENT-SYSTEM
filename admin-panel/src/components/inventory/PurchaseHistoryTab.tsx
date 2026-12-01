@@ -7,9 +7,7 @@ import { PurchaseWithDetails, getImageThumbnailUrl, isGoogleDriveUrl, formatCurr
 import { Search, Filter, Calendar, Building2, Package, Eye, ExternalLink, Image as ImageIcon, Plus, FileText, ArrowUpDown } from 'lucide-react';
 import { Button } from '../common/Button';
 import { Input } from '../common/Input';
-import { Card } from '../common/Card';
-import { Pagination } from '../common/Pagination';
-import { DataTableSkeleton } from '../common/Skeleton';
+import { DataTable, DataTableColumn } from '../common/DataTable';
 import { EmptyState } from '../common/EmptyState';
 import { formatDate } from '@/utils/formatDate';
 import dynamic from 'next/dynamic';
@@ -64,30 +62,137 @@ export function PurchaseHistoryTab({ onOpenIntakeModal }: PurchaseHistoryTabProp
     fetchPurchases();
   }, [fetchPurchases]);
 
+  const columns: DataTableColumn<PurchaseWithDetails>[] = [
+    {
+      key: 'code',
+      header: 'PO & Date',
+      width: 'w-[16%]',
+      cell: (item) => (
+        <div className="min-w-0">
+          <div className="font-mono font-bold text-xs text-admin-brand truncate" title={item.purchase_code}>
+            {item.purchase_code}
+          </div>
+          <div className="text-[11px] text-admin-text-muted truncate">{formatDate(item.purchase_date)}</div>
+        </div>
+      ),
+    },
+    {
+      key: 'supplier',
+      header: 'Supplier',
+      width: 'w-[20%]',
+      cell: (item) => (
+        <div className="min-w-0">
+          <div className="font-semibold text-admin-text-primary text-sm truncate" title={item.supplier_name}>
+            {item.supplier_name}
+          </div>
+          {item.supplier_phone && (
+            <div className="text-xs text-admin-text-muted truncate">{item.supplier_phone}</div>
+          )}
+        </div>
+      ),
+    },
+    {
+      key: 'product',
+      header: 'Product',
+      width: 'w-[22%]',
+      cell: (item) => (
+        <div className="min-w-0">
+          <div className="font-semibold text-admin-text-primary text-sm truncate" title={item.product_name}>
+            {item.product_name}
+          </div>
+          {item.product_sku && (
+            <span className="inline-block text-[10px] font-mono bg-admin-bg-subtle px-1.5 rounded border border-admin-border text-admin-text-muted truncate max-w-full">
+              {item.product_sku}
+            </span>
+          )}
+        </div>
+      ),
+    },
+    {
+      key: 'qty',
+      header: 'Qty',
+      width: 'w-[9%]',
+      align: 'center',
+      cell: (item) => (
+        <span className="font-bold text-admin-text-primary">
+          {item.quantity} <span className="text-xs font-normal text-admin-text-muted">{item.product_unit}</span>
+        </span>
+      ),
+    },
+    {
+      key: 'rate',
+      header: 'Cost Rate',
+      width: 'w-[11%]',
+      align: 'right',
+      hideBelow: 'lg',
+      cell: (item) => <span className="font-medium text-admin-text-secondary">{formatCurrency(item.purchase_rate)}</span>,
+    },
+    {
+      key: 'total',
+      header: 'Total',
+      width: 'w-[12%]',
+      align: 'right',
+      cell: (item) => <span className="font-bold text-admin-text-primary">{formatCurrency(item.total_amount)}</span>,
+    },
+    {
+      key: 'doc',
+      header: 'Invoice',
+      width: 'w-[10%]',
+      align: 'center',
+      hideBelow: 'xl',
+      cell: (item) => {
+        const thumb = getImageThumbnailUrl(item.invoice_image_url, 150);
+        const isGDrive = isGoogleDriveUrl(item.invoice_image_url);
+        return item.invoice_image_url ? (
+          <a
+            href={item.invoice_image_url}
+            target="_blank"
+            rel="noreferrer"
+            onClick={(e) => e.stopPropagation()}
+            className="inline-flex items-center gap-1 p-1 bg-admin-bg-subtle hover:bg-admin-bg-hover rounded-lg border border-admin-border transition-colors"
+            title={isGDrive ? 'Open in Google Drive' : 'View Invoice Image'}
+          >
+            <Image
+              src={thumb || item.invoice_image_url}
+              alt="Invoice Thumb"
+              width={24}
+              height={24}
+              className="w-6 h-6 object-cover rounded"
+              unoptimized
+            />
+            <ExternalLink size={11} className="text-admin-text-muted" />
+          </a>
+        ) : (
+          <span className="text-xs text-admin-text-muted">—</span>
+        );
+      },
+    },
+  ];
+
   return (
-    <div className="space-y-4 flex-1 flex flex-col">
+    <div className="space-y-4 w-full max-w-full min-w-0">
       {/* Filter and Search Bar */}
-      <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3 bg-admin-bg-surface p-4 rounded-xl border border-admin-border shadow-sm">
-        <div className="flex-1 flex flex-col sm:flex-row items-center gap-3">
+      <div className="flex flex-wrap items-center justify-between gap-3 bg-admin-bg-surface p-4 rounded-xl border border-admin-border shadow-sm w-full min-w-0">
+        <div className="flex-1 flex flex-wrap items-center gap-3 min-w-0">
           {/* Search Box */}
-          <div className="relative flex-1 w-full">
+          <div className="relative w-full sm:flex-1 sm:min-w-[180px] max-w-md min-w-0">
             <Input
               type="text"
               placeholder="Search by PO code, supplier, product, or invoice ID..."
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
-              className="pl-9"
+              className="pl-9 w-full"
             />
             <Search size={15} className="absolute left-3 top-1/2 -translate-y-1/2 text-admin-text-muted pointer-events-none" />
           </div>
 
           {/* Date Filters */}
-          <div className="flex items-center gap-2 w-full sm:w-auto">
+          <div className="flex flex-wrap items-center gap-2 min-w-0">
             <Input
               type="date"
               value={startDate}
               onChange={(e) => setStartDate(e.target.value)}
-              className="text-xs"
+              className="text-xs w-36"
               placeholder="Start Date"
             />
             <span className="text-xs text-admin-text-muted">to</span>
@@ -95,7 +200,7 @@ export function PurchaseHistoryTab({ onOpenIntakeModal }: PurchaseHistoryTabProp
               type="date"
               value={endDate}
               onChange={(e) => setEndDate(e.target.value)}
-              className="text-xs"
+              className="text-xs w-36"
               placeholder="End Date"
             />
             {(startDate || endDate) && (
@@ -120,13 +225,16 @@ export function PurchaseHistoryTab({ onOpenIntakeModal }: PurchaseHistoryTabProp
         </Button>
       </div>
 
-      {/* Table / List View */}
-      <Card className="flex-1 overflow-hidden flex flex-col border border-admin-border shadow-sm">
-        {loading ? (
-          <div className="p-6">
-            <DataTableSkeleton rows={6} />
-          </div>
-        ) : purchases.length === 0 ? (
+      {/* Responsive Table / Mobile Card List */}
+      <DataTable
+        data={purchases}
+        columns={columns}
+        keyExtractor={(item) => item.purchase_id}
+        onRowClick={(item) => setSelectedPurchase(item)}
+        isLoading={loading}
+        skeletonRows={6}
+        skeletonCols={5}
+        emptyState={
           <EmptyState
             icon={<Package size={40} className="text-admin-text-muted" />}
             heading="No Purchase Records Found"
@@ -138,151 +246,50 @@ export function PurchaseHistoryTab({ onOpenIntakeModal }: PurchaseHistoryTabProp
               </Button>
             }
           />
-        ) : (
-          <div className="overflow-x-auto flex-1">
-            <table className="w-full text-left text-sm text-admin-text-secondary">
-              <thead className="bg-admin-bg-elevated/80 border-b border-admin-border text-xs font-semibold uppercase tracking-wider text-admin-text-muted">
-                <tr>
-                  <th className="py-3 px-4">PO Code & Date</th>
-                  <th className="py-3 px-4">Supplier</th>
-                  <th className="py-3 px-4">Product & SKU</th>
-                  <th className="py-3 px-4 text-center">Qty</th>
-                  <th className="py-3 px-4 text-right">Cost Rate</th>
-                  <th className="py-3 px-4 text-right">Total Amount</th>
-                  <th className="py-3 px-4 text-center">Invoice Doc</th>
-                  <th className="py-3 px-4 text-right">Action</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-admin-border/60">
-                {purchases.map((item) => {
-                  const thumb = getImageThumbnailUrl(item.invoice_image_url, 150);
-                  const isGDrive = isGoogleDriveUrl(item.invoice_image_url);
-
-                  return (
-                    <tr 
-                      key={item.purchase_id}
-                      onClick={() => setSelectedPurchase(item)}
-                      className="hover:bg-admin-bg-hover cursor-pointer transition-colors"
-                    >
-                      {/* PO Code & Date */}
-                      <td className="py-3 px-4">
-                        <div className="font-mono font-bold text-xs text-admin-brand">
-                          {item.purchase_code}
-                        </div>
-                        <div className="text-[11px] text-admin-text-muted mt-0.5">
-                          {formatDate(item.purchase_date)}
-                        </div>
-                      </td>
-
-                      {/* Supplier */}
-                      <td className="py-3 px-4">
-                        <div className="font-semibold text-admin-text-primary text-sm">
-                          {item.supplier_name}
-                        </div>
-                        {item.supplier_phone && (
-                          <div className="text-xs text-admin-text-muted">
-                            {item.supplier_phone}
-                          </div>
-                        )}
-                      </td>
-
-                      {/* Product */}
-                      <td className="py-3 px-4">
-                        <div className="font-semibold text-admin-text-primary text-sm">
-                          {item.product_name}
-                        </div>
-                        {item.product_sku && (
-                          <span className="text-[10px] font-mono bg-admin-bg-elevated px-1.5 py-0.2 rounded border border-admin-border text-admin-text-muted">
-                            {item.product_sku}
-                          </span>
-                        )}
-                      </td>
-
-                      {/* Quantity */}
-                      <td className="py-3 px-4 text-center font-bold text-admin-text-primary">
-                        {item.quantity} <span className="text-xs font-normal text-admin-text-muted">{item.product_unit}</span>
-                      </td>
-
-                      {/* Cost Rate */}
-                      <td className="py-3 px-4 text-right font-medium">
-                        {formatCurrency(item.purchase_rate)}
-                      </td>
-
-                      {/* Total Amount */}
-                      <td className="py-3 px-4 text-right font-bold text-admin-text-primary">
-                        {formatCurrency(item.total_amount)}
-                      </td>
-
-                      {/* Invoice Doc Thumbnail */}
-                      <td className="py-3 px-4 text-center" onClick={(e) => e.stopPropagation()}>
-                        {item.invoice_image_url ? (
-                          <a
-                            href={item.invoice_image_url}
-                            target="_blank"
-                            rel="noreferrer"
-                            className="inline-flex items-center gap-1.5 p-1 bg-admin-bg-elevated hover:bg-admin-bg-hover rounded-lg border border-admin-border transition-colors group"
-                            title={isGDrive ? "Open in Google Drive" : "View Invoice Image"}
-                          >
-                            <Image
-                              src={thumb || item.invoice_image_url}
-                              alt="Invoice Thumb"
-                              width={28}
-                              height={28}
-                              className="w-7 h-7 object-cover rounded bg-black/10"
-                              unoptimized
-                            />
-                            <ExternalLink size={12} className="text-admin-text-muted group-hover:text-admin-brand" />
-                          </a>
-                        ) : (
-                          <span className="text-xs text-admin-text-muted">—</span>
-                        )}
-                      </td>
-
-                      {/* Action */}
-                      <td className="py-3 px-4 text-right">
-                        <Button
-                          size="sm"
-                          variant="ghost"
-                          leftIcon={<Eye size={13} />}
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            setSelectedPurchase(item);
-                          }}
-                        >
-                          View
-                        </Button>
-                      </td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
+        }
+        renderMobileCard={(item) => (
+          <div className="space-y-2 min-w-0">
+            <div className="flex items-start justify-between gap-2 min-w-0">
+              <div className="min-w-0">
+                <p className="font-mono font-bold text-xs text-admin-brand truncate">{item.purchase_code}</p>
+                <p className="font-semibold text-sm text-admin-text-primary truncate">{item.product_name}</p>
+                <p className="text-xs text-admin-text-muted truncate">{item.supplier_name}</p>
+              </div>
+              <div className="text-right shrink-0">
+                <p className="font-bold text-sm text-admin-text-primary">{formatCurrency(item.total_amount)}</p>
+                <p className="text-xs text-admin-text-muted">{item.quantity} {item.product_unit}</p>
+              </div>
+            </div>
+            <div className="flex items-center justify-between text-xs text-admin-text-muted">
+              <span>{formatDate(item.purchase_date)}</span>
+              <span>Rate: {formatCurrency(item.purchase_rate)}</span>
+            </div>
           </div>
         )}
-
-        {/* Pagination */}
-        {purchases.length >= PAGE_SIZE && (
-          <div className="p-4 border-t border-admin-border flex justify-between items-center">
-            <Button
-              size="sm"
-              variant="secondary"
-              disabled={currentPage <= 1}
-              onClick={() => setCurrentPage((p) => Math.max(1, p - 1))}
-            >
-              Previous
-            </Button>
-            <span className="text-xs text-admin-text-muted">Page {currentPage}</span>
-            <Button
-              size="sm"
-              variant="secondary"
-              disabled={purchases.length < PAGE_SIZE}
-              onClick={() => setCurrentPage((p) => p + 1)}
-            >
-              Next
-            </Button>
-          </div>
-        )}
-      </Card>
+        footer={
+          purchases.length >= PAGE_SIZE ? (
+            <div className="p-4 border-t border-admin-border flex flex-wrap justify-between items-center gap-2">
+              <Button
+                size="sm"
+                variant="secondary"
+                disabled={currentPage <= 1}
+                onClick={() => setCurrentPage((p) => Math.max(1, p - 1))}
+              >
+                Previous
+              </Button>
+              <span className="text-xs text-admin-text-muted">Page {currentPage}</span>
+              <Button
+                size="sm"
+                variant="secondary"
+                disabled={purchases.length < PAGE_SIZE}
+                onClick={() => setCurrentPage((p) => p + 1)}
+              >
+                Next
+              </Button>
+            </div>
+          ) : undefined
+        }
+      />
 
       {/* Purchase Detail Modal */}
       {selectedPurchase && (

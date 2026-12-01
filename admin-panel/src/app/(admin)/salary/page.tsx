@@ -94,7 +94,7 @@ export default function SalaryPage() {
   ];
 
   return (
-    <div className="space-y-6 h-full flex flex-col max-w-7xl mx-auto w-full">
+    <div className="space-y-6 w-full max-w-full min-w-0">
       <PageHeader 
         title="Salary Management" 
         description="Calculate payroll, manage staff rates, track advance salaries, and configure company holidays."
@@ -111,7 +111,7 @@ export default function SalaryPage() {
       />
 
       {/* Tab Panels */}
-      <div className="flex-1 overflow-y-auto">
+      <div className="w-full min-w-0">
         {activeTab === 'payroll' && (
           <PayrollRunPanel staff={staff} />
         )}

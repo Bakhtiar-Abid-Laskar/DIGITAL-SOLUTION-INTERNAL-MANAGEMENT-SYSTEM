@@ -1,6 +1,8 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import {
+  buildPendingPaymentReminderPayload,
+  buildPendingPaymentReminderRequest,
   buildWhatsAppLink,
   buildWhatsAppMessage,
   cleanWhatsAppText,
@@ -246,6 +248,63 @@ describe('Shared WhatsApp Templates & Formatters (@repairshop/shared)', () => {
       });
       expect(received).toContain('✅ *Amount Received:* ₹500.00');
       expect(received).toContain('⚠️ *Balance Due:* ₹0.00');
+
+      const reminderInput = {
+        customerName: 'bikash das',
+        customerContact: '9876543210',
+        reference: 'DS/2026-27/0066',
+        totalAmount: 1500,
+        balanceDue: 500,
+        invoiceId: 'inv-uuid-1',
+        jobId: 'job-uuid-1',
+      };
+      const req = buildPendingPaymentReminderRequest(reminderInput);
+      expect(req).toEqual({
+        action: 'SEND_PENDING_REMINDER',
+        phone: '9876543210',
+        customerName: 'bikash das',
+        reference: 'DS/2026-27/0066',
+        totalAmount: 1500,
+        balanceDue: 500,
+        dueDate: null,
+        invoiceId: 'inv-uuid-1',
+        jobId: 'job-uuid-1',
+        saleId: undefined,
+      });
+      expect(buildWhatsAppMessage(WhatsAppEventType.PAYMENT_PENDING, buildPendingPaymentReminderPayload(reminderInput)))
+        .toContain('⚠️ *Balance Due:* *₹500.00*');
+
+      const pinMsg = buildWhatsAppMessage(WhatsAppEventType.ONSITE_COMPLETION_PIN, {
+        customerName: 'bikash das',
+        jobCode: 'JOB-2026-0099',
+        device: 'Dell XPS',
+        pin: '482910',
+        expiresInMinutes: 30,
+      });
+      expect(pinMsg).toContain('🔐 *Completion PIN:* *482910*');
+      expect(pinMsg).toContain('🔢 *Job ID:* JOB-2026-0099');
+      expect(pinMsg).toContain('⏳ *Valid For:* 30 minutes');
+
+      const fbCompleted = buildWhatsAppMessage(WhatsAppEventType.FEEDBACK_COMPLETED, {
+        customerName: 'Rahul\nhttps://evil.com',
+        jobCode: 'DS-2026-0111',
+        feedbackLink: 'https://internalmanagement.digitalsolution.cc/feedback/tok123',
+        googleReviewLink: 'https://g.page/r/custom/review',
+      });
+      expect(fbCompleted).toContain('Hi Rahul 👋');
+      expect(fbCompleted).not.toContain('evil.com');
+      expect(fbCompleted).toContain('successfully completed');
+      expect(fbCompleted).toContain('⭐ Rate your technician and repair experience: https://internalmanagement.digitalsolution.cc/feedback/tok123');
+      expect(fbCompleted).toContain('You can also leave us a Google review: https://g.page/r/custom/review');
+
+      const fbNotRepairable = buildWhatsAppMessage(WhatsAppEventType.FEEDBACK_NOT_REPAIRABLE, {
+        customerName: 'Sita',
+        jobCode: 'DS-2026-0112',
+        feedbackLink: 'https://internalmanagement.digitalsolution.cc/feedback/tok456',
+      });
+      expect(fbNotRepairable).toContain('could not be repaired');
+      expect(fbNotRepairable).not.toContain('successfully completed');
+      expect(fbNotRepairable).toContain('⭐ Rate your technician and repair experience: https://internalmanagement.digitalsolution.cc/feedback/tok456');
     });
 
     it('respects custom shop overrides rather than hardcoding shop fields', () => {

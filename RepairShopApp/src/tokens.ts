@@ -214,18 +214,21 @@ const ANIM = {
 // ---------------------------------------------------------------------------
 // STATUS / PRIORITY CARD HELPER
 // ---------------------------------------------------------------------------
-export type JobStatus = 'Received' | 'In Progress' | 'Waiting for Materials' | 'Completed' | 'Assigned' | 'Delivered' | 'Cancelled';
+export type JobStatus = 'Received' | 'In Progress' | 'Waiting for Materials' | 'Delay for Customer Response' | 'Other' | 'Completed' | 'Not Repairable' | 'Assigned' | 'Delivered' | 'Cancelled';
 export type JobStatusKey = JobStatus;
 
 export const STATUS_CARD: Record<JobStatusKey, { fill: string; ink: string }> = {
-  'Received':              { fill: colors.statusReceivedBg,   ink: colors.statusReceivedFg   },
-  'In Progress':           { fill: colors.statusInProgressBg, ink: colors.statusInProgressFg },
-  'Waiting for Materials': { fill: colors.statusWaitingBg,    ink: colors.statusWaitingFg    },
-  'Completed':             { fill: colors.statusCompletedBg,  ink: colors.statusCompletedFg  },
-  'Assigned':              { fill: colors.statusAssignedBg,   ink: colors.statusAssignedFg   },
+  'Received':                   { fill: colors.statusReceivedBg,   ink: colors.statusReceivedFg   },
+  'In Progress':                { fill: colors.statusInProgressBg, ink: colors.statusInProgressFg },
+  'Waiting for Materials':      { fill: colors.statusWaitingBg,    ink: colors.statusWaitingFg    },
+  'Delay for Customer Response':{ fill: colors.statusWaitingBg,    ink: colors.statusWaitingFg    },
+  'Other':                      { fill: colors.statusNormalBg,     ink: colors.statusNormalFg     },
+  'Completed':                  { fill: colors.statusCompletedBg,  ink: colors.statusCompletedFg  },
+  'Not Repairable':             { fill: '#FEE2E2',                 ink: '#DC2626'                 },
+  'Assigned':                   { fill: colors.statusAssignedBg,   ink: colors.statusAssignedFg   },
   // Added to match DB schema — these were missing (F-JOB-05)
-  'Delivered':             { fill: '#E0F2FE',                 ink: '#0369A1'                 },
-  'Cancelled':             { fill: '#FEE2E2',                 ink: '#DC2626'                 },
+  'Delivered':                  { fill: '#E0F2FE',                 ink: '#0369A1'                 },
+  'Cancelled':                  { fill: '#FEE2E2',                 ink: '#DC2626'                 },
 };
 
 export function getStatusCard(status: string): { fill: string; ink: string } {

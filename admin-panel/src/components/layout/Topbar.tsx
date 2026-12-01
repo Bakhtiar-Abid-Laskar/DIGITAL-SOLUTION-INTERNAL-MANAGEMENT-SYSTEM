@@ -256,16 +256,16 @@ export default function Topbar({ onMenuClick }: TopbarProps) {
   const unreadCount = notifications.filter(n => !n.isRead).length;
 
   return (
-    <header className="h-16 mt-4 mr-4 ml-4 lg:ml-2 bg-admin-bg-surface border border-admin-border rounded-2xl flex items-center justify-between px-4 sm:px-6 shrink-0 shadow-sm z-30 relative">
-      <div className="flex items-center gap-3 flex-1 overflow-hidden">
+    <header className="h-14 mt-3 mx-4 lg:mx-6 bg-admin-bg-surface border border-admin-border rounded-xl flex items-center justify-between px-3 sm:px-5 shrink-0 shadow-sm z-30 relative min-w-0">
+      <div className="flex items-center gap-2.5 flex-1 min-w-0 overflow-hidden">
         <button 
           onClick={onMenuClick}
-          className="p-2 text-admin-text-secondary hover:text-admin-text-primary transition-colors lg:hidden shrink-0 rounded-lg hover:bg-admin-bg-subtle min-w-[44px] min-h-[44px] flex items-center justify-center"
+          className="p-2 text-admin-text-secondary hover:text-admin-text-primary transition-colors md:hidden shrink-0 rounded-lg hover:bg-admin-bg-subtle min-w-[40px] min-h-[40px] flex items-center justify-center"
           aria-label="Open navigation menu"
         >
-          <Menu size={22} />
+          <Menu size={20} />
         </button>
-        <div className="flex items-center text-base font-medium whitespace-nowrap overflow-hidden text-ellipsis truncate">
+        <div className="flex items-center text-sm sm:text-base font-medium min-w-0 truncate">
           {generateBreadcrumbs()}
         </div>
       </div>

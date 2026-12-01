@@ -1,12 +1,20 @@
 "use client";
 import React, { useState } from 'react';
 import Image from 'next/image';
+import { Job } from '@repairshop/shared';
 import { Card } from "@/components/common/Card";
+import { Button } from "@/components/common/Button";
 import { EmptyState } from "@/components/common/EmptyState";
-import { MapPin, Map, Clock, X, ZoomIn } from "lucide-react";
+import { Input } from "@/components/common/Input";
+import { useAuth } from "@/context/AuthContext";
+import { useToast } from "@/components/common/ToastProvider";
+import { supabase } from "@/lib/supabase";
+import { MapPin, Map, Clock, X, ZoomIn, ShieldCheck, ShieldAlert, KeyRound } from "lucide-react";
 
 interface OnsiteDetailsCardProps {
   onsiteVisits: any[];
+  job?: Job;
+  onJobUpdated?: () => void;
 }
 
 function formatTime(time: string) {
@@ -42,8 +50,161 @@ function driveThumbUrl(driveLink: string | null, fileId: string | null, size = 4
   return `https://drive.google.com/thumbnail?id=${id}&sz=w${size}`;
 }
 
-export function OnsiteDetailsCard({ onsiteVisits }: OnsiteDetailsCardProps) {
+export function OnsiteDetailsCard({ onsiteVisits, job, onJobUpdated }: OnsiteDetailsCardProps) {
   const [lightbox, setLightbox] = useState<{ thumbUrl: string; label: string } | null>(null);
+  const { role } = useAuth();
+  const { showToast } = useToast();
+  const [showOverrideModal, setShowOverrideModal] = useState(false);
+  const [overrideReason, setOverrideReason] = useState('');
+  const [overrideSubmitting, setOverrideSubmitting] = useState(false);
+  const [pinSending, setPinSending] = useState(false);
+
+  const hasArrival = Boolean(
+    job?.onsite_arrival_at ||
+      job?.onsite_arrival_selfie_id ||
+      (onsiteVisits || []).some((v) => v.arrival_selfie_drive_file_id || v.arrival_time)
+  );
+  const hasCompletion = Boolean(
+    job?.onsite_completion_at ||
+      job?.onsite_completion_selfie_id ||
+      (onsiteVisits || []).some((v) => v.departure_selfie_drive_file_id || v.departure_time)
+  );
+  const isPinVerified = Boolean(job?.onsite_pin_verified_at);
+  const isPinOverridden = Boolean(job?.onsite_pin_override_at);
+  const canAdminOverride =
+    role === 'admin' &&
+    !!job &&
+    job.job_type === 'Onsite' &&
+    job.status !== 'Delivered' &&
+    hasArrival &&
+    hasCompletion &&
+    !isPinVerified &&
+    !isPinOverridden;
+
+  const canResendPin =
+    (role === 'admin' || role === 'receptionist') &&
+    !!job &&
+    job.job_type === 'Onsite' &&
+    job.status !== 'Delivered' &&
+    job.status !== 'Completed' &&
+    hasArrival &&
+    hasCompletion &&
+    !isPinVerified &&
+    !isPinOverridden;
+
+  const handleSendPin = async () => {
+    if (!job || pinSending) return;
+    setPinSending(true);
+    try {
+      const { data, error } = await supabase.functions.invoke('onsite-completion-pin', {
+        body: { action: 'generate_and_send', jobId: job.id },
+      });
+      if (error || !data?.success) {
+        throw new Error(data?.error || error?.message || 'Failed to send completion PIN');
+      }
+      showToast(`Completion PIN sent to customer (${data.maskedPhone || 'WhatsApp'}).`, 'success');
+    } catch (err: any) {
+      showToast(err.message || 'Failed to send completion PIN', 'error');
+    } finally {
+      setPinSending(false);
+    }
+  };
+
+  const handleOverrideSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!job) return;
+    const reason = overrideReason.trim();
+    if (reason.length < 5) {
+      showToast('Override reason must be at least 5 characters.', 'error');
+      return;
+    }
+    setOverrideSubmitting(true);
+    try {
+      const { data, error } = await supabase.functions.invoke('onsite-completion-pin', {
+        body: { action: 'admin_override', jobId: job.id, reason },
+      });
+      if (error || !data?.success) {
+        throw new Error(data?.error || error?.message || 'Override failed');
+      }
+      showToast('Completion PIN overridden and logged.', 'success');
+      setShowOverrideModal(false);
+      setOverrideReason('');
+      onJobUpdated?.();
+    } catch (err: any) {
+      showToast(err.message || 'Override failed', 'error');
+    } finally {
+      setOverrideSubmitting(false);
+    }
+  };
+
+  const pinStatusBanner = job ? (
+    <div className="border border-admin-border rounded-lg p-3.5 bg-admin-bg-subtle space-y-2.5">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div className="flex items-center gap-2">
+          {isPinVerified ? (
+            <ShieldCheck size={16} className="text-emerald-600 shrink-0" />
+          ) : isPinOverridden ? (
+            <ShieldAlert size={16} className="text-amber-600 shrink-0" />
+          ) : (
+            <KeyRound size={16} className="text-admin-text-muted shrink-0" />
+          )}
+          <span className="text-xs font-semibold uppercase tracking-wide text-admin-text-muted">
+            Customer Completion PIN
+          </span>
+        </div>
+        <span
+          className={`text-xs font-semibold px-2.5 py-0.5 rounded-full ${
+            isPinVerified
+              ? 'bg-emerald-500/15 text-emerald-700'
+              : isPinOverridden
+                ? 'bg-amber-500/15 text-amber-700'
+                : 'bg-slate-500/15 text-admin-text-secondary'
+          }`}
+        >
+          {isPinVerified
+            ? `Verified ${formatTime(job.onsite_pin_verified_at!)}`
+            : isPinOverridden
+              ? `Admin Overridden ${formatTime(job.onsite_pin_override_at!)}`
+              : hasCompletion
+                ? 'Awaiting Customer PIN'
+                : hasArrival
+                  ? 'Awaiting Completion Selfie'
+                  : 'Awaiting Arrival Selfie'}
+        </span>
+      </div>
+
+      {isPinOverridden && job.onsite_pin_override_reason && (
+        <p className="text-xs text-admin-text-secondary">
+          <span className="font-semibold">Override Reason:</span> {job.onsite_pin_override_reason}
+        </p>
+      )}
+
+      {(canResendPin || canAdminOverride) && (
+        <div className="flex flex-wrap gap-2 pt-1">
+          {canResendPin && (
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={handleSendPin}
+              isLoading={pinSending}
+              disabled={pinSending}
+            >
+              Send / Resend Customer PIN
+            </Button>
+          )}
+          {canAdminOverride && (
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => setShowOverrideModal(true)}
+            >
+              Override Completion PIN
+            </Button>
+          )}
+        </div>
+      )}
+    </div>
+  ) : null;
 
   if (!onsiteVisits || onsiteVisits.length === 0) {
     return (
@@ -51,7 +212,8 @@ export function OnsiteDetailsCard({ onsiteVisits }: OnsiteDetailsCardProps) {
         <div className="p-5 border-b border-admin-border">
           <h3 className="text-base font-semibold leading-none tracking-tight">Onsite Visit Details</h3>
         </div>
-        <div className="p-5 pt-0 mt-4">
+        <div className="p-5 space-y-4">
+          {pinStatusBanner}
           <EmptyState
             icon={<MapPin size={28} />}
             heading="Onsite Tracking"
@@ -144,6 +306,7 @@ export function OnsiteDetailsCard({ onsiteVisits }: OnsiteDetailsCardProps) {
           <h3 className="text-base font-semibold leading-none tracking-tight">Onsite Visit Details</h3>
         </div>
         <div className="p-5 space-y-5">
+          {pinStatusBanner}
           {onsiteVisits.map((visit, index) => (
             <div key={visit.id || index} className="space-y-3">
               {onsiteVisits.length > 1 && (
@@ -234,6 +397,65 @@ export function OnsiteDetailsCard({ onsiteVisits }: OnsiteDetailsCardProps) {
               />
             </div>
           </div>
+        </div>
+      )}
+
+      {/* Admin Override Modal */}
+      {showOverrideModal && (
+        <div
+          className="fixed inset-0 z-[9999] bg-black/60 flex items-center justify-center p-4"
+          onClick={() => !overrideSubmitting && setShowOverrideModal(false)}
+        >
+          <form
+            onSubmit={handleOverrideSubmit}
+            className="w-full max-w-md bg-admin-surface border border-admin-border rounded-xl p-6 space-y-4 shadow-2xl"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center justify-between">
+              <h4 className="text-base font-semibold text-admin-text-primary">Override Completion PIN</h4>
+              <button
+                type="button"
+                onClick={() => !overrideSubmitting && setShowOverrideModal(false)}
+                className="p-1 rounded-md text-admin-text-muted hover:text-admin-text-primary"
+              >
+                <X size={18} />
+              </button>
+            </div>
+            <p className="text-xs text-admin-text-secondary">
+              Use this only when the customer cannot share the WhatsApp PIN (e.g. phone unreachable). This override is permanently logged in the job audit log.
+            </p>
+            <div>
+              <label className="block text-xs font-medium text-admin-text-secondary mb-1">
+                Override Reason (Required)
+              </label>
+              <Input
+                value={overrideReason}
+                onChange={(e) => setOverrideReason(e.target.value)}
+                placeholder="e.g. Customer phone off; confirmed repair via alternate call"
+                disabled={overrideSubmitting}
+                required
+              />
+            </div>
+            <div className="flex justify-end gap-2 pt-2">
+              <Button
+                type="button"
+                variant="ghost"
+                size="sm"
+                onClick={() => setShowOverrideModal(false)}
+                disabled={overrideSubmitting}
+              >
+                Cancel
+              </Button>
+              <Button
+                type="submit"
+                size="sm"
+                isLoading={overrideSubmitting}
+                disabled={overrideSubmitting || overrideReason.trim().length < 5}
+              >
+                Confirm Override
+              </Button>
+            </div>
+          </form>
         </div>
       )}
     </>

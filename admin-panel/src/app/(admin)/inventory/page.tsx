@@ -33,7 +33,7 @@ const PurchaseHistoryTab = dynamic(
 import { PageHeader } from "@/components/common/PageHeader";
 import { Tabs, TabItem } from "@/components/common/Tabs";
 import { SearchFilterBar } from "@/components/common/SearchFilterBar";
-import { Card } from "@/components/common/Card";
+import { DataTable, DataTableColumn } from "@/components/common/DataTable";
 import { Button } from "@/components/common/Button";
 import { DataTableSkeleton } from "@/components/common/Skeleton";
 import { EmptyState } from "@/components/common/EmptyState";
@@ -166,8 +166,159 @@ export default function InventoryPage() {
     },
   ];
 
+  const inventoryColumns: DataTableColumn<InventoryWithProduct>[] = [
+    {
+      key: 'name',
+      header: 'Item',
+      width: 'w-[28%]',
+      cell: (item) => {
+        const isLowStock = item.quantity_cached <= item.low_stock_threshold;
+        const name = item.products?.name || 'Unknown Product';
+        return (
+          <div className="min-w-0">
+            <div className="flex items-center gap-1.5 min-w-0">
+              {isLowStock && <AlertTriangle size={14} className="text-admin-urgent-fg shrink-0" />}
+              <span className="font-semibold text-admin-text-primary truncate" title={name}>
+                {name}
+              </span>
+            </div>
+            <div className="text-xs text-admin-text-muted truncate" title={item.products?.sku || undefined}>
+              {item.products?.sku ? `SKU: ${item.products.sku}` : 'No SKU'} · {item.products?.unit || 'unit'}
+            </div>
+          </div>
+        );
+      },
+    },
+    {
+      key: 'sku',
+      header: 'SKU',
+      width: 'w-[12%]',
+      hideBelow: 'xl',
+      cell: (item) => (
+        <span className="font-mono text-xs text-admin-text-muted block truncate" title={item.products?.sku || '-'}>
+          {item.products?.sku || '-'}
+        </span>
+      ),
+    },
+    {
+      key: 'qty',
+      header: 'Qty',
+      width: 'w-[12%]',
+      align: 'center',
+      cell: (item) => {
+        const isLowStock = item.quantity_cached <= item.low_stock_threshold;
+        return (
+          <div className="inline-flex flex-col items-center">
+            <span
+              className={`inline-block px-2 py-0.5 rounded-full text-xs font-bold font-mono ${
+                isLowStock
+                  ? 'bg-admin-urgent-bg text-admin-urgent-fg border border-admin-urgent-fg/20'
+                  : 'bg-admin-bg-subtle text-admin-text-primary border border-admin-border'
+              }`}
+            >
+              {item.quantity_cached}
+            </span>
+            <span className="text-[11px] text-admin-text-muted xl:hidden mt-0.5">
+              Min {item.low_stock_threshold}
+            </span>
+          </div>
+        );
+      },
+    },
+    {
+      key: 'purchase_rate',
+      header: 'Cost Rate',
+      width: 'w-[12%]',
+      align: 'right',
+      hideBelow: 'lg',
+      cell: (item) => (
+        <span className="font-medium text-admin-text-secondary">
+          {formatCurrency(item.purchase_rate || 0)}
+        </span>
+      ),
+    },
+    {
+      key: 'selling_rate',
+      header: 'Sell Rate',
+      width: 'w-[12%]',
+      align: 'right',
+      cell: (item) => (
+        <span className="font-semibold text-admin-text-primary">
+          {formatCurrency(item.selling_rate || 0)}
+        </span>
+      ),
+    },
+    {
+      key: 'threshold',
+      header: 'Min',
+      width: 'w-[8%]',
+      align: 'center',
+      hideBelow: 'xl',
+      cell: (item) => (
+        <span className="text-admin-text-muted text-xs font-mono">{item.low_stock_threshold}</span>
+      ),
+    },
+    {
+      key: 'updated',
+      header: 'Updated',
+      width: 'w-[11%]',
+      hideBelow: 'xl',
+      cell: (item) => (
+        <span className="text-admin-text-muted text-xs block truncate">
+          {formatDate(item.last_updated)}
+        </span>
+      ),
+    },
+    {
+      key: 'actions',
+      header: 'Actions',
+      width: 'w-[17%]',
+      align: 'right',
+      cell: (item) => (
+        <div className="flex items-center justify-end gap-1">
+          <button
+            type="button"
+            onClick={() => { setEditingItem(item); setShowSerialModal(true); }}
+            className="h-8 w-8 text-admin-text-secondary hover:text-admin-brand hover:bg-admin-bg-subtle rounded-md transition-colors inline-flex items-center justify-center cursor-pointer"
+            title="Manage Tracked Serials"
+            aria-label="Manage Tracked Serials"
+          >
+            <Tag size={14} />
+          </button>
+          <button
+            type="button"
+            onClick={() => { setEditingItem(item); setShowAddStockModal(true); }}
+            className="h-8 w-8 text-admin-text-secondary hover:text-admin-accent hover:bg-admin-bg-subtle rounded-md transition-colors inline-flex items-center justify-center cursor-pointer"
+            title="Quick Add Stock"
+            aria-label="Quick Add Stock"
+          >
+            <PlusCircle size={14} />
+          </button>
+          <button
+            type="button"
+            onClick={() => { setEditingItem(item); setShowEditModal(true); }}
+            className="h-8 w-8 text-admin-text-secondary hover:text-admin-accent hover:bg-admin-bg-subtle rounded-md transition-colors inline-flex items-center justify-center cursor-pointer"
+            title="Edit Item Details"
+            aria-label="Edit Item Details"
+          >
+            <Edit2 size={14} />
+          </button>
+          <button
+            type="button"
+            onClick={() => handleDelete(item.product_id, item.products?.name)}
+            className="h-8 w-8 text-admin-text-secondary hover:text-admin-danger hover:bg-admin-urgent-bg/20 rounded-md transition-colors inline-flex items-center justify-center cursor-pointer"
+            title="Delete Item"
+            aria-label="Delete Item"
+          >
+            <Trash2 size={14} />
+          </button>
+        </div>
+      ),
+    },
+  ];
+
   return (
-    <div className="space-y-6 h-full flex flex-col max-w-7xl mx-auto w-full">
+    <div className="space-y-5 w-full max-w-full min-w-0">
       <PageHeader 
         title="Inventory & Purchases" 
         description="Manage your shop's stock, log supplier purchase intake, and track purchase history."
@@ -212,127 +363,78 @@ export default function InventoryPage() {
             }
           />
 
-          {loading ? (
-            <DataTableSkeleton rows={6} cols={9} hasFilterBar={false} />
-          ) : (
-            <Card noAccentLine className="flex-1 flex flex-col overflow-hidden border border-admin-border bg-admin-bg-surface rounded-lg shadow-xs">
-              <div className="overflow-x-auto flex-1 table-scroll-shadow">
-                <table className="w-full text-left text-sm whitespace-nowrap">
-                  <thead className="bg-admin-bg-subtle text-admin-text-secondary sticky top-0 z-10 border-b border-admin-border text-xs uppercase tracking-wider font-semibold">
-                    <tr>
-                      <th scope="col" className="px-6 py-3.5">Item Name</th>
-                      <th scope="col" className="px-6 py-3.5">SKU</th>
-                      <th scope="col" className="px-6 py-3.5 text-center">Qty</th>
-                      <th scope="col" className="px-6 py-3.5 text-right">Purchase Rate</th>
-                      <th scope="col" className="px-6 py-3.5 text-right">Selling Rate</th>
-                      <th scope="col" className="px-6 py-3.5">Unit</th>
-                      <th scope="col" className="px-6 py-3.5 text-center">Min Threshold</th>
-                      <th scope="col" className="px-6 py-3.5">Last Updated</th>
-                      <th scope="col" className="px-6 py-3.5 text-right">Actions</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-admin-border bg-admin-bg-surface">
-                    {inventory.length === 0 ? (
-                    <tr>
-                      <td colSpan={9} className="p-8">
-                        <EmptyState 
-                          icon={<Package size={40} className="text-admin-text-muted" />}
-                          heading="No inventory items found"
-                          subtext="Try adjusting your search query or log a new purchase intake."
-                          asCard={false}
-                          action={
-                            <Button size="sm" leftIcon={<Plus size={14} />} onClick={() => setShowPurchaseModal(true)}>
-                              Log Purchase Intake
-                            </Button>
-                          }
-                        />
-                      </td>
-                    </tr>
-                  ) : (
-                    inventory.map(item => {
-                      const isLowStock = item.quantity_cached <= item.low_stock_threshold;
-                      return (
-                        <tr key={item.id} className={`transition-colors hover:bg-admin-bg-hover ${isLowStock ? 'bg-admin-urgent-bg/10' : ''}`}>
-                          <td className="px-6 py-4 font-semibold text-admin-text-primary">
-                            <div className="flex items-center gap-2">
-                              {isLowStock && <AlertTriangle size={14} className="text-admin-urgent-fg shrink-0" />}
-                              <span>{item.products?.name || 'Unknown Product'}</span>
-                            </div>
-                          </td>
-                          <td className="px-6 py-4 font-mono text-xs text-admin-text-muted">{item.products?.sku || '-'}</td>
-                          <td className="px-6 py-4 text-center">
-                            <span className={`inline-block px-2.5 py-0.5 rounded-full text-xs font-bold font-mono ${
-                              isLowStock 
-                                ? 'bg-admin-urgent-bg text-admin-urgent-fg border border-admin-urgent-fg/20' 
-                                : 'bg-admin-bg-subtle text-admin-text-primary border border-admin-border'
-                            }`}>
-                              {item.quantity_cached}
-                            </span>
-                          </td>
-                          <td className="px-6 py-4 text-right font-medium text-admin-text-secondary">
-                            {formatCurrency(item.purchase_rate || 0)}
-                          </td>
-                          <td className="px-6 py-4 text-right font-semibold text-admin-text-primary">
-                            {formatCurrency(item.selling_rate || 0)}
-                          </td>
-                          <td className="px-6 py-4 text-admin-text-secondary text-xs">{item.products?.unit || '-'}</td>
-                          <td className="px-6 py-4 text-center text-admin-text-muted text-xs font-mono">{item.low_stock_threshold}</td>
-                          <td className="px-6 py-4 text-admin-text-muted text-xs">{formatDate(item.last_updated)}</td>
-                          <td className="px-6 py-4 text-right">
-                            <div className="flex items-center justify-end gap-1.5">
-                              <button 
-                                onClick={() => { setEditingItem(item); setShowSerialModal(true); }}
-                                className="p-1.5 text-admin-text-secondary hover:text-admin-brand hover:bg-admin-bg-subtle rounded-md transition-colors inline-flex items-center justify-center cursor-pointer"
-                                title="Manage Tracked Serials"
-                                aria-label="Manage Tracked Serials"
-                              >
-                                <Tag size={15} />
-                              </button>
-                              <button 
-                                onClick={() => { setEditingItem(item); setShowAddStockModal(true); }}
-                                className="p-1.5 text-admin-text-secondary hover:text-admin-accent hover:bg-admin-bg-subtle rounded-md transition-colors inline-flex items-center justify-center cursor-pointer"
-                                title="Quick Add Stock"
-                                aria-label="Quick Add Stock"
-                              >
-                                <PlusCircle size={15} />
-                              </button>
-                              <button 
-                                onClick={() => { setEditingItem(item); setShowEditModal(true); }}
-                                className="p-1.5 text-admin-text-secondary hover:text-admin-accent hover:bg-admin-bg-subtle rounded-md transition-colors inline-flex items-center justify-center cursor-pointer"
-                                title="Edit Item Details"
-                                aria-label="Edit Item Details"
-                              >
-                                <Edit2 size={15} />
-                              </button>
-                              <button 
-                                onClick={() => handleDelete(item.product_id, item.products?.name)}
-                                className="p-1.5 text-admin-text-secondary hover:text-admin-danger hover:bg-admin-urgent-bg/20 rounded-md transition-colors inline-flex items-center justify-center cursor-pointer"
-                                title="Delete Item"
-                                aria-label="Delete Item"
-                              >
-                                <Trash2 size={15} />
-                              </button>
-                            </div>
-                          </td>
-                        </tr>
-                      );
-                    })
-                  )}
-                </tbody>
-              </table>
-            </div>
-              
-            {inventory.length > 0 && (
-              <div className="p-4 border-t border-admin-border bg-admin-bg-surface">
-                <Pagination 
+          <DataTable
+            data={inventory}
+            columns={inventoryColumns}
+            keyExtractor={(item) => item.id}
+            isLoading={loading}
+            skeletonRows={6}
+            skeletonCols={6}
+            rowClassName={(item) =>
+              item.quantity_cached <= item.low_stock_threshold ? 'bg-admin-urgent-bg/10' : undefined
+            }
+            emptyState={
+              <EmptyState
+                icon={<Package size={40} className="text-admin-text-muted" />}
+                heading="No inventory items found"
+                subtext="Try adjusting your search query or log a new purchase intake."
+                asCard={false}
+                action={
+                  <Button size="sm" leftIcon={<Plus size={14} />} onClick={() => setShowPurchaseModal(true)}>
+                    Log Purchase Intake
+                  </Button>
+                }
+              />
+            }
+            renderMobileCard={(item) => {
+              const isLowStock = item.quantity_cached <= item.low_stock_threshold;
+              return (
+                <div className="space-y-2.5 min-w-0">
+                  <div className="flex items-start justify-between gap-2 min-w-0">
+                    <div className="min-w-0">
+                      <div className="flex items-center gap-1.5 min-w-0">
+                        {isLowStock && <AlertTriangle size={14} className="text-admin-urgent-fg shrink-0" />}
+                        <span className="font-semibold text-admin-text-primary truncate">
+                          {item.products?.name || 'Unknown Product'}
+                        </span>
+                      </div>
+                      <p className="text-xs text-admin-text-muted truncate">
+                        {item.products?.sku ? `SKU: ${item.products.sku}` : 'No SKU'} · {item.products?.unit || 'unit'}
+                      </p>
+                    </div>
+                    <span
+                      className={`shrink-0 px-2 py-0.5 rounded-full text-xs font-bold font-mono ${
+                        isLowStock
+                          ? 'bg-admin-urgent-bg text-admin-urgent-fg border border-admin-urgent-fg/20'
+                          : 'bg-admin-bg-subtle text-admin-text-primary border border-admin-border'
+                      }`}
+                    >
+                      Qty: {item.quantity_cached}
+                    </span>
+                  </div>
+                  <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-admin-text-secondary">
+                    <span>Cost: {formatCurrency(item.purchase_rate || 0)} · Sell: <strong className="text-admin-text-primary">{formatCurrency(item.selling_rate || 0)}</strong></span>
+                    <span>Min: {item.low_stock_threshold}</span>
+                  </div>
+                  <div className="flex items-center justify-end gap-1 pt-1 border-t border-admin-border/60">
+                    <button type="button" onClick={() => { setEditingItem(item); setShowSerialModal(true); }} className="h-8 w-8 rounded-md text-admin-text-secondary hover:bg-admin-bg-subtle inline-flex items-center justify-center" aria-label="Manage Tracked Serials"><Tag size={14} /></button>
+                    <button type="button" onClick={() => { setEditingItem(item); setShowAddStockModal(true); }} className="h-8 w-8 rounded-md text-admin-text-secondary hover:bg-admin-bg-subtle inline-flex items-center justify-center" aria-label="Quick Add Stock"><PlusCircle size={14} /></button>
+                    <button type="button" onClick={() => { setEditingItem(item); setShowEditModal(true); }} className="h-8 w-8 rounded-md text-admin-text-secondary hover:bg-admin-bg-subtle inline-flex items-center justify-center" aria-label="Edit Item Details"><Edit2 size={14} /></button>
+                    <button type="button" onClick={() => handleDelete(item.product_id, item.products?.name)} className="h-8 w-8 rounded-md text-admin-danger hover:bg-admin-urgent-bg/20 inline-flex items-center justify-center" aria-label="Delete Item"><Trash2 size={14} /></button>
+                  </div>
+                </div>
+              );
+            }}
+            footer={
+              inventory.length > 0 ? (
+                <Pagination
                   currentPage={currentPage}
                   totalPages={totalPages}
                   onPageChange={setCurrentPage}
                 />
-              </div>
-            )}
-          </Card>
-          )}
+              ) : undefined
+            }
+          />
         </>
       )}
 

@@ -28,6 +28,8 @@ import { EmptyState } from "@/components/common/EmptyState";
 import { Badge } from "@/components/common/Badge";
 import { StatusBadge } from "@/components/common/StatusBadge";
 import { Tabs } from "@/components/common/Tabs";
+import { DataTable } from "@/components/common/DataTable";
+import { TechnicianPerformanceSection } from "@/components/reports/TechnicianPerformanceSection";
 import { useRouter } from "next/navigation";
 
 export default function ReportsPage() {
@@ -424,7 +426,7 @@ export default function ReportsPage() {
   }
 
   return (
-    <div className="space-y-6 min-h-full flex flex-col max-w-7xl mx-auto w-full">
+    <div className="space-y-6 w-full max-w-full min-w-0">
       <PageHeader 
         title="Reports & Analytics" 
         description="Analyze shop operational metrics, technician productivity, and revenue trends."
@@ -440,7 +442,9 @@ export default function ReportsPage() {
       <div className="flex-1">
         {/* TECH TAB */}
         {activeTab === "tech" && (
-          <div className="space-y-4">
+          <div className="space-y-6">
+            <TechnicianPerformanceSection />
+
             {techLoading ? (
               <div className="grid grid-cols-1 xl:grid-cols-2 gap-4">
                 <div className="h-96 bg-admin-bg-surface border border-admin-border rounded-xl skeleton-pulse" />
@@ -469,35 +473,39 @@ export default function ReportsPage() {
                     <TechPerformanceChart data={techData} />
                   </CardContent>
                 </Card>
-                <Card noAccentLine className="flex flex-col border border-admin-border bg-admin-bg-surface rounded-lg shadow-xs">
+                <Card noAccentLine className="flex flex-col border border-admin-border bg-admin-bg-surface rounded-lg shadow-xs min-w-0">
                   <CardHeader className="pb-3 border-b border-admin-border">
                     <CardTitle className="text-base font-semibold">Technician Productivity</CardTitle>
                   </CardHeader>
-                  <div className="overflow-x-auto flex-1 table-scroll-shadow">
-                    <table className="w-full text-left text-sm whitespace-nowrap">
-                      <thead className="bg-admin-bg-subtle text-admin-text-secondary border-b border-admin-border text-xs uppercase font-semibold">
-                        <tr>
-                          <th scope="col" className="px-6 py-3.5">Technician</th>
-                          <th scope="col" className="px-6 py-3.5 text-right">Completed Jobs</th>
-                        </tr>
-                      </thead>
-                      <tbody className="divide-y divide-admin-border">
-                        {techData.map(tech => (
-                          <tr key={tech.id} className="hover:bg-admin-bg-hover transition-colors">
-                            <td className="px-6 py-4 font-semibold text-admin-text-primary">
-                              <div className="flex items-center gap-2">
-                                <div className="w-7 h-7 rounded-full bg-admin-accent-dim text-admin-accent border border-admin-accent/20 flex items-center justify-center font-bold text-xs">
-                                  {tech.name[0]?.toUpperCase() || 'T'}
-                                </div>
-                                <span>{tech.name}</span>
-                              </div>
-                            </td>
-                            <td className="px-6 py-4 font-bold text-admin-text-primary text-right font-mono text-base">{tech.count}</td>
-                          </tr>
-                        ))}
-                      </tbody>
-                    </table>
-                  </div>
+                  <DataTable
+                    data={techData}
+                    keyExtractor={(tech) => tech.id}
+                    className="border-0 rounded-none shadow-none"
+                    columns={[
+                      {
+                        key: 'name',
+                        header: 'Technician',
+                        width: 'w-[70%]',
+                        cell: (tech) => (
+                          <div className="flex items-center gap-2 min-w-0">
+                            <div className="w-7 h-7 shrink-0 rounded-full bg-admin-accent-dim text-admin-accent border border-admin-accent/20 flex items-center justify-center font-bold text-xs">
+                              {tech.name[0]?.toUpperCase() || 'T'}
+                            </div>
+                            <span className="font-semibold text-admin-text-primary truncate">{tech.name}</span>
+                          </div>
+                        ),
+                      },
+                      {
+                        key: 'count',
+                        header: 'Completed',
+                        width: 'w-[30%]',
+                        align: 'right',
+                        cell: (tech) => (
+                          <span className="font-bold text-admin-text-primary font-mono text-base">{tech.count}</span>
+                        ),
+                      },
+                    ]}
+                  />
                 </Card>
               </div>
             )}
@@ -541,55 +549,70 @@ export default function ReportsPage() {
             {customerLoading ? (
               <DataTableSkeleton rows={5} cols={5} hasFilterBar={false} />
             ) : (
-              <>
-                <div className="overflow-x-auto flex-1 table-scroll-shadow">
-                  <table className="w-full text-left text-sm whitespace-nowrap">
-                    <thead className="bg-admin-bg-subtle text-admin-text-secondary border-b border-admin-border text-xs uppercase font-semibold">
-                      <tr>
-                        <th scope="col" className="px-6 py-3.5">Job Code</th>
-                        <th scope="col" className="px-6 py-3.5">Customer</th>
-                        <th scope="col" className="px-6 py-3.5">Device</th>
-                        <th scope="col" className="px-6 py-3.5">Status</th>
-                        <th scope="col" className="px-6 py-3.5">Created</th>
-                      </tr>
-                    </thead>
-                    <tbody className="divide-y divide-admin-border">
-                      {customerJobs.length === 0 ? (
-                        <tr>
-                          <td colSpan={5} className="p-8">
-                            <EmptyState 
-                              icon={<History size={40} className="text-admin-text-muted" />}
-                              heading={customerSearch.trim() ? "No jobs found" : "Customer Repair History"}
-                              subtext={customerSearch.trim() ? "No jobs found matching this query." : "Enter a customer name or phone number above to view past repair history."}
-                              asCard={false}
-                            />
-                          </td>
-                        </tr>
-                      ) : (
-                        customerJobs.map(job => (
-                          <tr key={job.id} onClick={() => router.push(`/jobs/${job.id}`)} className="hover:bg-admin-bg-hover transition-colors cursor-pointer">
-                            <td className="px-6 py-4 font-mono font-bold text-xs text-admin-text-primary">{job.job_code}</td>
-                            <td className="px-6 py-4">
-                              <div className="font-semibold text-admin-text-primary">{job.customer_name}</div>
-                              <div className="text-xs text-admin-text-muted">{job.customer_contact}</div>
-                            </td>
-                            <td className="px-6 py-4 text-admin-text-secondary">{job.device_type || (job as any).device_type_id || '—'}</td>
-                            <td className="px-6 py-4">
-                              <StatusBadge status={job.status} />
-                            </td>
-                            <td className="px-6 py-4 text-admin-text-muted text-xs">{formatDate(job.created_at)}</td>
-                          </tr>
-                        ))
-                      )}
-                    </tbody>
-                  </table>
-                </div>
-                {customerJobs.length > 0 && (
-                  <div className="p-4 border-t border-admin-border bg-admin-bg-surface">
+              <DataTable
+                data={customerJobs}
+                keyExtractor={(job) => job.id}
+                onRowClick={(job) => router.push(`/jobs/${job.id}`)}
+                className="border-0 rounded-none shadow-none"
+                columns={[
+                  {
+                    key: 'job_code',
+                    header: 'Job',
+                    width: 'w-[18%]',
+                    cell: (job) => (
+                      <div className="min-w-0">
+                        <div className="font-mono font-bold text-xs text-admin-text-primary truncate">{job.job_code}</div>
+                        <div className="text-[11px] text-admin-text-muted truncate">{formatDate(job.created_at)}</div>
+                      </div>
+                    ),
+                  },
+                  {
+                    key: 'customer',
+                    header: 'Customer',
+                    width: 'w-[30%]',
+                    cell: (job) => (
+                      <div className="min-w-0">
+                        <div className="font-semibold text-admin-text-primary truncate">{job.customer_name}</div>
+                        <div className="text-xs text-admin-text-muted truncate">{job.customer_contact}</div>
+                      </div>
+                    ),
+                  },
+                  {
+                    key: 'device',
+                    header: 'Device',
+                    width: 'w-[28%]',
+                    hideBelow: 'lg',
+                    cell: (job) => (
+                      <span className="text-admin-text-secondary truncate block">
+                        {job.device_type || job.device_type_id || '—'}
+                      </span>
+                    ),
+                  },
+                  {
+                    key: 'status',
+                    header: 'Status',
+                    width: 'w-[24%]',
+                    cell: (job) => <StatusBadge status={job.status} />,
+                  },
+                ]}
+                emptyState={
+                  <EmptyState
+                    icon={<History size={40} className="text-admin-text-muted" />}
+                    heading={customerSearch.trim() ? 'No jobs found' : 'Customer Repair History'}
+                    subtext={
+                      customerSearch.trim()
+                        ? 'No jobs found matching this query.'
+                        : 'Enter a customer name or phone number above to view past repair history.'
+                    }
+                    asCard={false}
+                  />
+                }
+                footer={
+                  customerJobs.length > 0 ? (
                     <Pagination currentPage={customerPage} totalPages={customerTotalPages} onPageChange={setCustomerPage} />
-                  </div>
-                )}
-              </>
+                  ) : undefined
+                }
+              />
             )}
           </Card>
         )}
@@ -646,51 +669,70 @@ export default function ReportsPage() {
                   </CardContent>
                 </Card>
 
-                <Card noAccentLine className="flex flex-col border border-admin-border bg-admin-bg-surface rounded-lg shadow-xs">
+                <Card noAccentLine className="flex flex-col border border-admin-border bg-admin-bg-surface rounded-lg shadow-xs min-w-0">
                   <CardHeader className="pb-3 border-b border-admin-border">
                     <CardTitle className="text-base font-semibold">Recent Invoices</CardTitle>
                   </CardHeader>
-                  <div className="overflow-x-auto flex-1 table-scroll-shadow">
-                    <table className="w-full text-left text-sm whitespace-nowrap">
-                      <thead className="bg-admin-bg-subtle text-admin-text-secondary border-b border-admin-border text-xs uppercase font-semibold">
-                        <tr>
-                          <th scope="col" className="px-6 py-3.5">Job Code</th>
-                          <th scope="col" className="px-6 py-3.5">Customer</th>
-                          <th scope="col" className="px-6 py-3.5">Date</th>
-                          <th scope="col" className="px-6 py-3.5 text-right">Amount</th>
-                          <th scope="col" className="px-6 py-3.5 text-center">Status</th>
-                        </tr>
-                      </thead>
-                      <tbody className="divide-y divide-admin-border">
-                        {revenueData.recentBills.length === 0 ? (
-                          <tr>
-                            <td colSpan={5} className="p-8">
-                              <EmptyState 
-                                icon={<DollarSign size={40} className="text-admin-text-muted" />}
-                                heading="No invoices found"
-                                subtext="No invoices generated this month."
-                                asCard={false}
-                              />
-                            </td>
-                          </tr>
-                        ) : (
-                          revenueData.recentBills.map(bill => (
-                            <tr key={bill.id} className="hover:bg-admin-bg-hover transition-colors">
-                                <td className="px-6 py-4 font-mono font-bold text-xs text-admin-text-primary">{bill.jobs?.job_code || formatInvoiceCode(bill.invoice_code, bill.created_at)}</td>
-                              <td className="px-6 py-4 text-admin-text-secondary">{bill.jobs?.customer_name || bill.customer_name}</td>
-                              <td className="px-6 py-4 text-admin-text-muted text-xs">{formatDate(bill.created_at)}</td>
-                              <td className="px-6 py-4 font-bold text-admin-text-primary text-right">{formatCurrency(bill.grand_total || 0)}</td>
-                              <td className="px-6 py-4 text-center">
-                                <Badge variant={bill.status === 'paid' ? 'success' : 'danger'}>
-                                  {bill.status === 'paid' ? 'PAID' : 'UNPAID'}
-                                </Badge>
-                              </td>
-                            </tr>
-                          ))
-                        )}
-                      </tbody>
-                    </table>
-                  </div>
+                  <DataTable
+                    data={revenueData.recentBills}
+                    keyExtractor={(bill) => bill.id}
+                    className="border-0 rounded-none shadow-none"
+                    columns={[
+                      {
+                        key: 'code',
+                        header: 'Job / Invoice',
+                        width: 'w-[24%]',
+                        cell: (bill) => (
+                          <div className="min-w-0">
+                            <div className="font-mono font-bold text-xs text-admin-text-primary truncate">
+                              {bill.jobs?.job_code || formatInvoiceCode(bill.invoice_code, bill.created_at)}
+                            </div>
+                            <div className="text-[11px] text-admin-text-muted truncate">{formatDate(bill.created_at)}</div>
+                          </div>
+                        ),
+                      },
+                      {
+                        key: 'customer',
+                        header: 'Customer',
+                        width: 'w-[34%]',
+                        cell: (bill) => (
+                          <span className="text-admin-text-secondary truncate block">
+                            {bill.jobs?.customer_name || bill.customer_name}
+                          </span>
+                        ),
+                      },
+                      {
+                        key: 'amount',
+                        header: 'Amount',
+                        width: 'w-[22%]',
+                        align: 'right',
+                        cell: (bill) => (
+                          <span className="font-bold text-admin-text-primary">
+                            {formatCurrency(bill.grand_total || 0)}
+                          </span>
+                        ),
+                      },
+                      {
+                        key: 'status',
+                        header: 'Status',
+                        width: 'w-[20%]',
+                        align: 'center',
+                        cell: (bill) => (
+                          <Badge variant={bill.status === 'paid' ? 'success' : 'danger'}>
+                            {bill.status === 'paid' ? 'PAID' : 'UNPAID'}
+                          </Badge>
+                        ),
+                      },
+                    ]}
+                    emptyState={
+                      <EmptyState
+                        icon={<DollarSign size={40} className="text-admin-text-muted" />}
+                        heading="No invoices found"
+                        subtext="No invoices generated this month."
+                        asCard={false}
+                      />
+                    }
+                  />
                 </Card>
               </>
             ) : (
@@ -707,7 +749,7 @@ export default function ReportsPage() {
         {activeTab === "export" && (
           <div className="space-y-4">
             <Card noAccentLine className="border border-admin-border bg-admin-bg-surface rounded-lg shadow-xs">
-              <CardHeader className="flex flex-row items-center justify-between border-b border-admin-border pb-4">
+              <CardHeader className="flex flex-wrap items-center justify-between gap-3 border-b border-admin-border pb-4">
                 <div>
                   <CardTitle className="text-base font-semibold">Google Drive Exports</CardTitle>
                   <p className="text-xs text-admin-text-muted mt-0.5">

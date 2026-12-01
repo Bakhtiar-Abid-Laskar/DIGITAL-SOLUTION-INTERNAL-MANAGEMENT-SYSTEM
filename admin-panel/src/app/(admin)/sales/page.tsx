@@ -12,10 +12,10 @@ import { Button } from "@/components/common/Button";
 import { Input } from "@/components/common/Input";
 import { Select } from "@/components/common/Select";
 import { Badge } from "@/components/common/Badge";
-import { DataTableSkeleton } from "@/components/common/Skeleton";
 import { EmptyState } from "@/components/common/EmptyState";
 import { ErrorState } from "@/components/common/ErrorState";
 import { Pagination } from "@/components/common/Pagination";
+import { DataTable, DataTableColumn } from "@/components/common/DataTable";
 import { Tabs } from "@/components/common/Tabs";
 import { Calendar, Download, PlusCircle, Receipt, Search, X } from "lucide-react";
 import { useDebounceValue, formatCurrency, formatInvoiceCode, getInvoiceSearchPatterns } from '@repairshop/shared';
@@ -222,8 +222,83 @@ export default function SalesPage() {
     { id: "cancelled", label: `Cancelled (${statusCounts.cancelled || 0})` }
   ];
 
+  const salesColumns: DataTableColumn<Invoice>[] = [
+    {
+      key: 'invoice',
+      header: 'Invoice',
+      width: 'w-[21%]',
+      cell: (inv) => {
+        const code = formatInvoiceCode(inv.invoice_code, inv.created_at);
+        return (
+          <div className="min-w-0">
+            <div className="font-mono font-bold text-xs text-admin-text-primary truncate" title={code}>
+              {code}
+            </div>
+            <div className="text-[11px] text-admin-text-muted truncate">{formatDate(inv.created_at)}</div>
+          </div>
+        );
+      },
+    },
+    {
+      key: 'customer',
+      header: 'Customer',
+      width: 'w-[25%]',
+      cell: (inv) => (
+        <div className="min-w-0">
+          <div className="font-semibold text-admin-text-primary truncate" title={inv.customer_name}>
+            {inv.customer_name}
+          </div>
+          <div className="text-admin-text-muted text-xs truncate">{inv.customer_contact || '-'}</div>
+        </div>
+      ),
+    },
+    {
+      key: 'payment',
+      header: 'Payment',
+      width: 'w-[16%]',
+      hideBelow: 'lg',
+      cell: (inv) => (
+        <div className="min-w-0">
+          <div className="text-admin-text-secondary truncate">{inv.payment_method || '-'}</div>
+          <div className="text-[11px] text-admin-text-muted truncate">
+            {inv.created_by_user?.name || 'Unknown'}
+          </div>
+        </div>
+      ),
+    },
+    {
+      key: 'tax',
+      header: 'Tax Regime',
+      width: 'w-[12%]',
+      hideBelow: 'xl',
+      cell: (inv) => <TaxRegimeBadge regime={inv.tax_regime} />,
+    },
+    {
+      key: 'status',
+      header: 'Status',
+      width: 'w-[12%]',
+      cell: (inv) => <InvoiceStatusBadge status={inv.status} />,
+    },
+    {
+      key: 'total',
+      header: 'Total',
+      width: 'w-[14%]',
+      align: 'right',
+      cell: (inv) => (
+        <div className="min-w-0">
+          <div className="font-bold text-admin-text-primary truncate">
+            {formatCurrency(Number(inv.grand_total || 0))}
+          </div>
+          <div className="text-[11px] text-admin-text-muted lg:hidden truncate">
+            {inv.payment_method || '-'}
+          </div>
+        </div>
+      ),
+    },
+  ];
+
   return (
-    <div className="space-y-6 h-full flex flex-col max-w-7xl mx-auto w-full">
+    <div className="space-y-5 w-full max-w-full min-w-0">
       <PageHeader
         title="Invoices & Sales"
         description="Create, search, filter, and export customer invoices."
@@ -243,18 +318,18 @@ export default function SalesPage() {
 
       <Card noAccentLine className="p-4 flex flex-col gap-3 bg-admin-bg-surface border border-admin-border rounded-lg shadow-xs">
         <div className="flex flex-wrap items-center gap-3 flex-1 min-w-0">
-          <div className="relative flex-1 min-w-[220px] max-w-sm">
+          <div className="relative w-full sm:flex-1 sm:min-w-[180px] max-w-sm min-w-0">
             <Search className="absolute left-3 top-1/2 -translate-y-1/2 text-admin-text-muted" size={16} />
             <Input
               type="text"
               placeholder="Search invoice code, name, phone..."
               value={searchQuery}
               onChange={(event) => setSearchQuery(event.target.value)}
-              className="pl-9 h-10 text-sm"
+              className="pl-9 h-10 text-sm w-full"
             />
           </div>
 
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2 min-w-0">
             <Input
               type="date"
               value={dateFrom}
@@ -272,7 +347,7 @@ export default function SalesPage() {
             />
           </div>
 
-          <div className="w-40">
+          <div className="w-full sm:w-40 min-w-0">
             <Select value={paymentFilter} onChange={(event) => setPaymentFilter(event.target.value)} className="h-10 text-sm" aria-label="Payment Method">
               <option value="All">All Methods</option>
               <option value="Cash">Cash</option>
@@ -289,62 +364,53 @@ export default function SalesPage() {
       </Card>
 
       {/* Main Content */}
-      {loading ? (
-        <DataTableSkeleton rows={6} cols={8} hasFilterBar={false} />
-      ) : error ? (
+      {error ? (
         <ErrorState message={error} onRetry={fetchInvoices} />
-      ) : invoices.length === 0 ? (
-        <EmptyState
-          icon={<Receipt size={40} className="text-admin-text-muted" />}
-          heading="No invoices found"
-          subtext="Try adjusting your filters or create a new invoice."
-          action={<Button variant="outline" size="sm" onClick={handleClearFilters}>Clear Filters</Button>}
-        />
       ) : (
-        <Card noAccentLine className="flex-1 flex flex-col overflow-hidden border border-admin-border bg-admin-bg-surface rounded-lg shadow-xs">
-          <div className="overflow-x-auto flex-1 table-scroll-shadow">
-            <table className="w-full text-left text-sm whitespace-nowrap">
-              <thead className="bg-admin-bg-subtle text-admin-text-secondary sticky top-0 z-10 border-b border-admin-border text-xs uppercase tracking-wider font-semibold">
-                <tr>
-                  <th scope="col" className="px-6 py-3.5">Invoice Code</th>
-                  <th scope="col" className="px-6 py-3.5">Customer</th>
-                  <th scope="col" className="px-6 py-3.5">Payment</th>
-                  <th scope="col" className="px-6 py-3.5">Tax Regime</th>
-                  <th scope="col" className="px-6 py-3.5">Status</th>
-                  <th scope="col" className="px-6 py-3.5 text-right">Total</th>
-                  <th scope="col" className="px-6 py-3.5">Created</th>
-                  <th scope="col" className="px-6 py-3.5">Created By</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-admin-border bg-admin-bg-surface">
-                {invoices.map((inv) => (
-                  <tr 
-                    key={inv.id} 
-                    className="hover:bg-admin-bg-hover transition-colors cursor-pointer"
-                    onClick={() => router.push(`/sales/${inv.id}`)}
-                  >
-                    <td className="px-6 py-4 font-mono font-bold text-xs text-admin-text-primary">{formatInvoiceCode(inv.invoice_code, inv.created_at)}</td>
-                    <td className="px-6 py-4">
-                      <div className="font-semibold text-admin-text-primary">{inv.customer_name}</div>
-                      <div className="text-admin-text-muted text-xs">{inv.customer_contact || "-"}</div>
-                    </td>
-                    <td className="px-6 py-4 text-admin-text-secondary">{inv.payment_method || '-'}</td>
-                    <td className="px-6 py-4"><TaxRegimeBadge regime={inv.tax_regime} /></td>
-                    <td className="px-6 py-4"><InvoiceStatusBadge status={inv.status} /></td>
-                    <td className="px-6 py-4 text-right font-bold text-admin-text-primary">
-                      {formatCurrency(Number(inv.grand_total || 0))}
-                    </td>
-                    <td className="px-6 py-4 text-admin-text-muted text-xs">{formatDate(inv.created_at)}</td>
-                    <td className="px-6 py-4 text-admin-text-secondary text-xs">{inv.created_by_user?.name || "Unknown"}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-          <div className="p-4 border-t border-admin-border bg-admin-bg-surface">
-            <Pagination currentPage={currentPage} totalPages={totalPages} onPageChange={setCurrentPage} />
-          </div>
-        </Card>
+        <DataTable
+          data={invoices}
+          columns={salesColumns}
+          keyExtractor={(inv) => inv.id}
+          onRowClick={(inv) => router.push(`/sales/${inv.id}`)}
+          isLoading={loading}
+          skeletonRows={6}
+          skeletonCols={5}
+          emptyState={
+            <EmptyState
+              icon={<Receipt size={40} className="text-admin-text-muted" />}
+              heading="No invoices found"
+              subtext="Try adjusting your filters or create a new invoice."
+              asCard={false}
+              action={<Button variant="outline" size="sm" onClick={handleClearFilters}>Clear Filters</Button>}
+            />
+          }
+          renderMobileCard={(inv) => (
+            <div className="space-y-1.5 min-w-0">
+              <div className="flex items-start justify-between gap-2 min-w-0">
+                <div className="min-w-0">
+                  <p className="font-mono font-bold text-xs text-admin-text-primary truncate">
+                    {formatInvoiceCode(inv.invoice_code, inv.created_at)}
+                  </p>
+                  <p className="font-semibold text-sm text-admin-text-primary truncate">{inv.customer_name}</p>
+                  <p className="text-xs text-admin-text-muted truncate">{inv.customer_contact || '-'}</p>
+                </div>
+                <div className="text-right shrink-0">
+                  <p className="font-bold text-sm text-admin-text-primary">{formatCurrency(Number(inv.grand_total || 0))}</p>
+                  <div className="mt-1"><InvoiceStatusBadge status={inv.status} /></div>
+                </div>
+              </div>
+              <div className="flex items-center justify-between text-xs text-admin-text-muted pt-1">
+                <span>{inv.payment_method || '-'} · {inv.created_by_user?.name || 'Unknown'}</span>
+                <span>{formatDate(inv.created_at)}</span>
+              </div>
+            </div>
+          )}
+          footer={
+            invoices.length > 0 ? (
+              <Pagination currentPage={currentPage} totalPages={totalPages} onPageChange={setCurrentPage} />
+            ) : undefined
+          }
+        />
       )}
     </div>
   );

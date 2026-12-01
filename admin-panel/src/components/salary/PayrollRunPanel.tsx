@@ -263,30 +263,31 @@ export default function PayrollRunPanel({ staff }: Props) {
       ) : rows.length === 0 ? (
         <p className={styles.hint}>No active staff found.</p>
       ) : (
-        <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 13 }}>
+        <table className="w-full table-fixed border-collapse text-xs">
           <thead>
-            <tr style={{ borderBottom: '1px solid var(--color-admin-border)', textAlign: 'left' }}>
-              <th style={{ padding: '8px 10px', color: 'var(--color-admin-text-secondary)', fontWeight: 600 }}>Staff</th>
-              <th style={{ padding: '8px 10px', color: 'var(--color-admin-text-secondary)', fontWeight: 600 }}>Role</th>
-              <th style={{ padding: '8px 10px', color: 'var(--color-admin-text-secondary)', fontWeight: 600 }}>Status</th>
-              <th style={{ padding: '8px 10px', color: 'var(--color-admin-text-secondary)', fontWeight: 600, textAlign: 'right' }}>Net Salary</th>
-              <th style={{ padding: '8px 10px', color: 'var(--color-admin-text-secondary)', fontWeight: 600, textAlign: 'right' }}>Actions</th>
+            <tr className="border-b border-admin-border text-left text-admin-text-secondary">
+              <th className="py-2 px-2.5 font-semibold w-[26%]">Staff</th>
+              <th className="py-2 px-2.5 font-semibold w-[14%] hidden lg:table-cell">Role</th>
+              <th className="py-2 px-2.5 font-semibold w-[18%]">Status</th>
+              <th className="py-2 px-2.5 font-semibold text-right w-[18%]">Net Salary</th>
+              <th className="py-2 px-2.5 font-semibold text-right w-[24%]">Actions</th>
             </tr>
           </thead>
           <tbody>
             {rows.map(row => (
-              <tr key={row.user.id} style={{ borderBottom: '1px solid var(--color-admin-border)' }}>
-                <td style={{ padding: '10px' }}>
-                  <span style={{ fontWeight: 600, color: 'var(--color-admin-text-primary)' }}>{row.user.name}</span>
+              <tr key={row.user.id} className="border-b border-admin-border">
+                <td className="py-2.5 px-2.5 min-w-0">
+                  <div className="font-semibold text-admin-text-primary truncate">{row.user.name}</div>
+                  <div className="text-[11px] capitalize text-admin-text-muted lg:hidden">{row.user.role}</div>
                 </td>
-                <td style={{ padding: '10px', textTransform: 'capitalize', color: 'var(--color-admin-text-secondary)' }}>
+                <td className="py-2.5 px-2.5 capitalize text-admin-text-secondary hidden lg:table-cell truncate">
                   {row.user.role}
                 </td>
-                <td style={{ padding: '10px' }}>
+                <td className="py-2.5 px-2.5">
                   <span style={{
-                    padding: '3px 10px',
+                    padding: '3px 8px',
                     borderRadius: 20,
-                    fontSize: 12,
+                    fontSize: 11,
                     fontWeight: 600,
                     background: statusColor[row.status].bg,
                     color: statusColor[row.status].fg,
@@ -298,13 +299,13 @@ export default function PayrollRunPanel({ staff }: Props) {
                     {statusLabel[row.status]}
                   </span>
                 </td>
-                <td style={{ padding: '10px', textAlign: 'right', fontWeight: 600, color: 'var(--color-admin-text-primary)' }}>
+                <td className="py-2.5 px-2.5 text-right font-semibold text-admin-text-primary">
                   {row.net_salary !== null ? formatCurrency(row.net_salary) : '—'}
                 </td>
-                <td style={{ padding: '10px', textAlign: 'right' }}>
-                  <div style={{ display: 'flex', gap: 6, justifyContent: 'flex-end', alignItems: 'center' }}>
+                <td className="py-2.5 px-2.5 text-right">
+                  <div className="flex flex-wrap gap-1.5 justify-end items-center">
                     {row.error && (
-                      <span style={{ fontSize: 11, color: 'var(--color-admin-danger)', maxWidth: 180, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }} title={row.error}>
+                      <span className="text-[11px] text-admin-danger truncate max-w-full" title={row.error}>
                         {row.error}
                       </span>
                     )}

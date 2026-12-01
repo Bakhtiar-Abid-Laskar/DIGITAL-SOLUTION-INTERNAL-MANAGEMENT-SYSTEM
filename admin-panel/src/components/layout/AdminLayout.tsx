@@ -5,8 +5,6 @@ import { useAuth } from '@/context/AuthContext';
 import Sidebar from './Sidebar';
 import Topbar from './Topbar';
 import { WhatsAppStatusBanner } from './WhatsAppStatusBanner';
-import { Loader2 } from 'lucide-react';
-import { useRouter } from 'next/navigation';
 import { Button } from '../common/Button';
 
 export default function AdminLayout({ children }: { children: React.ReactNode }) {
@@ -15,10 +13,10 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
 
   if (isLoading) {
     return (
-      <div className="flex h-screen bg-admin-bg-base overflow-hidden">
+      <div className="flex min-h-screen w-full bg-admin-bg-base">
         {/* Sidebar skeleton */}
-        <div className="hidden md:flex flex-col w-64 border-r border-admin-border bg-admin-bg-surface p-4 space-y-4">
-          <div className="h-8 w-36 bg-admin-bg-subtle rounded skeleton-pulse" />
+        <div className="hidden md:flex flex-col md:w-16 xl:w-60 shrink-0 border-r border-admin-border bg-admin-bg-surface p-3 space-y-4">
+          <div className="h-8 w-full bg-admin-bg-subtle rounded skeleton-pulse" />
           <div className="space-y-2 pt-4">
             {Array.from({ length: 8 }).map((_, i) => (
               <div key={i} className="h-9 w-full bg-admin-bg-subtle rounded-lg skeleton-pulse" />
@@ -26,12 +24,12 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
           </div>
         </div>
         {/* Main area skeleton */}
-        <div className="flex flex-col flex-1 overflow-hidden">
-          <div className="h-16 border-b border-admin-border bg-admin-bg-surface px-6 flex items-center justify-between">
+        <div className="flex flex-col flex-1 min-w-0 max-w-full">
+          <div className="h-16 border-b border-admin-border bg-admin-bg-surface px-4 lg:px-6 flex items-center justify-between">
             <div className="h-6 w-32 bg-admin-bg-subtle rounded skeleton-pulse" />
             <div className="h-8 w-8 rounded-full bg-admin-bg-subtle skeleton-pulse" />
           </div>
-          <div className="p-6 sm:p-8 space-y-6">
+          <div className="p-4 lg:p-6 space-y-6">
             <div className="h-8 w-48 bg-admin-bg-subtle rounded skeleton-pulse" />
             <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
               {Array.from({ length: 4 }).map((_, i) => (
@@ -79,12 +77,12 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
 
 
   return (
-    <div className="flex h-screen bg-admin-bg-base font-sans overflow-hidden text-admin-text-primary">
+    <div className="flex min-h-screen w-full max-w-full bg-admin-bg-base font-sans text-admin-text-primary">
       <Sidebar isOpen={isSidebarOpen} onClose={() => setIsSidebarOpen(false)} />
-      <div className="flex flex-col flex-1 overflow-hidden min-w-0">
+      <div className="flex flex-col flex-1 min-w-0 max-w-full">
         <Topbar onMenuClick={() => setIsSidebarOpen(true)} />
         <WhatsAppStatusBanner />
-        <main className="flex-1 overflow-y-auto p-4 sm:p-6 lg:p-8">
+        <main className="flex-1 w-full max-w-full min-w-0 p-4 lg:p-6">
           {children}
         </main>
       </div>

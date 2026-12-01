@@ -104,115 +104,114 @@ export function JobMaterialsCard({
           {materials.length} {materials.length === 1 ? 'part' : 'parts'}
         </span>
       </div>
-      <div className="overflow-x-auto">
-        <table className="w-full text-left text-sm whitespace-nowrap">
-          <thead className="bg-admin-bg-subtle text-admin-text-secondary border-b border-admin-border">
+      <div className="w-full min-w-0">
+        <table className="w-full table-fixed text-left text-sm">
+          <thead className="bg-admin-bg-subtle text-admin-text-secondary border-b border-admin-border text-xs uppercase tracking-wider">
             <tr>
-              <th scope="col" className="px-6 py-4 font-medium">Material Name</th>
-              <th scope="col" className="px-6 py-4 font-medium">Serial Number</th>
-              <th scope="col" className="px-6 py-4 font-medium text-center">Qty</th>
-              <th scope="col" className="px-6 py-4 font-medium text-right">Unit Price</th>
-              <th scope="col" className="px-6 py-4 font-medium text-right">Total</th>
-              <th scope="col" className="px-6 py-4 font-medium text-right">Actions</th>
+              <th scope="col" className="px-3 py-2.5 font-medium w-[28%]">Material</th>
+              <th scope="col" className="px-3 py-2.5 font-medium w-[20%] hidden lg:table-cell">Serial No.</th>
+              <th scope="col" className="px-3 py-2.5 font-medium text-center w-[10%]">Qty</th>
+              <th scope="col" className="px-3 py-2.5 font-medium text-right w-[14%]">Price</th>
+              <th scope="col" className="px-3 py-2.5 font-medium text-right w-[16%]">Total</th>
+              <th scope="col" className="px-3 py-2.5 font-medium text-right w-[12%]"></th>
             </tr>
           </thead>
           <tbody className="divide-y divide-admin-border">
             {materials.map(mat => (
               <tr key={mat.id} className="hover:bg-admin-bg-hover transition-colors">
-                <td className="px-6 py-4 font-medium text-admin-text-primary">
-                  {mat.material_name}
+                <td className="px-3 py-2.5 font-medium text-admin-text-primary min-w-0">
+                  <div className="truncate" title={mat.material_name}>{mat.material_name}</div>
+                  {mat.serial_number && mat.serial_number.trim() && (
+                    <div className="lg:hidden text-[11px] font-mono text-admin-text-muted truncate">SN: {mat.serial_number}</div>
+                  )}
                 </td>
-                <td className="px-6 py-4">
+                <td className="px-3 py-2.5 hidden lg:table-cell min-w-0">
                   {mat.serial_number && mat.serial_number.trim() ? (
-                    <div className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded bg-admin-bg-subtle border border-admin-border/60">
-                      <Hash size={12} className="text-admin-accent-text shrink-0" />
-                      <code className="font-mono text-xs font-semibold text-admin-text-primary">
+                    <div className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-admin-bg-subtle border border-admin-border/60 max-w-full">
+                      <Hash size={11} className="text-admin-accent-text shrink-0" />
+                      <code className="font-mono text-xs font-semibold text-admin-text-primary truncate" title={mat.serial_number}>
                         {mat.serial_number}
                       </code>
                     </div>
                   ) : (
-                    <span className="text-xs text-admin-text-muted">
-                      None
-                    </span>
+                    <span className="text-xs text-admin-text-muted">None</span>
                   )}
                 </td>
-                <td className="px-6 py-4 text-admin-text-secondary text-center">{mat.quantity}</td>
-                <td className="px-6 py-4 text-admin-text-secondary text-right">{formatCurrency(mat.unit_cost)}</td>
-                <td className="px-6 py-4 font-bold text-admin-text-primary text-right">{formatCurrency(mat.total_cost)}</td>
-                <td className="px-6 py-4 text-right">
-                  <button onClick={() => handleDeleteMaterial(mat.id)} className="text-admin-danger p-1 hover:bg-admin-danger/10 hover:text-admin-danger rounded transition-colors" title="Delete">
-                    <Trash2 size={16} />
+                <td className="px-3 py-2.5 text-admin-text-secondary text-center">{mat.quantity}</td>
+                <td className="px-3 py-2.5 text-admin-text-secondary text-right">{formatCurrency(mat.unit_cost)}</td>
+                <td className="px-3 py-2.5 font-bold text-admin-text-primary text-right">{formatCurrency(mat.total_cost)}</td>
+                <td className="px-3 py-2.5 text-right">
+                  <button onClick={() => handleDeleteMaterial(mat.id)} className="text-admin-danger p-1 hover:bg-admin-danger/10 hover:text-admin-danger rounded transition-colors" title="Delete" aria-label="Delete material">
+                    <Trash2 size={15} />
                   </button>
                 </td>
               </tr>
             ))}
             {materials.length === 0 && (
               <tr>
-                <td colSpan={6} className="px-6 py-8 text-center text-admin-text-secondary">
+                <td colSpan={6} className="px-3 py-6 text-center text-admin-text-secondary">
                   No materials logged for this job. Add parts below.
                 </td>
               </tr>
             )}
           </tbody>
-          <tfoot className="bg-admin-bg-surface border-t border-admin-border">
-            <tr>
-              <td className="px-4 py-3">
-                <Input 
-                  placeholder="Material / Part name *" 
-                  value={newMaterial.name} 
-                  onChange={e => onUpdateNewMaterial({ name: e.target.value })} 
-                  className="h-9 text-sm"
-                />
-              </td>
-              <td className="px-4 py-3">
-                <div className="relative flex items-center">
-                  <Input 
-                    placeholder="Serial Number (optional)" 
-                    value={newMaterial.serialNumber || ''} 
-                    onChange={e => {
-                      setSerialError(false);
-                      onUpdateNewMaterial({ serialNumber: e.target.value });
-                    }} 
-                    className="h-9 text-sm font-mono pr-8"
-                  />
-                  <button
-                    type="button"
-                    onClick={() => setIsScannerOpen(true)}
-                    className="absolute right-2 p-1 text-admin-text-muted hover:text-admin-text-primary focus:outline-none"
-                    title="Scan Barcode / Serial"
-                  >
-                    <ScanLine size={15} />
-                  </button>
-                </div>
-              </td>
-              <td className="px-2 py-3 w-20">
-                <Input 
-                  type="number" min="1" 
-                  value={newMaterial.qty.toString()} 
-                  onChange={e => onUpdateNewMaterial({ qty: parseInt(e.target.value) || 0 })} 
-                  className="h-9 text-sm text-center"
-                />
-              </td>
-              <td className="px-2 py-3 w-28">
-                <Input 
-                  type="number" min="0" 
-                  placeholder="Price"
-                  value={newMaterial.unitCost.toString()} 
-                  onChange={e => onUpdateNewMaterial({ unitCost: parseFloat(e.target.value) || 0 })} 
-                  className="h-9 text-sm text-right"
-                />
-              </td>
-              <td className="px-4 py-3 font-bold text-admin-text-primary text-right">
-                {formatCurrency(newMaterial.qty * newMaterial.unitCost)}
-              </td>
-              <td className="px-4 py-3 text-right">
-                <Button onClick={handleAddMaterial} isLoading={addingMaterial} size="sm" leftIcon={<Plus size={14} />}>
-                  Add
-                </Button>
-              </td>
-            </tr>
-          </tfoot>
         </table>
+      </div>
+      <div className="bg-admin-bg-surface border-t border-admin-border p-3 grid grid-cols-1 sm:grid-cols-12 gap-2 items-center">
+        <div className="sm:col-span-4 min-w-0">
+          <Input 
+            placeholder="Material / Part name *" 
+            value={newMaterial.name} 
+            onChange={e => onUpdateNewMaterial({ name: e.target.value })} 
+            className="h-9 text-sm w-full"
+          />
+        </div>
+        <div className="sm:col-span-3 relative flex items-center min-w-0">
+          <Input 
+            placeholder="Serial No. (optional)" 
+            value={newMaterial.serialNumber || ''} 
+            onChange={e => {
+              setSerialError(false);
+              onUpdateNewMaterial({ serialNumber: e.target.value });
+            }} 
+            className="h-9 text-sm font-mono pr-8 w-full"
+          />
+          <button
+            type="button"
+            onClick={() => setIsScannerOpen(true)}
+            className="absolute right-2 p-1 text-admin-text-muted hover:text-admin-text-primary focus:outline-none"
+            title="Scan Barcode / Serial"
+          >
+            <ScanLine size={15} />
+          </button>
+        </div>
+        <div className="sm:col-span-1 min-w-0">
+          <Input 
+            type="number" min="1" 
+            value={newMaterial.qty.toString()} 
+            onChange={e => onUpdateNewMaterial({ qty: parseInt(e.target.value) || 0 })} 
+            className="h-9 text-sm text-center w-full"
+            aria-label="Quantity"
+          />
+        </div>
+        <div className="sm:col-span-2 min-w-0">
+          <Input 
+            type="number" min="0" 
+            placeholder="Price"
+            value={newMaterial.unitCost.toString()} 
+            onChange={e => onUpdateNewMaterial({ unitCost: parseFloat(e.target.value) || 0 })} 
+            className="h-9 text-sm text-right w-full"
+            aria-label="Unit Price"
+          />
+        </div>
+        <div className="sm:col-span-2 flex items-center justify-between sm:justify-end gap-2 min-w-0">
+          <span className="font-bold text-xs text-admin-text-primary truncate">
+            {formatCurrency(newMaterial.qty * newMaterial.unitCost)}
+          </span>
+          <Button onClick={handleAddMaterial} isLoading={addingMaterial} size="sm" leftIcon={<Plus size={14} />}>
+            Add
+          </Button>
+        </div>
       </div>
 
       <CameraBarcodeScannerModal

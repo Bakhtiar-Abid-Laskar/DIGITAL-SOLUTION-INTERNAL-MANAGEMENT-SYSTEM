@@ -166,17 +166,17 @@ export default function SaleDetailPage({ params }: { params: Promise<{ id: strin
         <CardHeader>
           <CardTitle>Line Items</CardTitle>
         </CardHeader>
-        <div className="overflow-x-auto">
-          <table className="w-full text-left text-sm whitespace-nowrap">
+        <div className="w-full min-w-0">
+          <table className="w-full table-fixed text-left text-sm">
             <thead className="bg-admin-bg-subtle text-admin-text-secondary border-b border-admin-border text-xs uppercase tracking-wider font-semibold">
               <tr>
-                <th scope="col" className="px-6 py-3.5">Item</th>
-                <th scope="col" className="px-4 py-3.5">HSN/SAC</th>
-                <th scope="col" className="px-4 py-3.5 text-center">Qty</th>
-                <th scope="col" className="px-4 py-3.5 text-right">Price</th>
-                <th scope="col" className="px-4 py-3.5 text-right">Tax (%)</th>
-                <th scope="col" className="px-4 py-3.5 text-right">Tax Amt</th>
-                <th scope="col" className="px-6 py-3.5 text-right">Line Total</th>
+                <th scope="col" className="px-3 py-2.5 w-[28%]">Item</th>
+                <th scope="col" className="px-3 py-2.5 w-[13%] hidden lg:table-cell">HSN/SAC</th>
+                <th scope="col" className="px-3 py-2.5 w-[9%] text-center">Qty</th>
+                <th scope="col" className="px-3 py-2.5 w-[14%] text-right">Price</th>
+                <th scope="col" className="px-3 py-2.5 w-[10%] text-right hidden md:table-cell">Tax (%)</th>
+                <th scope="col" className="px-3 py-2.5 w-[12%] text-right hidden xl:table-cell">Tax Amt</th>
+                <th scope="col" className="px-3 py-2.5 w-[14%] text-right">Total</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-admin-border bg-admin-bg-surface">
@@ -188,36 +188,36 @@ export default function SaleDetailPage({ params }: { params: Promise<{ id: strin
 
                 return (
                   <tr key={item.id || idx}>
-                    <td className="px-6 py-4">
-                      <div className="font-medium text-admin-text-primary">{item.item_name}</div>
-                      {item.serial_number && <div className="text-xs text-admin-text-muted">SN: {item.serial_number}</div>}
+                    <td className="px-3 py-2.5 min-w-0">
+                      <div className="font-medium text-admin-text-primary truncate" title={item.item_name}>{item.item_name}</div>
+                      {item.serial_number && <div className="text-xs text-admin-text-muted truncate">SN: {item.serial_number}</div>}
                     </td>
-                    <td className="px-4 py-4 text-admin-text-muted font-mono text-xs">
+                    <td className="px-3 py-2.5 text-admin-text-muted font-mono text-xs hidden lg:table-cell truncate">
                       {item.hsn_code || "—"}
                     </td>
-                    <td className="px-4 py-4 text-center">{item.quantity}</td>
-                    <td className="px-4 py-4 text-right">{formatCurrency(item.selling_rate)}</td>
-                    <td className="px-4 py-4 text-right font-medium text-admin-text-secondary">{taxPct}%</td>
-                    <td className="px-4 py-4 text-right text-admin-text-primary">
+                    <td className="px-3 py-2.5 text-center">{item.quantity}</td>
+                    <td className="px-3 py-2.5 text-right">{formatCurrency(item.selling_rate)}</td>
+                    <td className="px-3 py-2.5 text-right font-medium text-admin-text-secondary hidden md:table-cell">{taxPct}%</td>
+                    <td className="px-3 py-2.5 text-right text-admin-text-primary hidden xl:table-cell">
                       {formatCurrency(taxAmt)}
                     </td>
-                    <td className="px-6 py-4 text-right font-bold text-admin-text-primary">{formatCurrency(item.line_total)}</td>
+                    <td className="px-3 py-2.5 text-right font-bold text-admin-text-primary">{formatCurrency(item.line_total)}</td>
                   </tr>
                 );
               })}
             </tbody>
             <tfoot className="bg-admin-bg-subtle border-t border-admin-border">
               <tr>
-                <td colSpan={6} className="px-6 py-3 text-right text-admin-text-muted">Subtotal (Pre-Tax)</td>
-                <td className="px-6 py-3 text-right font-medium text-admin-text-primary">{formatCurrency(invoice.subtotal)}</td>
+                <td colSpan={6} className="px-3 py-2.5 text-right text-admin-text-muted">Subtotal (Pre-Tax)</td>
+                <td className="px-3 py-2.5 text-right font-medium text-admin-text-primary">{formatCurrency(invoice.subtotal)}</td>
               </tr>
               <tr>
-                <td colSpan={6} className="px-6 py-3 text-right text-admin-text-muted">Total Tax</td>
-                <td className="px-6 py-3 text-right font-medium text-admin-text-primary">{formatCurrency(invoice.total_tax)}</td>
+                <td colSpan={6} className="px-3 py-2.5 text-right text-admin-text-muted">Total Tax</td>
+                <td className="px-3 py-2.5 text-right font-medium text-admin-text-primary">{formatCurrency(invoice.total_tax)}</td>
               </tr>
               <tr>
-                <td colSpan={6} className="px-6 py-3 text-right font-bold text-admin-text-primary">TOTAL</td>
-                <td className="px-6 py-3 text-right font-extrabold text-admin-accent-text text-base">{formatCurrency(invoice.grand_total)}</td>
+                <td colSpan={6} className="px-3 py-2.5 text-right font-bold text-admin-text-primary">TOTAL</td>
+                <td className="px-3 py-2.5 text-right font-extrabold text-admin-accent-text text-base">{formatCurrency(invoice.grand_total)}</td>
               </tr>
             </tfoot>
           </table>

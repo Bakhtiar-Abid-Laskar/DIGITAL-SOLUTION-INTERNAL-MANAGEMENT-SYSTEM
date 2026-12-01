@@ -184,7 +184,7 @@ export default function GeofenceSettingsPage() {
           <label className="text-xs font-medium text-admin-text-secondary uppercase tracking-wide block mb-1">
             Check-in Radius
           </label>
-          <div className="flex items-center gap-3">
+          <div className="flex flex-wrap items-center gap-3">
             <input
               type="range"
               min={50}
@@ -192,7 +192,7 @@ export default function GeofenceSettingsPage() {
               step={25}
               value={radius}
               onChange={e => setRadius(Number(e.target.value))}
-              className="w-48 accent-admin-accent"
+              className="w-full sm:w-48 accent-admin-accent"
             />
             <span className="text-admin-text-primary font-semibold w-20">{radius} m</span>
           </div>

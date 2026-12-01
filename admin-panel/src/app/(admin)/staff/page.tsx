@@ -16,6 +16,7 @@ import { useToast } from "@/components/common/ToastProvider";
 import { Badge } from "@/components/common/Badge";
 import { Button } from "@/components/common/Button";
 import { Select } from "@/components/common/Select";
+import { DataTable } from "@/components/common/DataTable";
 import { DataTableSkeleton } from "@/components/common/Skeleton";
 import { EmptyState } from "@/components/common/EmptyState";
 import { ConfirmationModal } from "@/components/common/ConfirmationModal";
@@ -29,7 +30,7 @@ export default function StaffPage() {
   const [staff, setStaff] = useState<User[]>([]);
   const [loading, setLoading] = useState(true);
   const { config } = useAppConfig();
-  
+
   const [roleFilter, setRoleFilter] = useState("All");
   const [statusFilter, setStatusFilter] = useState("All");
   const [searchQuery, setSearchQuery] = useState("");
@@ -194,7 +195,7 @@ export default function StaffPage() {
   if (role !== 'admin') {
     return (
       <div className="h-full flex items-center justify-center">
-        <EmptyState 
+        <EmptyState
           icon={<Lock className="w-12 h-12 text-admin-urgent-fg" />}
           heading="Access Denied"
           subtext="Staff management is restricted to administrators only."
@@ -203,11 +204,63 @@ export default function StaffPage() {
     );
   }
 
-  return (
-    <div className="space-y-6 h-full flex flex-col max-w-7xl mx-auto w-full">
+  const renderStaffActions = (user: User) => (
+    <div className="flex items-center justify-end gap-1">
+      <button
+        type="button"
+        onClick={() => setEditingStaff(user)}
+        className="h-8 w-8 text-admin-text-secondary hover:text-admin-accent hover:bg-admin-bg-subtle rounded-md transition-colors inline-flex items-center justify-center cursor-pointer"
+        title="Edit Staff Member"
+        aria-label="Edit Staff Member"
+      >
+        <Pencil size={14} />
+      </button>
+      <Link
+        href={`/attendance?search=${encodeURIComponent(user.name)}`}
+        className="h-8 w-8 text-admin-text-secondary hover:text-admin-accent hover:bg-admin-bg-subtle rounded-md transition-colors inline-flex items-center justify-center"
+        title="View Attendance"
+        aria-label="View Attendance"
+      >
+        <CalendarDays size={15} />
+      </Link>
+      {user.is_active ? (
+        <button
+          type="button"
+          onClick={() => handleDeactivate(user.id, user.name)}
+          className="h-8 w-8 text-admin-text-secondary hover:text-admin-urgent-fg hover:bg-admin-urgent-bg/30 rounded-md transition-colors inline-flex items-center justify-center cursor-pointer"
+          title="Deactivate Staff"
+          aria-label="Deactivate Staff"
+        >
+          <Ban size={14} />
+        </button>
+      ) : (
+        <button
+          type="button"
+          onClick={() => handleApprove(user.id, user.name)}
+          className="h-8 w-8 text-admin-text-secondary hover:text-admin-completed-fg hover:bg-admin-completed-bg/30 rounded-md transition-colors inline-flex items-center justify-center cursor-pointer"
+          title="Activate Staff"
+          aria-label="Activate Staff"
+        >
+          <Check size={14} />
+        </button>
+      )}
+      <button
+        type="button"
+        onClick={() => handleDelete(user.id, user.name)}
+        className="h-8 w-8 text-admin-text-secondary hover:text-admin-danger hover:bg-admin-urgent-bg/30 rounded-md transition-colors inline-flex items-center justify-center cursor-pointer"
+        title="Delete Staff"
+        aria-label="Delete Staff"
+      >
+        <Trash2 size={14} />
+      </button>
+    </div>
+  );
 
-      <PageHeader 
-        title="Staff Management" 
+  return (
+    <div className="space-y-5 w-full max-w-full min-w-0">
+
+      <PageHeader
+        title="Staff Management"
         description="Manage your team, their roles, and approve access."
         actions={
           <div className="flex items-center gap-3">
@@ -233,8 +286,8 @@ export default function StaffPage() {
         }}
       >
         <div className="w-40">
-          <Select 
-            value={roleFilter} 
+          <Select
+            value={roleFilter}
             onChange={(e) => setRoleFilter(e.target.value)}
             className="h-10 text-sm"
             aria-label="Filter by Role"
@@ -247,8 +300,8 @@ export default function StaffPage() {
         </div>
 
         <div className="w-40">
-          <Select 
-            value={statusFilter} 
+          <Select
+            value={statusFilter}
             onChange={(e) => setStatusFilter(e.target.value)}
             className="h-10 text-sm"
             aria-label="Filter by Status"
@@ -260,10 +313,10 @@ export default function StaffPage() {
         </div>
       </SearchFilterBar>
 
-      <AddStaffModal 
-        isOpen={isAddStaffOpen} 
-        onClose={() => setIsAddStaffOpen(false)} 
-        onSuccess={fetchStaff} 
+      <AddStaffModal
+        isOpen={isAddStaffOpen}
+        onClose={() => setIsAddStaffOpen(false)}
+        onSuccess={fetchStaff}
       />
 
       <EditStaffModal
@@ -273,125 +326,119 @@ export default function StaffPage() {
         onSuccess={fetchStaff}
       />
 
-      {loading ? (
-        <DataTableSkeleton rows={6} cols={6} hasFilterBar={false} />
-      ) : (
-        <Card noAccentLine className="flex-1 flex flex-col overflow-hidden border border-admin-border bg-admin-bg-surface rounded-lg shadow-xs">
-          <div className="overflow-x-auto flex-1 table-scroll-shadow">
-            <table className="w-full text-left text-sm whitespace-nowrap">
-              <thead className="bg-admin-bg-subtle text-admin-text-secondary sticky top-0 z-10 border-b border-admin-border text-xs uppercase tracking-wider font-semibold">
-                <tr>
-                  <th scope="col" className="px-6 py-3.5">Name</th>
-                  <th scope="col" className="px-6 py-3.5">Contact</th>
-                  <th scope="col" className="px-6 py-3.5">Role</th>
-                  <th scope="col" className="px-6 py-3.5">Status</th>
-                  <th scope="col" className="px-6 py-3.5">Joined</th>
-                  <th scope="col" className="px-6 py-3.5 text-right">Actions</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-admin-border bg-admin-bg-surface">
-                {staff.length === 0 ? (
-                <tr>
-                  <td colSpan={6} className="p-8">
-                    <EmptyState 
-                      icon={<Users size={48} />}
-                      heading="No staff members found"
-                      subtext="Try adjusting your filters or search."
-                      asCard={false}
-                    />
-                  </td>
-                </tr>
-              ) : (
-                staff.map(user => (
-                  <tr key={user.id} className="hover:bg-admin-bg-hover transition-colors">
-                    <td className="px-6 py-4 font-semibold text-admin-text-primary">
-                      <div className="flex items-center gap-2.5">
-                        <div className="w-7 h-7 rounded-full bg-admin-accent-dim text-admin-accent border border-admin-accent/20 flex items-center justify-center font-bold text-xs">
-                          {user.name[0]?.toUpperCase() || 'U'}
-                        </div>
-                        <span>{user.name}</span>
-                      </div>
-                    </td>
-                    <td className="px-6 py-4 text-admin-text-secondary">
-                      <div className="text-admin-text-primary text-xs font-medium">{user.email}</div>
-                      <div className="text-xs text-admin-text-muted">{user.phone || 'No phone'}</div>
-                    </td>
-                    <td className="px-6 py-4 capitalize text-admin-text-secondary">
-                      <span className="inline-block px-2.5 py-0.5 rounded-full bg-admin-bg-subtle text-admin-text-secondary border border-admin-border text-xs font-medium">
-                        {user.role}
-                      </span>
-                    </td>
-                    <td className="px-6 py-4">
-                      {user.is_active ? (
-                        <Badge variant="success">Active</Badge>
-                      ) : (
-                        <Badge variant="warning">Inactive</Badge>
-                      )}
-                    </td>
-                    <td className="px-6 py-4 text-admin-text-muted text-xs">{formatDate(user.created_at)}</td>
-                    <td className="px-6 py-4 text-right">
-                      <div className="flex items-center justify-end gap-1.5">
-                        <button
-                          onClick={() => setEditingStaff(user)}
-                          className="p-1.5 text-admin-text-secondary hover:text-admin-accent hover:bg-admin-bg-subtle rounded-md transition-colors inline-flex items-center justify-center cursor-pointer"
-                          title="Edit Staff Member"
-                          aria-label="Edit Staff Member"
-                        >
-                          <Pencil size={15} />
-                        </button>
-
-                        <Link 
-                          href={`/attendance?search=${encodeURIComponent(user.name)}`}
-                          className="p-1.5 text-admin-text-secondary hover:text-admin-accent hover:bg-admin-bg-subtle rounded-md transition-colors inline-flex items-center justify-center"
-                          title="View Attendance"
-                          aria-label="View Attendance"
-                        >
-                          <CalendarDays size={16} />
-                        </Link>
-                        
-                        {user.is_active ? (
-                          <button 
-                            onClick={() => handleDeactivate(user.id, user.name)}
-                            className="p-1.5 text-admin-text-secondary hover:text-admin-urgent-fg hover:bg-admin-urgent-bg/30 rounded-md transition-colors inline-flex items-center justify-center cursor-pointer"
-                            title="Deactivate Staff"
-                            aria-label="Deactivate Staff"
-                          >
-                            <Ban size={15} />
-                          </button>
-                        ) : (
-                          <button 
-                            onClick={() => handleApprove(user.id, user.name)}
-                            className="p-1.5 text-admin-text-secondary hover:text-admin-completed-fg hover:bg-admin-completed-bg/30 rounded-md transition-colors inline-flex items-center justify-center cursor-pointer"
-                            title="Activate Staff"
-                            aria-label="Activate Staff"
-                          >
-                            <Check size={15} />
-                          </button>
-                        )}
-                        
-                        <button 
-                          onClick={() => handleDelete(user.id, user.name)}
-                          className="p-1.5 text-admin-text-secondary hover:text-admin-danger hover:bg-admin-urgent-bg/30 rounded-md transition-colors inline-flex items-center justify-center cursor-pointer"
-                          title="Delete Staff"
-                          aria-label="Delete Staff"
-                        >
-                          <Trash2 size={15} />
-                        </button>
-                      </div>
-                    </td>
-                  </tr>
-                ))
-              )}
-            </tbody>
-          </table>
-        </div>
-        {staff.length > 0 && (
-          <div className="p-4 border-t border-admin-border bg-admin-bg-surface">
-            <Pagination currentPage={currentPage} totalPages={totalPages} onPageChange={setCurrentPage} />
+      <DataTable
+        data={staff}
+        isLoading={loading}
+        skeletonRows={6}
+        skeletonCols={5}
+        keyExtractor={(u) => u.id}
+        columns={[
+          {
+            key: 'name',
+            header: 'Staff',
+            width: 'w-[28%]',
+            cell: (u) => (
+              <div className="flex items-center gap-2.5 min-w-0">
+                <div className="w-7 h-7 shrink-0 rounded-full bg-admin-accent-dim text-admin-accent border border-admin-accent/20 flex items-center justify-center font-bold text-xs">
+                  {u.name[0]?.toUpperCase() || 'U'}
+                </div>
+                <div className="min-w-0">
+                  <div className="font-semibold text-admin-text-primary truncate" title={u.name}>
+                    {u.name}
+                  </div>
+                  <div className="text-xs text-admin-text-muted lg:hidden truncate" title={u.email}>
+                    {u.email}
+                  </div>
+                </div>
+              </div>
+            ),
+          },
+          {
+            key: 'contact',
+            header: 'Contact',
+            width: 'w-[24%]',
+            hideBelow: 'lg',
+            cell: (u) => (
+              <div className="min-w-0">
+                <div className="text-admin-text-primary text-xs font-medium truncate" title={u.email}>
+                  {u.email}
+                </div>
+                <div className="text-xs text-admin-text-muted truncate">{u.phone || 'No phone'}</div>
+              </div>
+            ),
+          },
+          {
+            key: 'role',
+            header: 'Role',
+            width: 'w-[12%]',
+            cell: (u) => (
+              <span className="inline-block px-2 py-0.5 rounded-full bg-admin-bg-subtle text-admin-text-secondary border border-admin-border text-xs font-medium capitalize">
+                {u.role}
+              </span>
+            ),
+          },
+          {
+            key: 'status',
+            header: 'Status',
+            width: 'w-[11%]',
+            cell: (u) =>
+              u.is_active ? <Badge variant="success">Active</Badge> : <Badge variant="warning">Inactive</Badge>,
+          },
+          {
+            key: 'joined',
+            header: 'Joined',
+            width: 'w-[11%]',
+            hideBelow: 'xl',
+            cell: (u) => <span className="text-admin-text-muted text-xs">{formatDate(u.created_at)}</span>,
+          },
+          {
+            key: 'actions',
+            header: 'Actions',
+            width: 'w-[18%]',
+            align: 'right',
+            cell: (u) => renderStaffActions(u),
+          },
+        ]}
+        emptyState={
+          <EmptyState
+            icon={<Users size={48} />}
+            heading="No staff members found"
+            subtext="Try adjusting your filters or search."
+            asCard={false}
+          />
+        }
+        renderMobileCard={(u) => (
+          <div className="space-y-2.5 min-w-0">
+            <div className="flex items-start justify-between gap-2 min-w-0">
+              <div className="flex items-center gap-2.5 min-w-0">
+                <div className="w-8 h-8 shrink-0 rounded-full bg-admin-accent-dim text-admin-accent border border-admin-accent/20 flex items-center justify-center font-bold text-xs">
+                  {u.name[0]?.toUpperCase() || 'U'}
+                </div>
+                <div className="min-w-0">
+                  <p className="font-semibold text-sm text-admin-text-primary truncate">{u.name}</p>
+                  <p className="text-xs text-admin-text-muted truncate">{u.email}</p>
+                  <p className="text-xs text-admin-text-muted truncate">{u.phone || 'No phone'}</p>
+                </div>
+              </div>
+              <div className="flex flex-col items-end gap-1 shrink-0">
+                {u.is_active ? <Badge variant="success">Active</Badge> : <Badge variant="warning">Inactive</Badge>}
+                <span className="text-[11px] capitalize text-admin-text-secondary">{u.role}</span>
+              </div>
+            </div>
+            <div className="flex items-center justify-between pt-1 border-t border-admin-border/60">
+              <span className="text-[11px] text-admin-text-muted">Joined {formatDate(u.created_at)}</span>
+              {renderStaffActions(u)}
+            </div>
           </div>
         )}
-      </Card>
-      )}
+        footer={
+          staff.length > 0 ? (
+            <Pagination currentPage={currentPage} totalPages={totalPages} onPageChange={setCurrentPage} />
+          ) : undefined
+        }
+      />
+
+
 
       {confirmModal?.isOpen && (
         <ConfirmationModal
