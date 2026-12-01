@@ -238,8 +238,9 @@ export function formatWhatsAppDateTime(dateInput?: Date | string | null): string
  */
 export function normalizePhoneForWhatsApp(input?: string | null): string | null {
   if (!input || typeof input !== 'string') return null;
-  const digits = input.replace(/\D/g, '');
+  let digits = input.replace(/\D/g, '');
   if (!digits) return null;
+  if (digits.startsWith('00')) digits = digits.slice(2);
 
   // 10-digit Indian mobile (6–9 prefix)
   if (digits.length === 10 && /^[6-9]/.test(digits)) {

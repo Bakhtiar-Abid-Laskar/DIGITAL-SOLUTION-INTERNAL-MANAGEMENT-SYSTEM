@@ -57,8 +57,8 @@ Set via `npx supabase secrets set` — never commit these to code.
 |---|---|---|
 | `SUPABASE_URL` | 🔒 Backend-only | Supabase project URL |
 | `SUPABASE_SERVICE_ROLE_KEY` | 🔒 Backend-only | Full DB access, bypasses RLS |
-| `WHATSAPP_ACCESS_TOKEN` | 🔒 Backend-only | Meta system user access token |
-| `WHATSAPP_PHONE_NUMBER_ID` | 🔒 Backend-only | Meta registered phone number ID |
+| `WA_GATEWAY_URL` | 🔒 Backend-only | Base URL of the single-instance `wa-gateway` Baileys service (used by `admin-panel` API routes) |
+| `WA_GATEWAY_SECRET` | 🔒 Backend-only | Shared secret (`x-gateway-secret`) between `admin-panel` Next.js API routes and `wa-gateway` |
 | `RESEND_API_KEY` | 🔒 Backend-only | Resend email API key |
 | `RESEND_FROM_EMAIL` | 🔒 Backend-only | Verified email sender address |
 | `WEBHOOK_SECRET` | 🔒 Backend-only | Optional shared secret for database webhook validation |
@@ -70,9 +70,9 @@ Set via `npx supabase secrets set` — never commit these to code.
 npx supabase secrets set SUPABASE_URL=https://your-project.supabase.co --project-ref <ref>
 npx supabase secrets set SUPABASE_SERVICE_ROLE_KEY=<key> --project-ref <ref>
 
-# Required for notification functions (Meta WhatsApp Cloud API)
-npx supabase secrets set WHATSAPP_ACCESS_TOKEN=<token> --project-ref <ref>
-npx supabase secrets set WHATSAPP_PHONE_NUMBER_ID=<id> --project-ref <ref>
+# WhatsApp Baileys Gateway (`wa-gateway` + `admin-panel` Vercel server env)
+# Set WA_GATEWAY_URL and WA_GATEWAY_SECRET in Vercel (server-side, never NEXT_PUBLIC_)
+# Optionally set NEXT_PUBLIC_WA_GATEWAY_URL in Vercel for live Socket.IO QR updates.
 
 # Required for invoice email function (Resend)
 npx supabase secrets set RESEND_API_KEY=<key> --project-ref <ref>
@@ -104,9 +104,9 @@ NEXT_PUBLIC_SUPABASE_ANON_KEY=your-anon-key-here
 
 | Variable | Where It Belongs |
 |---|---|
-| `SUPABASE_SERVICE_ROLE_KEY` | Supabase Edge Functions only |
-| `WHATSAPP_ACCESS_TOKEN` | Supabase Edge Functions only |
-| `WHATSAPP_PHONE_NUMBER_ID` | Supabase Edge Functions only |
+| `SUPABASE_SERVICE_ROLE_KEY` | Supabase Edge Functions & `wa-gateway` only |
+| `WA_GATEWAY_SECRET` | `admin-panel` server routes & `wa-gateway` only |
+| `WA_GATEWAY_URL` | `admin-panel` server routes only |
 | `RESEND_API_KEY` | Supabase Edge Functions only |
 | `WEBHOOK_SECRET` | Supabase Edge Functions only |
 

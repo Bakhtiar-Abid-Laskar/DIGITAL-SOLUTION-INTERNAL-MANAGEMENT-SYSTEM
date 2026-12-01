@@ -3,10 +3,41 @@ import { serve } from "https://deno.land/std@0.168.0/http/server.ts"
 // @ts-ignore
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.45.4'
 import { sendPushNotification, authorizeEdgeRequest } from '../_shared/notifications.ts'
-import { sendCustomerWhatsApp } from '../_shared/whatsappClient.ts'
+import { queueCustomerWhatsApp } from '../_shared/whatsappOutbox.ts'
 import { buildWhatsAppMessage, WhatsAppEventType } from '../_shared/whatsappTemplates.ts'
 
 declare const Deno: any;
+
+function getFinancialYearIst(dateInput: Date | string): string {
+  const d = typeof dateInput === 'string' ? new Date(dateInput) : dateInput;
+  const validDate = d && !isNaN(d.getTime()) ? d : new Date();
+  let year: number;
+  let month: number;
+  try {
+    const parts = new Intl.DateTimeFormat('en-US', {
+      timeZone: 'Asia/Kolkata',
+      year: 'numeric',
+      month: 'numeric',
+    }).formatToParts(validDate);
+    year = Number(parts.find((p) => p.type === 'year')?.value);
+    month = Number(parts.find((p) => p.type === 'month')?.value);
+    if (!year || !month) throw new Error('Date parts unavailable');
+  } catch {
+    year = validDate.getFullYear();
+    month = validDate.getMonth() + 1;
+  }
+  if (month >= 4) return `${year}-${String(year + 1).slice(-2)}`;
+  return `${year - 1}-${String(year).slice(-2)}`;
+}
+
+function formatInvoiceCodeForDisplay(storedCode: string, invoiceDate?: string): string {
+  if (!storedCode) return storedCode;
+  if (/^DS\/\d{4}-\d{2}\/\d{4,}(-R\d+)?$/i.test(storedCode)) return storedCode;
+  const m = storedCode.match(/^INV-(\d{4})-(\d{4,})(-R\d+)?$/i);
+  if (!m) return storedCode;
+  const fy = getFinancialYearIst(invoiceDate || `${m[1]}-06-01T00:00:00Z`);
+  return `DS/${fy}/${m[2]}${m[3] || ''}`;
+}
 
 serve(async (req: Request) => {
   try {
@@ -169,16 +200,81 @@ serve(async (req: Request) => {
             reviewUrl,
           });
 
-          await sendCustomerWhatsApp(supabase, {
+          await queueCustomerWhatsApp(supabase, {
             phone: record.customer_contact,
             customerName: record.customer_name,
             eventType: 'SALE_CREATED',
             messageText: saleMsg,
             saleId: record.id,
+            dedupeKey: `sale_created:${record.id}`,
           });
         }
 
         return new Response(JSON.stringify({ success: true, message: 'Sale notification processed' }), {
+          headers: { 'Content-Type': 'application/json' },
+          status: 200,
+        });
+      }
+    }
+
+    // ── 4B. INVOICE MARKED AS PAID (Auto-queue PDF via Baileys outbox) ────────
+    if (payload.table === 'invoices') {
+      const record = payload.record;
+      const oldRecord = payload.old_record;
+      const newStatus = String(record?.status || '').toLowerCase();
+      const oldStatus = String(oldRecord?.status || '').toLowerCase();
+
+      if (record?.id && newStatus === 'paid' && (payload.type === 'INSERT' || oldStatus !== 'paid')) {
+        const { data: inv } = await supabase
+          .from('invoices')
+          .select(
+            'id, invoice_code, created_at, job_id, customer_name, customer_contact, subtotal, total_tax, round_off, grand_total, amount_paid, customer:customers(name, phone), job:jobs(job_code, customer_name, customer_contact)'
+          )
+          .eq('id', record.id)
+          .maybeSingle();
+
+        const resolvedName =
+          inv?.customer_name || inv?.customer?.name || inv?.job?.customer_name || record.customer_name || 'Customer';
+        const resolvedPhone =
+          inv?.customer_contact || inv?.customer?.phone || inv?.job?.customer_contact || record.customer_contact;
+
+        if (resolvedPhone) {
+          const displayCode = formatInvoiceCodeForDisplay(
+            inv?.invoice_code || record.invoice_code || '',
+            inv?.created_at || record.created_at
+          );
+          const safeFilenameCode = String(displayCode || inv?.id || record.id).replace(/[/\\:*?"<>|]/g, '-');
+          const grandTotal = Number(inv?.grand_total ?? record.grand_total ?? 0);
+          const amountPaid = Number(inv?.amount_paid ?? record.amount_paid ?? grandTotal);
+          const balanceDue = Math.max(0, grandTotal - amountPaid);
+
+          const caption = buildWhatsAppMessage(WhatsAppEventType.INVOICE_READY, {
+            customerName: resolvedName,
+            invoiceCode: displayCode,
+            jobCode: inv?.job?.job_code || undefined,
+            invoiceDate: inv?.created_at || record.created_at,
+            subtotal: inv?.subtotal ?? record.subtotal,
+            taxAmount: inv?.total_tax ?? record.total_tax,
+            roundOff: inv?.round_off ?? record.round_off,
+            grandTotal,
+            amountPaid,
+            balanceDue,
+          });
+
+          await queueCustomerWhatsApp(supabase, {
+            phone: resolvedPhone,
+            customerName: resolvedName,
+            eventType: 'INVOICE_PDF',
+            messageText: caption,
+            invoiceId: record.id,
+            jobId: inv?.job_id || record.job_id || undefined,
+            attachmentName: `${safeFilenameCode}.pdf`,
+            attachmentMimetype: 'application/pdf',
+            dedupeKey: `invoice_paid:${record.id}`,
+          });
+        }
+
+        return new Response(JSON.stringify({ success: true, message: 'Paid invoice PDF queued' }), {
           headers: { 'Content-Type': 'application/json' },
           status: 200,
         });
@@ -200,6 +296,7 @@ serve(async (req: Request) => {
         grandTotal,
         amountPaid,
         balanceDue,
+        invoiceId: rawInvoiceId,
         jobId,
         saleId,
       } = payload;
@@ -211,9 +308,28 @@ serve(async (req: Request) => {
         });
       }
 
+      let resolvedInvoiceId: string | undefined = rawInvoiceId || undefined;
+      if (!resolvedInvoiceId && jobId) {
+        const { data: latestInv } = await supabase
+          .from('invoices')
+          .select('id')
+          .eq('job_id', jobId)
+          .not('status', 'in', '("cancelled","amended")')
+          .order('created_at', { ascending: false })
+          .limit(1)
+          .maybeSingle();
+        if (latestInv?.id) {
+          resolvedInvoiceId = latestInv.id;
+        }
+      }
+
+      const displayInvoiceCode = invoiceCode
+        ? formatInvoiceCodeForDisplay(String(invoiceCode), invoiceDate)
+        : invoiceCode;
+
       const caption = buildWhatsAppMessage(WhatsAppEventType.INVOICE_READY, {
         customerName,
-        invoiceCode,
+        invoiceCode: displayInvoiceCode,
         jobCode,
         invoiceDate,
         subtotal,
@@ -224,16 +340,20 @@ serve(async (req: Request) => {
         balanceDue,
       });
 
-      const safeFilenameCode = String(invoiceCode || 'Invoice').replace(/[/\\:*?"<>|]/g, '-');
-      const result = await sendCustomerWhatsApp(supabase, {
+      const safeFilenameCode = String(displayInvoiceCode || 'Invoice').replace(/[/\\:*?"<>|]/g, '-');
+      const dedupeBucket = Math.floor(Date.now() / 60000);
+      const result = await queueCustomerWhatsApp(supabase, {
         phone,
         customerName,
         eventType: 'INVOICE_PDF',
         messageText: caption,
-        documentUrl: documentUrl || undefined,
-        documentFilename: `${safeFilenameCode}.pdf`,
+        attachmentUrl: documentUrl || undefined,
+        attachmentName: `${safeFilenameCode}.pdf`,
+        attachmentMimetype: 'application/pdf',
+        invoiceId: resolvedInvoiceId,
         jobId,
         saleId,
+        dedupeKey: `invoice_pdf:${resolvedInvoiceId || jobId || saleId || safeFilenameCode}:${dedupeBucket}`,
       });
 
       return new Response(JSON.stringify(result), {
@@ -261,13 +381,16 @@ serve(async (req: Request) => {
         dueDate,
       });
 
-      const result = await sendCustomerWhatsApp(supabase, {
+      const isTest = String(reference || '').toLowerCase().includes('test');
+      const dedupeBucket = Math.floor(Date.now() / 60000);
+      const result = await queueCustomerWhatsApp(supabase, {
         phone,
         customerName,
-        eventType: 'PAYMENT_PENDING',
+        eventType: isTest ? 'TEST_MESSAGE' : 'PAYMENT_PENDING',
         messageText: reminderMsg,
         jobId,
         saleId,
+        dedupeKey: isTest ? null : `payment_pending:${jobId || saleId || reference || phone}:${dedupeBucket}`,
       });
 
       return new Response(JSON.stringify(result), {

@@ -423,7 +423,7 @@ function buildSvgPage(
 ): string {
   const {
     invoiceNo, invoiceDate, customerName, customerAddress,
-    customerPhone, customerEmail, customerGstin,
+    customerPhone, customerEmail, customerGstin, deviceSerialNumber,
     totals,
   } = input;
 
@@ -444,6 +444,7 @@ function buildSvgPage(
   const clientEmail   = x(customerEmail || '');
   // GSTIN: show value or blank — label is always shown (fixed position in SVG)
   const clientGstin   = x(customerGstin || '—');
+  const deviceSerialNo = deviceSerialNumber ? x(trunc(deviceSerialNumber, 36)) : '';
 
   const subtotalTxt  = x(formatINR(totals.subtotal));
   const discountTxt  = x(totals.discount > 0 ? `- ${formatINR(totals.discount)}` : '—');
@@ -624,6 +625,7 @@ function buildSvgPage(
   <text id="client-contact" x="63" y="248" font-family="Inter, Roboto, 'Noto Sans', 'Segoe UI', Arial, sans-serif" font-size="10.5" fill="#5a5f6e">Ph: ${clientPhone}  |  ${clientEmail}</text>
   <text id="client-gstin-label" x="420" y="214" font-family="Inter, Roboto, 'Noto Sans', 'Segoe UI', Arial, sans-serif" font-size="10.5" font-weight="700" fill="#0b1f6b">GSTIN</text>
   <text id="client-gstin-value" x="420" y="230" font-family="Inter, Roboto, 'Noto Sans', 'Segoe UI', Arial, sans-serif" font-size="11.5" font-weight="700" fill="#1a1a1a">${clientGstin}</text>
+  ${deviceSerialNo ? `<text id="device-serial" x="420" y="248" font-family="Inter, Roboto, 'Noto Sans', 'Segoe UI', Arial, sans-serif" font-size="10.5" fill="#5a5f6e">Device S/N: <tspan font-weight="700" fill="#1a1a1a">${deviceSerialNo}</tspan></text>` : ''}
   ` : `
   <!-- Continuation page header note -->
   <text x="397" y="80" font-family="Inter, Roboto, 'Noto Sans', 'Segoe UI', Arial, sans-serif" font-size="14" font-weight="800" fill="#0b1f6b" text-anchor="middle">${companyName}</text>

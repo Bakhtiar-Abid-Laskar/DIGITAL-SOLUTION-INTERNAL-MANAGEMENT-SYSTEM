@@ -10,7 +10,3 @@ entrypoint = "./functions/admin-delete-user/index.ts"
 # For example, if you want to serve static HTML pages in your function:
 # static_files = [ "./functions/admin-delete-user/*.html" ]
 
-[functions.whatsapp-webhook]
-enabled = true
-verify_jwt = false
-entrypoint = "./functions/whatsapp-webhook/index.ts"

@@ -3,7 +3,7 @@ import { serve } from "https://deno.land/std@0.168.0/http/server.ts"
 // @ts-ignore
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.45.4'
 import { sendPushNotification, authorizeEdgeRequest } from '../_shared/notifications.ts'
-import { sendCustomerWhatsApp } from '../_shared/whatsappClient.ts'
+import { queueCustomerWhatsApp } from '../_shared/whatsappOutbox.ts'
 import { buildWhatsAppMessage, WhatsAppEventType } from '../_shared/whatsappTemplates.ts'
 
 declare const Deno: any;
@@ -129,9 +129,10 @@ serve(async (req: Request) => {
           }))
         }
 
-        // 3. Automated Customer WhatsApp Notifications
+        // 3. Automated Customer WhatsApp Notifications (never staff)
         if (newJob.customer_contact) {
           const deviceLabel = newJob.device_type_id || newJob.device_type;
+          const changeStamp = newJob.status_changed_at || newJob.updated_at || '';
 
           if (newJob.status === 'Completed') {
             // Check if an invoice exists to include bill total and balance due
@@ -160,16 +161,17 @@ serve(async (req: Request) => {
               balanceDue,
             });
 
-            await sendCustomerWhatsApp(supabase, {
+            await queueCustomerWhatsApp(supabase, {
               phone: newJob.customer_contact,
               customerName: newJob.customer_name,
               eventType: 'JOB_COMPLETED',
               messageText: readyMsg,
               jobId: newJob.id,
+              dedupeKey: `job_completed:${newJob.id}:${newJob.completed_at || changeStamp}`,
             });
 
           } else if (newJob.status === 'Delivered') {
-            // Customer collected device -> Send Google Form Review Link
+            // Customer collected device -> Queue Google Form Review Link (respects quiet hours)
             let reviewUrl: string | undefined;
             try {
               const { data: ws } = await supabase
@@ -190,12 +192,13 @@ serve(async (req: Request) => {
               reviewUrl,
             });
 
-            await sendCustomerWhatsApp(supabase, {
+            await queueCustomerWhatsApp(supabase, {
               phone: newJob.customer_contact,
               customerName: newJob.customer_name,
               eventType: 'REVIEW_REQUEST',
               messageText: reviewMsg,
               jobId: newJob.id,
+              dedupeKey: `job_review:${newJob.id}`,
             });
 
           } else if (newJob.status === 'Waiting for Materials') {
@@ -205,12 +208,13 @@ serve(async (req: Request) => {
               device: deviceLabel,
             });
 
-            await sendCustomerWhatsApp(supabase, {
+            await queueCustomerWhatsApp(supabase, {
               phone: newJob.customer_contact,
               customerName: newJob.customer_name,
               eventType: 'JOB_STATUS_CHANGED',
               messageText: partsMsg,
               jobId: newJob.id,
+              dedupeKey: `job_status:${newJob.id}:Waiting for Materials:${changeStamp}`,
             });
 
           } else if (newJob.status === 'In Progress') {
@@ -220,12 +224,13 @@ serve(async (req: Request) => {
               device: deviceLabel,
             });
 
-            await sendCustomerWhatsApp(supabase, {
+            await queueCustomerWhatsApp(supabase, {
               phone: newJob.customer_contact,
               customerName: newJob.customer_name,
               eventType: 'JOB_STATUS_CHANGED',
               messageText: progressMsg,
               jobId: newJob.id,
+              dedupeKey: `job_status:${newJob.id}:In Progress:${changeStamp}`,
             });
           }
         }

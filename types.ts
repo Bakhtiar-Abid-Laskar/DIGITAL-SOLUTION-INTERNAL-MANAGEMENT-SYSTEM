@@ -2111,34 +2111,49 @@ export type Database = {
       }
       whatsapp_settings: {
         Row: {
-          account_sid: string | null
-          auth_token_enc: string | null
-          from_number: string | null
+          google_review_url: string | null
           id: string
           is_active: boolean | null
+          notify_device_delivered: boolean | null
+          notify_invoice_pdf: boolean | null
+          notify_job_completed: boolean | null
+          notify_job_created: boolean | null
+          notify_job_status_changed: boolean | null
+          notify_payment_pending: boolean | null
+          notify_review_link: boolean | null
+          notify_sale_created: boolean | null
           provider: string
           updated_at: string | null
-          webhook_url: string | null
         }
         Insert: {
-          account_sid?: string | null
-          auth_token_enc?: string | null
-          from_number?: string | null
+          google_review_url?: string | null
           id?: string
           is_active?: boolean | null
+          notify_device_delivered?: boolean | null
+          notify_invoice_pdf?: boolean | null
+          notify_job_completed?: boolean | null
+          notify_job_created?: boolean | null
+          notify_job_status_changed?: boolean | null
+          notify_payment_pending?: boolean | null
+          notify_review_link?: boolean | null
+          notify_sale_created?: boolean | null
           provider?: string
           updated_at?: string | null
-          webhook_url?: string | null
         }
         Update: {
-          account_sid?: string | null
-          auth_token_enc?: string | null
-          from_number?: string | null
+          google_review_url?: string | null
           id?: string
           is_active?: boolean | null
+          notify_device_delivered?: boolean | null
+          notify_invoice_pdf?: boolean | null
+          notify_job_completed?: boolean | null
+          notify_job_created?: boolean | null
+          notify_job_status_changed?: boolean | null
+          notify_payment_pending?: boolean | null
+          notify_review_link?: boolean | null
+          notify_sale_created?: boolean | null
           provider?: string
           updated_at?: string | null
-          webhook_url?: string | null
         }
         Relationships: []
       }

@@ -1,0 +1,133 @@
+import crypto from 'node:crypto';
+import fs from 'node:fs';
+import path from 'node:path';
+
+export const DEFAULT_TENANT_ID = 'default';
+
+/**
+ * Sanitizes a tenant identifier so it can never escape the sessions directory.
+ */
+export function sanitizeTenantId(tenantId?: string | null): string {
+  const cleaned = String(tenantId || DEFAULT_TENANT_ID).replace(/[^a-zA-Z0-9_-]/g, '');
+  if (!cleaned) {
+    throw new Error('Invalid tenantId');
+  }
+  return cleaned;
+}
+
+/**
+ * Resolves the auth-state directory for a tenant and guarantees it stays inside sessionsRoot.
+ */
+export function resolveSessionDir(sessionsRoot: string, tenantId: string): string {
+  const safeId = sanitizeTenantId(tenantId);
+  const rootAbs = path.resolve(sessionsRoot);
+  const targetAbs = path.resolve(rootAbs, `session_${safeId}`);
+  if (targetAbs !== rootAbs && !targetAbs.startsWith(rootAbs + path.sep)) {
+    throw new Error('Path traversal rejected for session directory');
+  }
+  return targetAbs;
+}
+
+/**
+ * Checks whether a session directory holds a structurally valid Baileys creds.json.
+ */
+export function hasValidCredsFile(sessionDir: string): boolean {
+  const credsPath = path.join(sessionDir, 'creds.json');
+  if (!fs.existsSync(credsPath)) return false;
+  try {
+    const raw = fs.readFileSync(credsPath, 'utf8');
+    if (!raw || raw.trim().length < 2) return false;
+    const parsed = JSON.parse(raw) as Record<string, unknown>;
+    return Boolean(parsed && typeof parsed === 'object' && (parsed.noiseKey || parsed.signedIdentityKey));
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Reuses the exact phone normalization logic from packages/shared/src/whatsappTemplates.ts.
+ * Output format: E.164 digits without "+" (e.g. "919876543210"), or null if invalid.
+ */
+export function normalizePhoneForWhatsApp(input?: string | null): string | null {
+  if (!input || typeof input !== 'string') return null;
+  let digits = input.replace(/\D/g, '');
+  if (!digits) return null;
+
+  // Strip international 00 prefix (e.g. 00919876543210 -> 919876543210)
+  if (digits.startsWith('00')) {
+    digits = digits.slice(2);
+  }
+
+  // 10-digit Indian mobile (6–9 prefix)
+  if (digits.length === 10 && /^[6-9]/.test(digits)) {
+    return `91${digits}`;
+  }
+
+  // 11-digit starting with 0 (09876543210)
+  if (digits.length === 11 && digits.startsWith('0') && /^[6-9]/.test(digits.slice(1))) {
+    return `91${digits.slice(1)}`;
+  }
+
+  // 12-digit starting with 91 (919876543210)
+  if (digits.length === 12 && digits.startsWith('91') && /^[6-9]/.test(digits.slice(2))) {
+    return digits;
+  }
+
+  // Generic international fallback (11–15 digits, not leading 0)
+  if (digits.length >= 11 && digits.length <= 15 && !digits.startsWith('0')) {
+    return digits;
+  }
+
+  return null;
+}
+
+/**
+ * Converts a phone string into a WhatsApp JID (<digits>@s.whatsapp.net) or null if invalid.
+ */
+export function toWhatsAppJid(input?: string | null): string | null {
+  const digits = normalizePhoneForWhatsApp(input);
+  return digits ? `${digits}@s.whatsapp.net` : null;
+}
+
+/**
+ * Formats an 8-character Baileys pairing code as ABCD-1234.
+ */
+export function formatPairingCode(rawCode: string): string {
+  const clean = String(rawCode || '').replace(/[^a-zA-Z0-9]/g, '').toUpperCase();
+  if (clean.length === 8) {
+    return `${clean.slice(0, 4)}-${clean.slice(4)}`;
+  }
+  return clean;
+}
+
+/**
+ * Constant-time shared-secret comparison; fails closed when either input is missing/empty.
+ */
+export function timingSafeSecretEquals(provided?: string | null, expected?: string | null): boolean {
+  if (!provided || !expected) return false;
+  const a = Buffer.from(provided, 'utf8');
+  const b = Buffer.from(expected, 'utf8');
+  if (a.length === 0 || a.length !== b.length) return false;
+  return crypto.timingSafeEqual(a, b);
+}
+
+/**
+ * Downloads an attachment URL into memory with an explicit timeout.
+ */
+export async function fetchAttachmentBuffer(
+  url: string,
+  timeoutMs = 20000
+): Promise<{ buffer: Buffer; contentType?: string }> {
+  const response = await fetch(url, {
+    signal: AbortSignal.timeout(timeoutMs),
+  });
+  if (!response.ok) {
+    throw new Error(`Failed to fetch attachment (HTTP ${response.status})`);
+  }
+  const arrayBuffer = await response.arrayBuffer();
+  const contentType = response.headers.get('content-type') || undefined;
+  return {
+    buffer: Buffer.from(arrayBuffer),
+    contentType,
+  };
+}

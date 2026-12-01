@@ -3,7 +3,7 @@ import { serve } from "https://deno.land/std@0.168.0/http/server.ts"
 // @ts-ignore
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.45.4'
 import { sendPushNotification, authorizeEdgeRequest } from '../_shared/notifications.ts'
-import { sendCustomerWhatsApp } from '../_shared/whatsappClient.ts'
+import { queueCustomerWhatsApp } from '../_shared/whatsappOutbox.ts'
 import { buildWhatsAppMessage, WhatsAppEventType } from '../_shared/whatsappTemplates.ts'
 
 declare const Deno: any;
@@ -120,7 +120,7 @@ serve(async (req: Request) => {
         }
       }
 
-      // 4. Send Automated WhatsApp Intake Confirmation to Customer
+      // 4. Queue Automated WhatsApp Intake Confirmation to Customer (never staff)
       if (job.customer_contact) {
         const intakeMsg = buildWhatsAppMessage(WhatsAppEventType.JOB_CREATED, {
           customerName: job.customer_name,
@@ -132,12 +132,13 @@ serve(async (req: Request) => {
           advanceAmount: job.advance_amount,
         });
 
-        await sendCustomerWhatsApp(supabase, {
+        await queueCustomerWhatsApp(supabase, {
           phone: job.customer_contact,
           customerName: job.customer_name,
           eventType: 'JOB_CREATED',
           messageText: intakeMsg,
           jobId: job.id,
+          dedupeKey: `job_created:${job.id}`,
         });
       }
 
