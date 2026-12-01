@@ -13,6 +13,7 @@ DROP TRIGGER IF EXISTS trigger_whatsapp_sale_created ON public.sales;
 DROP TRIGGER IF EXISTS trigger_whatsapp_invoice_generated ON public.invoices;
 DROP TRIGGER IF EXISTS trigger_whatsapp_payment_received ON public.invoices;
 
-DROP FUNCTION IF EXISTS public.invoke_whatsapp_webhook();
+-- Drop function with CASCADE to also clear any legacy trigger attached to `billing` / `billing_legacy`
+DROP FUNCTION IF EXISTS public.invoke_whatsapp_webhook() CASCADE;
 
 NOTIFY pgrst, 'reload schema';
