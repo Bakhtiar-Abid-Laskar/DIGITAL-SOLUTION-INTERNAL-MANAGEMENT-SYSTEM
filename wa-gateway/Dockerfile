@@ -31,7 +31,6 @@ RUN npm ci --omit=dev
 COPY --from=builder /app/dist ./dist
 
 RUN mkdir -p /data/.wa_sessions
-VOLUME ["/data/.wa_sessions"]
 
 EXPOSE 4000
 
