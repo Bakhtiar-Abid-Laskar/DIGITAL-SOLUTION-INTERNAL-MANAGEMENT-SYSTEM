@@ -64,7 +64,11 @@ app.use((req: Request, res: Response, next: NextFunction) => {
 });
 
 app.get('/health', (_req: Request, res: Response) => {
-  res.status(200).json({ ok: true, service: 'wa-gateway' });
+  res.status(200).json({
+    ok: true,
+    service: 'wa-gateway',
+    commit: process.env.RAILWAY_GIT_COMMIT_SHA?.slice(0, 7) || null,
+  });
 });
 
 // Shared-secret authentication on every endpoint below

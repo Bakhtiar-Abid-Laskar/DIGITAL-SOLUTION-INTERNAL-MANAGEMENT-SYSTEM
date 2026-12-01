@@ -325,7 +325,7 @@ export class WhatsAppService {
   ): Promise<void> {
     const { connection, lastDisconnect, qr } = update;
 
-    if (qr) {
+    if (qr && record.status !== 'CODE_READY') {
       try {
         const qrDataUrl = await QRCode.toDataURL(qr);
         this.clearWatchdog(record);
@@ -334,6 +334,7 @@ export class WhatsAppService {
         record.pairingCode = null;
         record.lastError = null;
         record.updatedAt = new Date().toISOString();
+        console.info(`[wa-gateway] QR ready for "${record.tenantId}"`);
         this.emitStatus(record);
         this.emitter?.emitQr(record.tenantId, qrDataUrl);
       } catch (err) {
@@ -346,6 +347,7 @@ export class WhatsAppService {
         record.status = 'AUTHENTICATING';
         record.qrDataUrl = null;
         record.updatedAt = new Date().toISOString();
+        console.info(`[wa-gateway] Authenticating session "${record.tenantId}"`);
         this.startWatchdog(record);
         this.emitStatus(record);
       }
@@ -359,6 +361,7 @@ export class WhatsAppService {
       record.pairingCode = null;
       record.lastError = null;
       record.updatedAt = new Date().toISOString();
+      console.info(`[wa-gateway] Session "${record.tenantId}" CONNECTED`);
       this.emitter?.emitAuthenticated(record.tenantId, phone);
       this.emitter?.emitReady(record.tenantId, phone);
       this.emitStatus(record);
@@ -366,6 +369,7 @@ export class WhatsAppService {
     } else if (connection === 'close') {
       this.clearWatchdog(record);
       const statusCode = this.extractStatusCode(lastDisconnect?.error);
+      console.info(`[wa-gateway] Session "${record.tenantId}" closed (code=${statusCode ?? 'unknown'})`);
 
       if (statusCode === DisconnectReason.restartRequired) {
         this.closeSocketSafely(record.sock);
