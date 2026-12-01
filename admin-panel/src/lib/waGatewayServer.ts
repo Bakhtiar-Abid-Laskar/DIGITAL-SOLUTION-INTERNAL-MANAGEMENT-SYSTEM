@@ -119,7 +119,7 @@ export async function proxyWaGateway(
       },
       body: method === 'POST' ? JSON.stringify(body ?? {}) : undefined,
       cache: 'no-store',
-      signal: AbortSignal.timeout(12_000),
+      signal: AbortSignal.timeout(20_000),
     });
 
     const data = (await res.json().catch(() => ({}))) as Record<string, unknown>;

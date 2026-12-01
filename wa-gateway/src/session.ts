@@ -177,18 +177,38 @@ export class WhatsAppService {
       return existingLock;
     }
 
-    const promise = this.doInitializeSession(safeId, forceNew).finally(() => {
+    const promise = this.doInitializeSession(safeId, { forceNew }).finally(() => {
       this.initLocks.delete(safeId);
     });
     this.initLocks.set(safeId, promise);
     return promise;
   }
 
-  private async doInitializeSession(safeId: string, forceNew: boolean): Promise<SessionStatusPayload> {
+  private async runSerializedInit(
+    safeId: string,
+    options: { forceNew: boolean; bypassGuard?: boolean; preserveDir?: boolean }
+  ): Promise<SessionStatusPayload> {
+    const existingLock = this.initLocks.get(safeId);
+    if (existingLock) {
+      await existingLock.catch(() => undefined);
+    }
+
+    const promise = this.doInitializeSession(safeId, options).finally(() => {
+      this.initLocks.delete(safeId);
+    });
+    this.initLocks.set(safeId, promise);
+    return promise;
+  }
+
+  private async doInitializeSession(
+    safeId: string,
+    options: { forceNew: boolean; bypassGuard?: boolean; preserveDir?: boolean }
+  ): Promise<SessionStatusPayload> {
+    const { forceNew, bypassGuard = false, preserveDir = false } = options;
     const sessionDir = resolveSessionDir(this.sessionsRoot, safeId);
     const current = this.sessions.get(safeId);
 
-    if (!forceNew && current) {
+    if (!forceNew && !bypassGuard && current) {
       if (
         current.status === 'CONNECTED' ||
         current.status === 'QR_READY' ||
@@ -206,7 +226,8 @@ export class WhatsAppService {
     }
 
     // Clear unregistered or explicitly forced auth state before starting a new handshake
-    if (forceNew || !hasValidCredsFile(sessionDir)) {
+    // (never wipe during an in-flight 515 restartRequired reconnect where preserveDir=true)
+    if (!preserveDir && (forceNew || !hasValidCredsFile(sessionDir))) {
       fs.rmSync(sessionDir, { recursive: true, force: true });
     }
     fs.mkdirSync(sessionDir, { recursive: true });
@@ -333,12 +354,23 @@ export class WhatsAppService {
       const statusCode = this.extractStatusCode(lastDisconnect?.error);
 
       if (statusCode === DisconnectReason.restartRequired) {
-        record.status = 'INITIALIZING';
+        this.closeSocketSafely(record.sock);
+        record.sock = null;
+        record.status = 'AUTHENTICATING';
+        record.qrDataUrl = null;
+        record.pairingCode = null;
         record.lastError = null;
         record.updatedAt = new Date().toISOString();
+        this.startWatchdog(record);
         this.emitStatus(record);
         record.reconnectTimer = setTimeout(() => {
-          void this.initializeSession(record.tenantId, false);
+          void this.runSerializedInit(record.tenantId, {
+            forceNew: false,
+            bypassGuard: true,
+            preserveDir: true,
+          }).catch((err) => {
+            console.error('[wa-gateway] 515 restart reconnect error:', (err as Error).message);
+          });
         }, RESTART_DELAY_MS);
         return;
       }
@@ -397,35 +429,49 @@ export class WhatsAppService {
       return this.toPayload(record);
     }
 
-    // Start a clean session if not running or already FAILED/DISCONNECTED
-    if (!record || record.status === 'FAILED' || record.status === 'DISCONNECTED' || !record.sock) {
-      await this.initializeSession(safeId, false);
-      record = this.sessions.get(safeId);
-    }
+    // Start a clean session so the Noise/WebSocket handshake is open before requestPairingCode
+    await this.runSerializedInit(safeId, { forceNew: true, bypassGuard: true });
+    record = this.sessions.get(safeId);
 
-    // Wait briefly up to 5s for sock initialization if fetchLatestWaWebVersion is running
-    const waitDeadline = Date.now() + 5000;
-    while (record && !record.sock && Date.now() < waitDeadline) {
+    // Wait up to 12s for Noise handshake (QR_READY means socket completed hello & server is ready for IQ stanzas)
+    const waitDeadline = Date.now() + 12_000;
+    while (
+      record &&
+      record.status !== 'QR_READY' &&
+      record.status !== 'FAILED' &&
+      record.status !== 'DISCONNECTED' &&
+      record.status !== 'CONNECTED' &&
+      Date.now() < waitDeadline
+    ) {
       await new Promise((r) => setTimeout(r, 150));
       record = this.sessions.get(safeId);
     }
 
-    if (!record?.sock) {
-      throw new Error('WhatsApp socket is not ready for pairing');
+    if (record?.status === 'CONNECTED') {
+      return this.toPayload(record);
     }
 
-    const rawCode = await record.sock.requestPairingCode(digits);
-    const formatted = formatPairingCode(rawCode);
+    if (!record?.sock || record.status === 'FAILED' || record.status === 'DISCONNECTED') {
+      throw new Error(record?.lastError || 'WhatsApp socket is not ready for pairing');
+    }
 
-    this.clearWatchdog(record);
-    record.status = 'CODE_READY';
-    record.pairingCode = formatted;
-    record.qrDataUrl = null;
-    record.lastError = null;
-    record.updatedAt = new Date().toISOString();
-    this.emitStatus(record);
+    try {
+      const rawCode = await record.sock.requestPairingCode(digits);
+      const formatted = formatPairingCode(rawCode);
 
-    return this.toPayload(record);
+      this.clearWatchdog(record);
+      record.status = 'CODE_READY';
+      record.pairingCode = formatted;
+      record.qrDataUrl = null;
+      record.lastError = null;
+      record.updatedAt = new Date().toISOString();
+      this.emitStatus(record);
+
+      return this.toPayload(record);
+    } catch (err) {
+      console.error(`[wa-gateway] requestPairingCode error for "${safeId}":`, (err as Error).message);
+      throw err;
+    }
   }
 
   /**
