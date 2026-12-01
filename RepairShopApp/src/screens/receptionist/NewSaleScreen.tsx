@@ -150,21 +150,22 @@ export default function NewSaleScreen() {
       void (async () => {
         try {
           const { data, error } = await supabase
-            .from('inventory')
-            .select('id, product_id, quantity_cached, selling_rate, products!inner(name, unit, hsn_sac)')
-            .ilike('products.name', `%${searchTerm}%`)
+            .from('inventory_stock_view')
+            .select('id, product_id, name, unit, hsn_sac, quantity, selling_rate')
+            .ilike('name', `%${searchTerm}%`)
+            .order('name', { ascending: true })
             .limit(8);
           if (!isCurrent) return;
           if (error) { setInventorySuggestions([]); return; }
           const mapped = (data || []).map((row: any) => ({
             id: row.id,
             product_id: row.product_id,
-            item_name: row.products?.name || 'Unknown',
-            quantity: row.quantity_cached,
-            selling_rate: row.selling_rate,
-            unit: row.products?.unit,
-            hsn_sac: row.products?.hsn_sac,
-          })).sort((a, b) => a.item_name.localeCompare(b.item_name));
+            item_name: row.name || 'Unknown',
+            quantity: Number(row.quantity ?? 0),
+            selling_rate: Number(row.selling_rate ?? 0),
+            unit: row.unit,
+            hsn_sac: row.hsn_sac,
+          }));
           setInventorySuggestions(mapped as InventorySuggestion[]);
         } finally {
           if (isCurrent) setInventoryLoading(false);

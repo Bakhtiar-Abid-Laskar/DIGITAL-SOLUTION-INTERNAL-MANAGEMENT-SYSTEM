@@ -3,7 +3,15 @@
 import { useEffect, useState, useCallback } from "react";
 import { useSearchParams } from "next/navigation";
 import { supabase } from "@/lib/supabase";
-import { InventoryWithProduct, useDebounceValue, formatCurrency } from '@repairshop/shared';
+import {
+  InventoryStockViewRow,
+  InventorySummaryCounts,
+  EMPTY_INVENTORY_SUMMARY,
+  inventoryViewRowToWithProduct,
+  parseInventorySummary,
+  useDebounceValue,
+  formatCurrency,
+} from '@repairshop/shared';
 import { Plus, Edit2, Trash2, AlertTriangle, Package, PlusCircle, History, Layers, Tag } from "lucide-react";
 import dynamic from "next/dynamic";
 
@@ -42,10 +50,14 @@ import { useToast } from "@/components/common/ToastProvider";
 import { Pagination } from "@/components/common/Pagination";
 import { formatDate } from "@/utils/formatDate";
 
+type StockFilter = 'all' | 'low_stock' | 'out_of_stock';
+
 export default function InventoryPage() {
   const searchParams = useSearchParams();
   const [activeTab, setActiveTab] = useState<'inventory' | 'purchases'>('inventory');
-  const [inventory, setInventory] = useState<InventoryWithProduct[]>([]);
+  const [stockFilter, setStockFilter] = useState<StockFilter>('all');
+  const [inventory, setInventory] = useState<InventoryStockViewRow[]>([]);
+  const [summary, setSummary] = useState<InventorySummaryCounts>(EMPTY_INVENTORY_SUMMARY);
   const [loading, setLoading] = useState(true);
   
   const [searchQuery, setSearchQuery] = useState(() => searchParams.get("search") || "");
@@ -53,13 +65,14 @@ export default function InventoryPage() {
 
   const [currentPage, setCurrentPage] = useState(1);
   const [totalPages, setTotalPages] = useState(1);
+  const [purchaseRefreshKey, setPurchaseRefreshKey] = useState(0);
   const PAGE_SIZE = 20;
 
   const [showPurchaseModal, setShowPurchaseModal] = useState(false);
   const [showEditModal, setShowEditModal] = useState(false);
   const [showAddStockModal, setShowAddStockModal] = useState(false);
   const [showSerialModal, setShowSerialModal] = useState(false);
-  const [editingItem, setEditingItem] = useState<InventoryWithProduct | null>(null);
+  const [editingItem, setEditingItem] = useState<InventoryStockViewRow | null>(null);
   
   const { showToast } = useToast();
   const [confirmModal, setConfirmModal] = useState<{
@@ -72,26 +85,38 @@ export default function InventoryPage() {
   const fetchInventory = useCallback(async (cancelled = false) => {
     if (!cancelled) setLoading(true);
     try {
+      const searchTrim = debouncedSearchQuery.trim();
       let query = supabase
-        .from('inventory')
-        .select('*, products!inner(*)', { count: 'exact' })
-        .eq('products.is_active', true)
-        .order('name', { referencedTable: 'products', ascending: true });
+        .from('inventory_stock_view')
+        .select('*', { count: 'exact' })
+        .order('name', { ascending: true });
 
-      if (debouncedSearchQuery) {
-        query = query.or(`name.ilike.%${debouncedSearchQuery}%,sku.ilike.%${debouncedSearchQuery}%`, { referencedTable: 'products' });
+      if (stockFilter === 'low_stock') {
+        query = query.eq('is_low_stock', true);
+      } else if (stockFilter === 'out_of_stock') {
+        query = query.eq('is_out_of_stock', true);
+      }
+
+      if (searchTrim) {
+        query = query.or(`name.ilike.%${searchTrim}%,sku.ilike.%${searchTrim}%`);
       }
 
       const from = (currentPage - 1) * PAGE_SIZE;
       const to = from + PAGE_SIZE - 1;
       query = query.range(from, to);
 
-      const { data, error, count } = await query;
+      const [listRes, summaryRes] = await Promise.all([
+        query,
+        supabase.rpc('get_inventory_summary', { p_search: searchTrim || null }),
+      ]);
         
       if (cancelled) return;
-      if (error) throw error;
-      if (data) setInventory(data as unknown as InventoryWithProduct[]);
-      if (count !== null) setTotalPages(Math.ceil(count / PAGE_SIZE) || 1);
+      if (listRes.error) throw listRes.error;
+      if (summaryRes.error) throw summaryRes.error;
+
+      if (listRes.data) setInventory(listRes.data as InventoryStockViewRow[]);
+      if (listRes.count !== null) setTotalPages(Math.ceil(listRes.count / PAGE_SIZE) || 1);
+      setSummary(parseInventorySummary(summaryRes.data));
     } catch (err: unknown) {
       if (cancelled) return;
       console.error(err);
@@ -99,11 +124,11 @@ export default function InventoryPage() {
     } finally {
       setLoading(false);
     }
-  }, [currentPage, debouncedSearchQuery, showToast]);
+  }, [currentPage, debouncedSearchQuery, stockFilter, showToast]);
 
   useEffect(() => {
     setCurrentPage(1);
-  }, [debouncedSearchQuery]);
+  }, [debouncedSearchQuery, stockFilter]);
 
   useEffect(() => {
     setSearchQuery(searchParams.get("search") || "");
@@ -119,6 +144,10 @@ export default function InventoryPage() {
       })
       .on('postgres_changes', { event: '*', schema: 'public', table: 'products' }, () => {
         fetchInventory();
+      })
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'purchases' }, () => {
+        fetchInventory();
+        setPurchaseRefreshKey((k) => k + 1);
       })
       .subscribe();
 
@@ -151,12 +180,10 @@ export default function InventoryPage() {
     });
   };
 
-  const lowStockCount = inventory.filter(item => item.quantity_cached <= item.low_stock_threshold).length;
-
   const tabs: TabItem[] = [
     {
       id: 'inventory',
-      label: `Current Stock & Items (${inventory.length})`,
+      label: `Current Stock & Items (${summary.total_count})`,
       icon: <Layers size={16} />,
     },
     {
@@ -166,24 +193,24 @@ export default function InventoryPage() {
     },
   ];
 
-  const inventoryColumns: DataTableColumn<InventoryWithProduct>[] = [
+  const inventoryColumns: DataTableColumn<InventoryStockViewRow>[] = [
     {
       key: 'name',
       header: 'Item',
       width: 'w-[28%]',
       cell: (item) => {
-        const isLowStock = item.quantity_cached <= item.low_stock_threshold;
-        const name = item.products?.name || 'Unknown Product';
+        const isAlert = item.needs_reorder;
+        const name = item.name || 'Unknown Product';
         return (
           <div className="min-w-0">
             <div className="flex items-center gap-1.5 min-w-0">
-              {isLowStock && <AlertTriangle size={14} className="text-admin-urgent-fg shrink-0" />}
+              {isAlert && <AlertTriangle size={14} className={item.is_out_of_stock ? "text-admin-danger shrink-0" : "text-admin-urgent-fg shrink-0"} />}
               <span className="font-semibold text-admin-text-primary truncate" title={name}>
                 {name}
               </span>
             </div>
-            <div className="text-xs text-admin-text-muted truncate" title={item.products?.sku || undefined}>
-              {item.products?.sku ? `SKU: ${item.products.sku}` : 'No SKU'} · {item.products?.unit || 'unit'}
+            <div className="text-xs text-admin-text-muted truncate" title={item.sku || undefined}>
+              {item.sku ? `SKU: ${item.sku}` : 'No SKU'} · {item.unit || 'Pcs'}
             </div>
           </div>
         );
@@ -195,8 +222,8 @@ export default function InventoryPage() {
       width: 'w-[12%]',
       hideBelow: 'xl',
       cell: (item) => (
-        <span className="font-mono text-xs text-admin-text-muted block truncate" title={item.products?.sku || '-'}>
-          {item.products?.sku || '-'}
+        <span className="font-mono text-xs text-admin-text-muted block truncate" title={item.sku || '-'}>
+          {item.sku || '-'}
         </span>
       ),
     },
@@ -206,17 +233,15 @@ export default function InventoryPage() {
       width: 'w-[12%]',
       align: 'center',
       cell: (item) => {
-        const isLowStock = item.quantity_cached <= item.low_stock_threshold;
+        const badgeClass = item.is_out_of_stock
+          ? 'bg-admin-danger/10 text-admin-danger border border-admin-danger/30'
+          : item.is_low_stock
+          ? 'bg-admin-urgent-bg text-admin-urgent-fg border border-admin-urgent-fg/20'
+          : 'bg-admin-bg-subtle text-admin-text-primary border border-admin-border';
         return (
           <div className="inline-flex flex-col items-center">
-            <span
-              className={`inline-block px-2 py-0.5 rounded-full text-xs font-bold font-mono ${
-                isLowStock
-                  ? 'bg-admin-urgent-bg text-admin-urgent-fg border border-admin-urgent-fg/20'
-                  : 'bg-admin-bg-subtle text-admin-text-primary border border-admin-border'
-              }`}
-            >
-              {item.quantity_cached}
+            <span className={`inline-block px-2 py-0.5 rounded-full text-xs font-bold font-mono ${badgeClass}`}>
+              {item.quantity}
             </span>
             <span className="text-[11px] text-admin-text-muted xl:hidden mt-0.5">
               Min {item.low_stock_threshold}
@@ -305,7 +330,7 @@ export default function InventoryPage() {
           </button>
           <button
             type="button"
-            onClick={() => handleDelete(item.product_id, item.products?.name)}
+            onClick={() => handleDelete(item.product_id, item.name)}
             className="h-8 w-8 text-admin-text-secondary hover:text-admin-danger hover:bg-admin-urgent-bg/20 rounded-md transition-colors inline-flex items-center justify-center cursor-pointer"
             title="Delete Item"
             aria-label="Delete Item"
@@ -344,24 +369,58 @@ export default function InventoryPage() {
       />
 
       {activeTab === 'purchases' ? (
-        <PurchaseHistoryTab onOpenIntakeModal={() => setShowPurchaseModal(true)} />
+        <PurchaseHistoryTab
+          onOpenIntakeModal={() => setShowPurchaseModal(true)}
+          refreshKey={purchaseRefreshKey}
+        />
       ) : (
         <>
           <SearchFilterBar
             searchQuery={searchQuery}
             onSearchChange={setSearchQuery}
             searchPlaceholder="Search by product name or SKU..."
-            showClearButton={Boolean(searchQuery)}
-            onClearFilters={() => setSearchQuery("")}
+            showClearButton={Boolean(searchQuery || stockFilter !== 'all')}
+            onClearFilters={() => {
+              setSearchQuery("");
+              setStockFilter("all");
+            }}
             actions={
-              lowStockCount > 0 ? (
+              summary.attention_count > 0 ? (
                 <div className="flex items-center gap-2 text-admin-urgent-fg bg-admin-urgent-bg px-3 py-1.5 rounded-lg font-semibold text-xs border border-admin-urgent-fg/20">
                   <AlertTriangle size={14} />
-                  <span>{lowStockCount} items running low</span>
+                  <span>
+                    {summary.attention_count} {summary.attention_count === 1 ? 'item' : 'items'} running low
+                  </span>
                 </div>
               ) : undefined
             }
-          />
+          >
+            <div className="flex flex-wrap items-center gap-1.5">
+              {(
+                [
+                  { id: 'all', label: `All (${summary.total_count})` },
+                  { id: 'low_stock', label: `Low Stock (${summary.low_stock_count})` },
+                  { id: 'out_of_stock', label: `Out of Stock (${summary.out_of_stock_count})` },
+                ] as const
+              ).map((chip) => {
+                const isActive = stockFilter === chip.id;
+                return (
+                  <button
+                    key={chip.id}
+                    type="button"
+                    onClick={() => setStockFilter(chip.id)}
+                    className={`px-3 py-1.5 rounded-lg text-xs font-semibold border transition-colors cursor-pointer ${
+                      isActive
+                        ? 'bg-admin-brand text-white border-admin-brand'
+                        : 'bg-admin-bg-subtle text-admin-text-secondary border-admin-border hover:text-admin-text-primary'
+                    }`}
+                  >
+                    {chip.label}
+                  </button>
+                );
+              })}
+            </div>
+          </SearchFilterBar>
 
           <DataTable
             data={inventory}
@@ -371,7 +430,7 @@ export default function InventoryPage() {
             skeletonRows={6}
             skeletonCols={6}
             rowClassName={(item) =>
-              item.quantity_cached <= item.low_stock_threshold ? 'bg-admin-urgent-bg/10' : undefined
+              item.needs_reorder ? 'bg-admin-urgent-bg/10' : undefined
             }
             emptyState={
               <EmptyState
@@ -387,29 +446,27 @@ export default function InventoryPage() {
               />
             }
             renderMobileCard={(item) => {
-              const isLowStock = item.quantity_cached <= item.low_stock_threshold;
+              const badgeClass = item.is_out_of_stock
+                ? 'bg-admin-danger/10 text-admin-danger border border-admin-danger/30'
+                : item.is_low_stock
+                ? 'bg-admin-urgent-bg text-admin-urgent-fg border border-admin-urgent-fg/20'
+                : 'bg-admin-bg-subtle text-admin-text-primary border border-admin-border';
               return (
                 <div className="space-y-2.5 min-w-0">
                   <div className="flex items-start justify-between gap-2 min-w-0">
                     <div className="min-w-0">
                       <div className="flex items-center gap-1.5 min-w-0">
-                        {isLowStock && <AlertTriangle size={14} className="text-admin-urgent-fg shrink-0" />}
+                        {item.needs_reorder && <AlertTriangle size={14} className={item.is_out_of_stock ? "text-admin-danger shrink-0" : "text-admin-urgent-fg shrink-0"} />}
                         <span className="font-semibold text-admin-text-primary truncate">
-                          {item.products?.name || 'Unknown Product'}
+                          {item.name || 'Unknown Product'}
                         </span>
                       </div>
                       <p className="text-xs text-admin-text-muted truncate">
-                        {item.products?.sku ? `SKU: ${item.products.sku}` : 'No SKU'} · {item.products?.unit || 'unit'}
+                        {item.sku ? `SKU: ${item.sku}` : 'No SKU'} · {item.unit || 'Pcs'}
                       </p>
                     </div>
-                    <span
-                      className={`shrink-0 px-2 py-0.5 rounded-full text-xs font-bold font-mono ${
-                        isLowStock
-                          ? 'bg-admin-urgent-bg text-admin-urgent-fg border border-admin-urgent-fg/20'
-                          : 'bg-admin-bg-subtle text-admin-text-primary border border-admin-border'
-                      }`}
-                    >
-                      Qty: {item.quantity_cached}
+                    <span className={`shrink-0 px-2 py-0.5 rounded-full text-xs font-bold font-mono ${badgeClass}`}>
+                      Qty: {item.quantity}
                     </span>
                   </div>
                   <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-admin-text-secondary">
@@ -420,7 +477,7 @@ export default function InventoryPage() {
                     <button type="button" onClick={() => { setEditingItem(item); setShowSerialModal(true); }} className="h-8 w-8 rounded-md text-admin-text-secondary hover:bg-admin-bg-subtle inline-flex items-center justify-center" aria-label="Manage Tracked Serials"><Tag size={14} /></button>
                     <button type="button" onClick={() => { setEditingItem(item); setShowAddStockModal(true); }} className="h-8 w-8 rounded-md text-admin-text-secondary hover:bg-admin-bg-subtle inline-flex items-center justify-center" aria-label="Quick Add Stock"><PlusCircle size={14} /></button>
                     <button type="button" onClick={() => { setEditingItem(item); setShowEditModal(true); }} className="h-8 w-8 rounded-md text-admin-text-secondary hover:bg-admin-bg-subtle inline-flex items-center justify-center" aria-label="Edit Item Details"><Edit2 size={14} /></button>
-                    <button type="button" onClick={() => handleDelete(item.product_id, item.products?.name)} className="h-8 w-8 rounded-md text-admin-danger hover:bg-admin-urgent-bg/20 inline-flex items-center justify-center" aria-label="Delete Item"><Trash2 size={14} /></button>
+                    <button type="button" onClick={() => handleDelete(item.product_id, item.name)} className="h-8 w-8 rounded-md text-admin-danger hover:bg-admin-urgent-bg/20 inline-flex items-center justify-center" aria-label="Delete Item"><Trash2 size={14} /></button>
                   </div>
                 </div>
               );
@@ -445,6 +502,7 @@ export default function InventoryPage() {
           onSuccess={() => {
             setShowPurchaseModal(false);
             fetchInventory();
+            setPurchaseRefreshKey((k) => k + 1);
             showToast('Purchase order logged and stock incremented successfully!', 'success');
           }}
         />
@@ -454,7 +512,7 @@ export default function InventoryPage() {
       {showEditModal && editingItem && (
         <InventoryFormModal
           onClose={() => { setShowEditModal(false); setEditingItem(null); }}
-          item={editingItem}
+          item={inventoryViewRowToWithProduct(editingItem)}
           onSuccess={() => {
             setShowEditModal(false);
             setEditingItem(null);
@@ -467,7 +525,7 @@ export default function InventoryPage() {
       {/* Progressive Stock Serial Backfill Modal */}
       {showSerialModal && editingItem && (
         <StockSerialBackfillModal
-          item={editingItem}
+          item={inventoryViewRowToWithProduct(editingItem)}
           onClose={() => { setShowSerialModal(false); setEditingItem(null); }}
           onSuccess={() => {
             showToast("Serials registered successfully!", "success");
@@ -479,7 +537,7 @@ export default function InventoryPage() {
       {/* Quick Add Stock Modal */}
       {showAddStockModal && editingItem && (
         <AddStockModal 
-          item={editingItem}
+          item={inventoryViewRowToWithProduct(editingItem)}
           onClose={() => { setShowAddStockModal(false); setEditingItem(null); }}
           onSuccess={() => { setShowAddStockModal(false); setEditingItem(null); fetchInventory(); showToast('Stock added successfully', 'success'); }}
         />

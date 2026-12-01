@@ -36,6 +36,7 @@ import {
   selectTopTechnician,
   TechnicianPerformanceRow,
   TechnicianPerformanceSummary,
+  parseInventorySummary,
 } from '@repairshop/shared';
 import { colors, radius, spacing, typography, shadow, QUICK_ACTION_COLORS } from '../../tokens';
 import RoleDashboard, { StatCard, QuickAction, KpiCard } from '../../components/shared/RoleDashboard';
@@ -107,8 +108,7 @@ export default function OverviewScreen() {
           .eq('date', today)
           .not('check_in_time', 'is', null),
         supabase
-          .from('inventory')
-          .select('id, quantity_cached, low_stock_threshold'),
+          .rpc('get_inventory_summary', { p_search: null }),
         supabase
           .from('jobs')
           .select('*', { count: 'exact', head: true })
@@ -127,9 +127,7 @@ export default function OverviewScreen() {
       const invoiceRev = (billsRes.data || []).reduce((sum, b: any) => sum + (Number(b.grand_total) || 0), 0);
       const salesRev = (salesRes.data || []).reduce((sum, s: any) => sum + (Number(s.grand_total) || 0), 0);
       const rev = invoiceRev + salesRev;
-      const lowStock = (stockRes.data || []).filter(
-        (item: any) => Number(item.quantity_cached || 0) <= Number(item.low_stock_threshold || 0)
-      ).length;
+      const lowStock = parseInventorySummary(stockRes.data).attention_count;
 
       setActiveJobs(jobsRes.count || 0);
       setRevenue(rev);

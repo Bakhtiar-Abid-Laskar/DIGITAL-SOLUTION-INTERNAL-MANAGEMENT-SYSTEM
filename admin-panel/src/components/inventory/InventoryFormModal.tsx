@@ -84,6 +84,8 @@ export default function InventoryFormModal({
             updated_at: new Date().toISOString()
           }).eq('id', item.product_id),
           supabase.from('inventory').update({
+            item_name: productData.name.trim(),
+            unit: productData.unit,
             purchase_rate: stockData.purchase_rate,
             selling_rate: stockData.selling_rate,
             low_stock_threshold: stockData.low_stock_threshold,

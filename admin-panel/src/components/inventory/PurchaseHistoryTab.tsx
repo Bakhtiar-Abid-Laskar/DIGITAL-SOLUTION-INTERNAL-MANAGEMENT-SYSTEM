@@ -19,9 +19,10 @@ const PurchaseDetailModal = dynamic(
 
 interface PurchaseHistoryTabProps {
   onOpenIntakeModal: () => void;
+  refreshKey?: number;
 }
 
-export function PurchaseHistoryTab({ onOpenIntakeModal }: PurchaseHistoryTabProps) {
+export function PurchaseHistoryTab({ onOpenIntakeModal, refreshKey = 0 }: PurchaseHistoryTabProps) {
   const [purchases, setPurchases] = useState<PurchaseWithDetails[]>([]);
   const [loading, setLoading] = useState(true);
   const [searchQuery, setSearchQuery] = useState('');
@@ -60,7 +61,18 @@ export function PurchaseHistoryTab({ onOpenIntakeModal }: PurchaseHistoryTabProp
 
   useEffect(() => {
     fetchPurchases();
-  }, [fetchPurchases]);
+
+    const channel = supabase
+      .channel('admin-purchase-history-changes')
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'purchases' }, () => {
+        fetchPurchases();
+      })
+      .subscribe();
+
+    return () => {
+      supabase.removeChannel(channel);
+    };
+  }, [fetchPurchases, refreshKey]);
 
   const columns: DataTableColumn<PurchaseWithDetails>[] = [
     {

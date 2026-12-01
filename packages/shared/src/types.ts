@@ -371,7 +371,7 @@ export interface PurchaseWithDetails {
   supplier_phone?: string | null;
   supplier_gstin?: string | null;
   supplier_address?: string | null;
-  product_id: string;
+  product_id?: string | null;
   product_name: string;
   product_sku?: string | null;
   product_unit: string;

@@ -15,7 +15,15 @@ import { useFocusEffect, useNavigation } from '@react-navigation/native';
 import { Search, Plus, PackageOpen, Layers, History, ExternalLink, Calendar, Building2, Package, ChevronRight } from 'lucide-react-native';
 import { supabase } from '../../lib/supabase';
 import { useAuth } from '../../context/AuthContext';
-import { PurchaseWithDetails, getImageThumbnailUrl, isGoogleDriveUrl, formatCurrency, formatDate } from '@repairshop/shared';
+import {
+  InventoryStockViewRow,
+  PurchaseWithDetails,
+  getImageThumbnailUrl,
+  isGoogleDriveUrl,
+  formatCurrency,
+  formatDate,
+  parseInventorySummary,
+} from '@repairshop/shared';
 import AppHeader from '../../components/common/AppHeader';
 import EmptyState from '../../components/common/EmptyState';
 import { SkeletonList } from '../../components/common/SkeletonCard';
@@ -48,7 +56,8 @@ export default function InventoryScreen() {
   const [activeTab, setActiveTab]   = useState<TabValue>('All');
   const [page, setPage]             = useState(0);
   const [hasMore, setHasMore]       = useState(true);
-  const fetchingRef                 = useRef(false);
+  const fetchingMoreRef             = useRef(false);
+  const requestSeqRef               = useRef(0);
 
   // Purchase History State
   const [purchases, setPurchases] = useState<PurchaseWithDetails[]>([]);
@@ -81,49 +90,73 @@ export default function InventoryScreen() {
 
   const fetchTabCounts = async () => {
     try {
-      const [allRes, stockItemsRes, outRes] = await Promise.all([
-        supabase.from('inventory').select('id, products!inner(id)', { count: 'exact', head: true }).eq('products.is_active', true),
-        supabase.from('inventory').select('quantity_cached, low_stock_threshold, products!inner(id)').eq('products.is_active', true).gt('quantity_cached', 0),
-        supabase.from('inventory').select('id, products!inner(id)', { count: 'exact', head: true }).lte('quantity_cached', 0).eq('products.is_active', true),
-      ]);
-      const lowStockCount = (stockItemsRes.data || []).filter(
-        (i: any) => Number(i.quantity_cached || 0) <= Number(i.low_stock_threshold || 0)
-      ).length;
-      setCounts({ All: allRes.count ?? 0, 'Low Stock': lowStockCount, 'Out of Stock': outRes.count ?? 0 });
-    } catch (err) { console.error('Error fetching inventory counts:', err); }
+      const { data, error } = await supabase.rpc('get_inventory_summary', {
+        p_search: searchQuery.trim() || null,
+      });
+      if (error) throw error;
+      const summary = parseInventorySummary(data);
+      setCounts({
+        All: summary.total_count,
+        'Low Stock': summary.low_stock_count,
+        'Out of Stock': summary.out_of_stock_count,
+      });
+    } catch (err) {
+      console.error('Error fetching inventory counts:', err);
+    }
   };
 
   const fetchInventory = async (pageNum: number, replace: boolean) => {
-    if (fetchingRef.current) return;
-    fetchingRef.current = true;
+    if (!replace && fetchingMoreRef.current) return;
+    if (!replace) fetchingMoreRef.current = true;
+    const reqId = ++requestSeqRef.current;
+
     try {
-      let query = supabase.from('inventory').select(`
-        id, item_name, quantity_cached, purchase_rate, selling_rate, low_stock_threshold, minimum_stock_level, product_id, location, last_updated,
-        products(name, sku, unit, hsn_sac, tax_mode, cgst_rate, sgst_rate, igst_rate)
-      `).eq('products.is_active', true).order('last_updated', { ascending: false });
-      if (activeTab === 'Out of Stock') query = query.lte('quantity_cached', 0);
-      if (searchQuery.trim()) query = query.ilike('products.name', `%${searchQuery.trim()}%`);
+      const searchTrim = searchQuery.trim();
+      let query = supabase
+        .from('inventory_stock_view')
+        .select('*')
+        .order('name', { ascending: true });
+
+      if (activeTab === 'Low Stock') {
+        query = query.eq('is_low_stock', true);
+      } else if (activeTab === 'Out of Stock') {
+        query = query.eq('is_out_of_stock', true);
+      }
+
+      if (searchTrim) {
+        query = query.or(`name.ilike.%${searchTrim}%,sku.ilike.%${searchTrim}%`);
+      }
+
       const from = pageNum * PAGE_SIZE;
       query = query.range(from, from + PAGE_SIZE - 1);
       const { data, error } = await query;
       if (error) throw error;
-      let mapped = (data || []).map((row: any) => ({
-        id: row.id, 
+      if (reqId !== requestSeqRef.current) return;
+
+      const mapped: InventoryItem[] = ((data || []) as InventoryStockViewRow[]).map((row) => ({
+        id: row.id,
         product_id: row.product_id,
-        item_name: row.item_name || row.products?.name || 'Unknown',
-        quantity: row.quantity_cached, 
-        cost_price: row.purchase_rate,
-        selling_rate: row.selling_rate,
-        minimum_stock_level: row.minimum_stock_level,
-        location: row.location,
-        unit: row.products?.unit || 'pcs', 
-        low_stock_threshold: row.low_stock_threshold,
+        item_name: row.name,
+        quantity: Number(row.quantity ?? 0),
+        cost_price: Number(row.purchase_rate ?? 0),
+        selling_rate: Number(row.selling_rate ?? 0),
+        minimum_stock_level: Number(row.minimum_stock_level ?? 0),
+        location: row.location ?? undefined,
+        unit: row.unit || 'Pcs',
+        low_stock_threshold: Number(row.low_stock_threshold ?? 5),
         last_updated: row.last_updated,
-        products: row.products
+        products: {
+          name: row.name,
+          sku: row.sku || '',
+          unit: row.unit || 'Pcs',
+          hsn_sac: row.hsn_sac || '',
+          tax_mode: row.tax_mode || 'exclusive',
+          cgst_rate: Number(row.cgst_rate ?? 9),
+          sgst_rate: Number(row.sgst_rate ?? 9),
+          igst_rate: Number(row.igst_rate ?? 18),
+        },
       }));
-      if (activeTab === 'Low Stock') {
-        mapped = mapped.filter((i: any) => i.quantity <= i.low_stock_threshold && i.quantity > 0);
-      }
+
       if (replace) {
         setItems(mapped);
       } else {
@@ -133,10 +166,15 @@ export default function InventoryScreen() {
         });
       }
       setHasMore((data || []).length === PAGE_SIZE);
-    } catch (err) { console.error('Error fetching inventory:', err); }
-    finally {
-      fetchingRef.current = false;
-      setLoading(false); setRefreshing(false); setLoadingMore(false);
+    } catch (err) {
+      console.error('Error fetching inventory:', err);
+    } finally {
+      fetchingMoreRef.current = false;
+      if (reqId === requestSeqRef.current) {
+        setLoading(false);
+        setRefreshing(false);
+        setLoadingMore(false);
+      }
     }
   };
 
@@ -161,13 +199,23 @@ export default function InventoryScreen() {
   useEffect(() => { fetchInventoryRef.current = fetchInventory; });
   const fetchTabCountsRef = useRef(fetchTabCounts);
   useEffect(() => { fetchTabCountsRef.current = fetchTabCounts; });
+  const fetchPurchaseHistoryRef = useRef(fetchPurchaseHistory);
+  useEffect(() => { fetchPurchaseHistoryRef.current = fetchPurchaseHistory; });
 
   useEffect(() => {
     const channel = supabase.channel(channelName)
       .on('postgres_changes', { event: '*', schema: 'public', table: 'inventory' }, () => {
         fetchInventoryRef.current(0, true);
         fetchTabCountsRef.current();
-      }).subscribe();
+      })
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'products' }, () => {
+        fetchInventoryRef.current(0, true);
+        fetchTabCountsRef.current();
+      })
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'purchases' }, () => {
+        fetchPurchaseHistoryRef.current();
+      })
+      .subscribe();
     return () => { supabase.removeChannel(channel); };
   }, []);
 
@@ -226,25 +274,26 @@ export default function InventoryScreen() {
     setSaving(true);
     try {
       if (editingItem) {
-        const { error: prodErr } = await supabase.from('products').update({ 
-          name: itemName.trim(), 
-          sku: sku.trim(),
-          unit: unit.trim(),
-          hsn_sac: hsnSac.trim(),
+        const { error: prodErr } = await supabase.from('products').update({
+          name: itemName.trim(),
+          sku: sku.trim() || null,
+          unit: unit.trim() || 'Pcs',
+          hsn_sac: hsnSac.trim() || null,
           tax_mode: taxMode,
           cgst_rate: parsedCgst,
           sgst_rate: parsedSgst,
           igst_rate: parsedIgst,
         }).eq('id', editingItem.product_id);
         if (prodErr) throw prodErr;
-        
+
         const { error: invErr } = await supabase.from('inventory').update({
           item_name: itemName.trim(),
+          unit: unit.trim() || 'Pcs',
           purchase_rate: parsedCost,
           selling_rate: parsedSelling,
           low_stock_threshold: parsedThreshold,
           minimum_stock_level: parsedMinStock,
-          location: location.trim(),
+          location: location.trim() || null,
           last_updated: new Date().toISOString(),
         }).eq('id', editingItem.id);
         if (invErr) throw invErr;

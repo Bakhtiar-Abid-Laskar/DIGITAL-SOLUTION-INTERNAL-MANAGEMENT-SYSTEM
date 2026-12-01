@@ -209,10 +209,10 @@ export default function CreateSalePage() {
       setIsSearching(true);
       try {
         const { data, error } = await supabase
-          .from("inventory")
-          .select("id, product_id, selling_rate, quantity_cached, products!inner(name, sku, hsn_sac, unit, tax_mode, cgst_rate, sgst_rate, igst_rate, is_active)")
-          .eq("products.is_active", true)
-          .or(`name.ilike.%${query}%,sku.ilike.%${query}%`, { referencedTable: 'products' })
+          .from("inventory_stock_view")
+          .select("id, product_id, name, sku, hsn_sac, unit, tax_mode, cgst_rate, sgst_rate, igst_rate, selling_rate, quantity")
+          .or(`name.ilike.%${query}%,sku.ilike.%${query}%`)
+          .order("name", { ascending: true })
           .limit(15);
 
         if (!error && data) {
@@ -234,19 +234,15 @@ export default function CreateSalePage() {
   }, [activeItemSearchIndex, activeQuery]);
 
   const getProductName = (inv: any): string => {
-    if (!inv) return "";
-    if (Array.isArray(inv.products)) return inv.products[0]?.name || "";
-    return inv.products?.name || "";
+    return inv?.name || "";
   };
 
   const getProductSKU = (inv: any): string => {
-    if (!inv) return "";
-    const p = Array.isArray(inv.products) ? inv.products[0] : inv.products;
-    return p?.sku || "";
+    return inv?.sku || "";
   };
 
   const getProductStock = (inv: any): number => {
-    return Number(inv?.quantity_cached) || 0;
+    return Number(inv?.quantity) || 0;
   };
 
   // Update preview whenever items or form inputs change
@@ -367,23 +363,22 @@ export default function CreateSalePage() {
       return;
     }
     const productName = getProductName(inv);
-    const prod = Array.isArray(inv.products) ? inv.products[0] : inv.products;
     const rate = inv.selling_rate ? Number(inv.selling_rate) : 0;
     const qty = items[index].quantity || 1;
-    const defaultTax = prod?.cgst_rate ? (Number(prod.cgst_rate) + Number(prod.sgst_rate)) : 18;
+    const defaultTax = inv?.cgst_rate != null ? (Number(inv.cgst_rate) + Number(inv.sgst_rate || 0)) : 18;
     
     updateItem(index, {
       inventory_id: inv.id,
       product_id: inv.product_id,
       item_name: productName,
-      hsn_code: prod?.hsn_sac || "",
+      hsn_code: inv?.hsn_sac || "",
       tax_percent: defaultTax,
       rate_input: rate ? String(rate) : "",
       amount_input: rate ? String(rate * qty) : "",
       line_total_input: undefined,
       is_rate_auto_derived: false,
       serial_number: "",
-      tax_mode: prod?.tax_mode || 'exclusive'
+      tax_mode: inv?.tax_mode || 'exclusive'
     });
   };
 

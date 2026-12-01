@@ -75,15 +75,17 @@ export default function AddMaterialModal({ visible, jobId, onClose, onAdded }: A
       setState({ suggestionsLoading: true });
       void (async () => {
         try {
-          const { data, error } = await supabase.from('inventory')
-            .select('id, product_id, quantity_cached, selling_rate, products!inner(name, unit)')
-            .ilike('products.name', `%${name.trim()}%`).limit(6);
+          const { data, error } = await supabase.from('inventory_stock_view')
+            .select('id, product_id, name, unit, quantity, selling_rate')
+            .ilike('name', `%${name.trim()}%`)
+            .order('name', { ascending: true })
+            .limit(6);
           if (!isMounted) return;
           if (!error && data) {
             const mapped: InventorySuggestion[] = data.map((row: any) => ({
               id: row.id, product_id: row.product_id,
-              item_name: row.products.name, quantity: row.quantity_cached,
-              cost_price: row.selling_rate, unit: row.products.unit,
+              item_name: row.name, quantity: Number(row.quantity ?? 0),
+              cost_price: Number(row.selling_rate ?? 0), unit: row.unit,
             }));
             mapped.sort((a, b) => a.item_name.localeCompare(b.item_name));
             setState({ suggestions: mapped });

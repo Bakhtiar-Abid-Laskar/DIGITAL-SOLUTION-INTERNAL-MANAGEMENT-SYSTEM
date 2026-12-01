@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   Modal,
   View,
@@ -7,9 +7,19 @@ import {
   StyleSheet,
   Linking,
   Platform,
+  ActivityIndicator,
 } from 'react-native';
 import { Image } from 'expo-image';
-import { PurchaseWithDetails, getImageThumbnailUrl, getFullImageUrl, isGoogleDriveUrl, formatCurrency, formatDate } from '@repairshop/shared';
+import {
+  PurchaseWithDetails,
+  PurchaseOrderDetails,
+  getImageThumbnailUrl,
+  getFullImageUrl,
+  isGoogleDriveUrl,
+  formatCurrency,
+  formatDate,
+} from '@repairshop/shared';
+import { supabase } from '../../lib/supabase';
 import { colors, radius, spacing, typography, shadow } from '../../tokens';
 import { AppPressable } from '../common/AppPressable';
 import {
@@ -22,6 +32,7 @@ import {
   ExternalLink,
   DollarSign,
   User,
+  Tag,
 } from 'lucide-react-native';
 
 interface PurchaseDetailModalMobileProps {
@@ -33,12 +44,61 @@ export function PurchaseDetailModalMobile({
   purchase,
   onClose,
 }: PurchaseDetailModalMobileProps) {
+  const [orderDetails, setOrderDetails] = useState<PurchaseOrderDetails | null>(null);
+  const [loading, setLoading] = useState(false);
+
+  useEffect(() => {
+    if (!purchase?.purchase_id) {
+      setOrderDetails(null);
+      return;
+    }
+
+    let isMounted = true;
+    async function loadDetails() {
+      setLoading(true);
+      try {
+        const { data, error } = await supabase.rpc('get_purchase_order_details', {
+          p_purchase_id: purchase?.purchase_id,
+        });
+        if (!isMounted) return;
+        if (error) {
+          console.warn('Failed to load multi-item PO details on mobile:', error);
+          setOrderDetails(null);
+        } else {
+          setOrderDetails((data as PurchaseOrderDetails) || null);
+        }
+      } catch (err) {
+        if (isMounted) {
+          console.warn('Failed to load multi-item PO details on mobile:', err);
+          setOrderDetails(null);
+        }
+      } finally {
+        if (isMounted) setLoading(false);
+      }
+    }
+
+    loadDetails();
+
+    return () => {
+      isMounted = false;
+    };
+  }, [purchase?.purchase_id]);
+
   if (!purchase) return null;
 
-  const invoiceUrl = purchase.invoice_image_url;
+  const invoiceUrl = orderDetails?.invoice_image_url || purchase.invoice_image_url;
   const isGDrive = isGoogleDriveUrl(invoiceUrl);
   const fullImageUrl = getFullImageUrl(invoiceUrl) || invoiceUrl;
   const thumbnailUrl = getImageThumbnailUrl(invoiceUrl, 600) || invoiceUrl;
+  const hasMultiItems = Boolean(orderDetails?.items && orderDetails.items.length > 0);
+  const supplierName = orderDetails?.supplier?.name || purchase.supplier_name;
+  const supplierPhone = orderDetails?.supplier?.phone || purchase.supplier_phone;
+  const supplierGstin = orderDetails?.supplier?.gstin || purchase.supplier_gstin;
+  const supplierAddress = orderDetails?.supplier?.address || purchase.supplier_address;
+  const supplierInvoiceNumber = orderDetails?.supplier_invoice_number || purchase.supplier_invoice_number;
+  const subtotal = orderDetails?.subtotal ?? purchase.subtotal;
+  const taxAmount = orderDetails?.tax_amount ?? purchase.tax_amount;
+  const totalAmount = orderDetails?.total_amount ?? purchase.total_amount;
 
   const handleOpenExternal = async () => {
     if (!invoiceUrl) return;
@@ -66,7 +126,7 @@ export function PurchaseDetailModalMobile({
               </View>
               <Text style={styles.title}>Purchase Order Details</Text>
               <Text style={styles.subtitle}>
-                {formatDate(purchase.purchase_date)} • {purchase.logged_by_name || 'Staff'}
+                {formatDate(purchase.purchase_date)} • {orderDetails?.logged_by_name || purchase.logged_by_name || 'Staff'}
               </Text>
             </View>
 
@@ -86,19 +146,19 @@ export function PurchaseDetailModalMobile({
                 <Building2 size={15} color={colors.primary} />
                 <Text style={styles.cardTitle}>Supplier Details</Text>
               </View>
-              <Text style={styles.supplierName}>{purchase.supplier_name}</Text>
-              {purchase.supplier_phone ? (
+              <Text style={styles.supplierName}>{supplierName}</Text>
+              {supplierPhone ? (
                 <Text style={styles.metaRow}>
-                  <Phone size={12} color={colors.textMuted} /> {purchase.supplier_phone}
+                  <Phone size={12} color={colors.textMuted} /> {supplierPhone}
                 </Text>
               ) : null}
-              {purchase.supplier_gstin ? (
+              {supplierGstin ? (
                 <Text style={styles.metaRow}>
-                  <FileText size={12} color={colors.textMuted} /> GSTIN: {purchase.supplier_gstin}
+                  <FileText size={12} color={colors.textMuted} /> GSTIN: {supplierGstin}
                 </Text>
               ) : null}
-              {purchase.supplier_address ? (
-                <Text style={styles.metaRow}>Address: {purchase.supplier_address}</Text>
+              {supplierAddress ? (
+                <Text style={styles.metaRow}>Address: {supplierAddress}</Text>
               ) : null}
             </View>
 
@@ -106,46 +166,88 @@ export function PurchaseDetailModalMobile({
             <View style={styles.card}>
               <View style={styles.cardHeader}>
                 <Package size={15} color={colors.primary} />
-                <Text style={styles.cardTitle}>Purchased Product</Text>
+                <Text style={styles.cardTitle}>
+                  Purchased Product{hasMultiItems ? `s (${orderDetails?.items.length})` : ''}
+                </Text>
               </View>
-              <Text style={styles.productName}>{purchase.product_name}</Text>
-              {purchase.product_sku ? (
-                <Text style={styles.skuBadge}>SKU: {purchase.product_sku}</Text>
-              ) : null}
+
+              {loading ? (
+                <ActivityIndicator size="small" color={colors.primary} style={{ marginVertical: spacing.sm }} />
+              ) : hasMultiItems && orderDetails ? (
+                <View style={{ gap: spacing.xs }}>
+                  {orderDetails.items.map((item, idx) => (
+                    <View key={item.id || idx} style={styles.lineItemCard}>
+                      <View style={styles.lineItemTopRow}>
+                        <Text style={styles.lineItemTitle} numberOfLines={2}>
+                          #{idx + 1} {item.product_name || purchase.product_name}
+                        </Text>
+                        <Text style={styles.lineItemAmount}>
+                          {formatCurrency(item.total_amount || item.purchase_rate * item.quantity)}
+                        </Text>
+                      </View>
+                      {item.sku ? <Text style={styles.skuBadge}>SKU: {item.sku}</Text> : null}
+                      <Text style={styles.metaRow}>
+                        Qty: {item.quantity} {item.unit || 'Pcs'} @ {formatCurrency(item.purchase_rate)}/unit
+                        {item.tax_amount > 0 ? ` (incl. ${formatCurrency(item.tax_amount)} GST)` : ''}
+                      </Text>
+                      {item.serials && item.serials.length > 0 ? (
+                        <View style={styles.serialWrap}>
+                          <View style={styles.serialHeaderRow}>
+                            <Tag size={11} color={colors.primary} />
+                            <Text style={styles.serialHeaderText}>Serials ({item.serials.length})</Text>
+                          </View>
+                          <View style={styles.serialChips}>
+                            {item.serials.map((s) => (
+                              <Text key={s.id} style={styles.serialChip}>
+                                {s.serial_number} ({s.status})
+                              </Text>
+                            ))}
+                          </View>
+                        </View>
+                      ) : null}
+                    </View>
+                  ))}
+                </View>
+              ) : (
+                <>
+                  <Text style={styles.productName}>{purchase.product_name}</Text>
+                  {purchase.product_sku ? (
+                    <Text style={styles.skuBadge}>SKU: {purchase.product_sku}</Text>
+                  ) : null}
+                  <View style={styles.breakdownRow}>
+                    <Text style={styles.breakdownLabel}>Quantity:</Text>
+                    <Text style={styles.breakdownValue}>{purchase.quantity} {purchase.product_unit}</Text>
+                  </View>
+                  <View style={styles.breakdownRow}>
+                    <Text style={styles.breakdownLabel}>Rate / Unit:</Text>
+                    <Text style={styles.breakdownValue}>{formatCurrency(purchase.purchase_rate)}</Text>
+                  </View>
+                </>
+              )}
 
               <View style={styles.breakdownBox}>
                 <View style={styles.breakdownRow}>
-                  <Text style={styles.breakdownLabel}>Quantity:</Text>
-                  <Text style={styles.breakdownValue}>{purchase.quantity} {purchase.product_unit}</Text>
-                </View>
-
-                <View style={styles.breakdownRow}>
-                  <Text style={styles.breakdownLabel}>Rate / Unit:</Text>
-                  <Text style={styles.breakdownValue}>{formatCurrency(purchase.purchase_rate)}</Text>
-                </View>
-
-                <View style={styles.breakdownRow}>
                   <Text style={styles.breakdownLabel}>Subtotal:</Text>
-                  <Text style={styles.breakdownValue}>{formatCurrency(purchase.subtotal)}</Text>
+                  <Text style={styles.breakdownValue}>{formatCurrency(subtotal)}</Text>
                 </View>
 
                 <View style={styles.breakdownRow}>
                   <Text style={styles.breakdownLabel}>Tax / GST:</Text>
-                  <Text style={styles.breakdownValue}>{formatCurrency(purchase.tax_amount)}</Text>
+                  <Text style={styles.breakdownValue}>{formatCurrency(taxAmount)}</Text>
                 </View>
 
                 <View style={[styles.breakdownRow, styles.totalRow]}>
                   <Text style={styles.totalLabel}>Grand Total:</Text>
-                  <Text style={styles.totalValue}>{formatCurrency(purchase.total_amount)}</Text>
+                  <Text style={styles.totalValue}>{formatCurrency(totalAmount)}</Text>
                 </View>
               </View>
             </View>
 
             {/* Invoice Reference */}
-            {purchase.supplier_invoice_number ? (
+            {supplierInvoiceNumber ? (
               <View style={styles.card}>
                 <Text style={styles.metaLabel}>Supplier Invoice / Bill No:</Text>
-                <Text style={styles.metaValue}>{purchase.supplier_invoice_number}</Text>
+                <Text style={styles.metaValue}>{supplierInvoiceNumber}</Text>
               </View>
             ) : null}
 
@@ -399,5 +501,64 @@ const styles = StyleSheet.create({
     fontSize: 13,
     fontWeight: '700',
     color: colors.textSecondary,
+  },
+  lineItemCard: {
+    backgroundColor: colors.surface,
+    borderRadius: radius.md,
+    borderWidth: 1,
+    borderColor: colors.border,
+    padding: spacing.xs,
+    gap: 3,
+  },
+  lineItemTopRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'flex-start',
+    gap: 8,
+  },
+  lineItemTitle: {
+    flex: 1,
+    fontSize: 13,
+    fontWeight: '700',
+    color: colors.textPrimary,
+  },
+  lineItemAmount: {
+    fontSize: 13,
+    fontWeight: '700',
+    color: colors.textPrimary,
+  },
+  serialWrap: {
+    marginTop: 4,
+    paddingTop: 4,
+    borderTopWidth: 1,
+    borderTopColor: colors.border,
+  },
+  serialHeaderRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    marginBottom: 4,
+  },
+  serialHeaderText: {
+    fontSize: 10,
+    fontWeight: '700',
+    color: colors.textMuted,
+    textTransform: 'uppercase',
+  },
+  serialChips: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 4,
+  },
+  serialChip: {
+    fontSize: 10,
+    fontFamily: Platform.OS === 'ios' ? 'Courier' : 'monospace',
+    color: colors.textSecondary,
+    backgroundColor: colors.background,
+    borderWidth: 1,
+    borderColor: colors.border,
+    borderRadius: radius.sm,
+    paddingHorizontal: 5,
+    paddingVertical: 2,
   },
 });

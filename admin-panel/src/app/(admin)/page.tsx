@@ -254,9 +254,10 @@ export default function OverviewPage() {
           .order("created_at", { ascending: false })
           .limit(250),
         supabase
-          .from("inventory")
-          .select("id, quantity_cached, low_stock_threshold, products ( name, sku, unit )")
-          .order("quantity_cached", { ascending: true })
+          .from("inventory_stock_view")
+          .select("id, name, sku, unit, quantity, low_stock_threshold")
+          .eq("needs_reorder", true)
+          .order("quantity", { ascending: true })
           .limit(80),
         fetchMaterialReturns(),
       ]);
@@ -267,13 +268,12 @@ export default function OverviewPage() {
       const inventoryAlerts = ((inventoryRes.data || []) as any[])
         .map((item) => ({
           id: item.id,
-          name: item.products?.name || "Unknown item",
-          sku: item.products?.sku,
-          unit: item.products?.unit,
-          quantity: numberValue(item.quantity_cached),
+          name: item.name || "Unknown item",
+          sku: item.sku,
+          unit: item.unit,
+          quantity: numberValue(item.quantity),
           threshold: numberValue(item.low_stock_threshold),
-        }))
-        .filter((item) => item.quantity <= item.threshold);
+        }));
 
       setData({
         jobs: (jobsRes.data || []) as any,
@@ -315,6 +315,7 @@ export default function OverviewPage() {
       .on("postgres_changes", { event: "*", schema: "public", table: "jobs" }, debouncedFetch)
       .on("postgres_changes", { event: "*", schema: "public", table: "invoices" }, debouncedFetch)
       .on("postgres_changes", { event: "*", schema: "public", table: "inventory" }, debouncedFetch)
+      .on("postgres_changes", { event: "*", schema: "public", table: "products" }, debouncedFetch)
       .on("postgres_changes", { event: "*", schema: "public", table: "payments" }, debouncedFetch)
       .subscribe();
 
