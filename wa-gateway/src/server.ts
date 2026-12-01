@@ -84,7 +84,7 @@ app.get('/status', (_req: Request, res: Response) => {
 });
 
 app.post('/connect', (req: Request, res: Response) => {
-  const forceNew = Boolean(req.body?.forceNew);
+  const forceNew = Boolean(req.body?.forceNew ?? req.body?.force);
   void whatsappService.initializeSession(DEFAULT_TENANT_ID, forceNew).catch((err) => {
     console.error('[wa-gateway] initializeSession error:', (err as Error).message);
   });

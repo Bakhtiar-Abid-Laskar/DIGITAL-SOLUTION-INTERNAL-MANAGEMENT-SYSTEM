@@ -280,6 +280,20 @@ export class WhatsAppService {
     sock.ev.on('creds.update', async () => {
       try {
         await saveCreds();
+        if (this.sessions.get(safeId)?.epoch !== epoch) return;
+        const isLinked = Boolean(state.creds.registered || state.creds.account);
+        if (isLinked && (record.status === 'QR_READY' || record.status === 'CODE_READY')) {
+          record.status = 'AUTHENTICATING';
+          record.qrDataUrl = null;
+          record.pairingCode = null;
+          record.lastError = null;
+          record.updatedAt = new Date().toISOString();
+          const rawId = state.creds.me?.id || '';
+          const phone = rawId ? rawId.split(':')[0].split('@')[0] : null;
+          this.startWatchdog(record);
+          this.emitter?.emitAuthenticated(record.tenantId, phone);
+          this.emitStatus(record);
+        }
       } catch (err) {
         console.error(`[wa-gateway] Failed saving credentials for "${safeId}":`, (err as Error).message);
       }

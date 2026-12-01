@@ -12,6 +12,7 @@ dayjs.extend(timezone);
 const IST_TZ = 'Asia/Kolkata';
 const IDLE_POLL_MS = 2500;
 const QUIET_HOUR_KINDS = new Set(['PAYMENT_PENDING', 'REVIEW_REQUEST']);
+const MAX_DAILY_SENDS = Math.max(1, Number(process.env.WA_MAX_DAILY_SENDS || 500));
 
 export interface OutboxRow {
   id: string;
@@ -132,6 +133,19 @@ export class OutboxWorker {
     let nextDelay = IDLE_POLL_MS;
 
     try {
+      // Daily burst cap safety check (IST day window) to prevent spam/account bans
+      const startOfDayIso = dayjs().tz(IST_TZ).startOf('day').toISOString();
+      const { count: sentTodayCount } = await this.deps.supabase
+        .from('whatsapp_messages')
+        .select('id', { count: 'exact', head: true })
+        .in('status', ['sent', 'delivered', 'read'])
+        .gte('sent_at', startOfDayIso);
+
+      if (typeof sentTodayCount === 'number' && sentTodayCount >= MAX_DAILY_SENDS) {
+        nextDelay = 60_000;
+        return;
+      }
+
       const { data, error } = await this.deps.supabase.rpc('claim_whatsapp_outbox', { p_limit: 1 });
       if (error) {
         console.error('[wa-gateway] Outbox claim RPC error:', error.message);

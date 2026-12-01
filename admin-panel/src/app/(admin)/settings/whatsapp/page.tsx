@@ -339,7 +339,19 @@ export default function WhatsAppSettingsPage() {
         }));
       });
 
-      socket.on('whatsapp:connected', (payload: { phoneNumber?: string }) => {
+      socket.on('whatsapp:authenticated', (payload: { phoneNumber?: string | null }) => {
+        if (cancelled) return;
+        setGatewayState((prev) => ({
+          ...prev,
+          status: 'AUTHENTICATING',
+          phoneNumber: payload?.phoneNumber || prev.phoneNumber,
+          qrDataUrl: null,
+          pairingCode: null,
+          lastError: null,
+        }));
+      });
+
+      socket.on('whatsapp:ready', (payload: { phoneNumber?: string | null }) => {
         if (cancelled) return;
         setGatewayState((prev) => ({
           ...prev,
@@ -352,11 +364,14 @@ export default function WhatsAppSettingsPage() {
         showToast('WhatsApp connected successfully!', 'success');
       });
 
-      socket.on('whatsapp:error', (payload: { error?: string }) => {
-        if (cancelled || !payload?.error) return;
+      socket.on('whatsapp:disconnected', (payload: { reason?: string }) => {
+        if (cancelled) return;
         setGatewayState((prev) => ({
           ...prev,
-          lastError: payload.error || null,
+          status: 'DISCONNECTED',
+          qrDataUrl: null,
+          pairingCode: null,
+          lastError: payload?.reason ? `Disconnected (${payload.reason})` : prev.lastError,
         }));
       });
     }
