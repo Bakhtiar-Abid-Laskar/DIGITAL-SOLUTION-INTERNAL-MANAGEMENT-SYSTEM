@@ -788,7 +788,9 @@ export default function WhatsAppSettingsPage() {
                       <div className="flex flex-wrap gap-2">
                         <Button
                           onClick={() =>
-                            void handleConnectQr(gatewayState.status === 'FAILED')
+                            void handleConnectQr(
+                              gatewayState.status === 'FAILED' || Boolean(gatewayState.qrDataUrl)
+                            )
                           }
                           isLoading={gatewayActionBusy}
                         >

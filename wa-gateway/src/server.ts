@@ -64,10 +64,11 @@ app.use((req: Request, res: Response, next: NextFunction) => {
 });
 
 app.get('/health', (_req: Request, res: Response) => {
+  const commit = process.env.APP_COMMIT_SHA || process.env.RAILWAY_GIT_COMMIT_SHA || null;
   res.status(200).json({
     ok: true,
     service: 'wa-gateway',
-    commit: process.env.RAILWAY_GIT_COMMIT_SHA?.slice(0, 7) || null,
+    commit: commit ? commit.slice(0, 7) : null,
   });
 });
 
@@ -158,16 +159,36 @@ async function start(): Promise<void> {
   });
 }
 
-async function shutdown(): Promise<void> {
-  outboxWorker.stop();
+let shuttingDown = false;
+
+async function shutdown(signal: string): Promise<void> {
+  if (shuttingDown) return;
+  shuttingDown = true;
+  console.info(`[wa-gateway] Received ${signal}, draining outbox...`);
+  const forceExitTimer = setTimeout(() => {
+    console.warn('[wa-gateway] Graceful shutdown timed out, exiting');
+    process.exit(0);
+  }, 20_000);
+  forceExitTimer.unref();
+
+  await outboxWorker.drainAndStop(15_000);
   await whatsappService.shutdownAll();
   httpServer.close(() => {
+    clearTimeout(forceExitTimer);
     process.exit(0);
   });
 }
 
-process.on('SIGTERM', () => void shutdown());
-process.on('SIGINT', () => void shutdown());
+process.on('SIGTERM', () => void shutdown('SIGTERM'));
+process.on('SIGINT', () => void shutdown('SIGINT'));
+process.on('unhandledRejection', (reason) => {
+  const msg = reason instanceof Error ? reason.message : String(reason);
+  console.error('[wa-gateway] Unhandled promise rejection:', msg);
+});
+process.on('uncaughtException', (err) => {
+  console.error('[wa-gateway] Uncaught exception:', err.message);
+  void shutdown('uncaughtException');
+});
 
 void start().catch((err) => {
   console.error('[wa-gateway] Startup failure:', (err as Error).message);

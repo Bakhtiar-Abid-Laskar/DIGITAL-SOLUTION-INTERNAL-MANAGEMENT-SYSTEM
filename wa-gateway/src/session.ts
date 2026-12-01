@@ -403,6 +403,33 @@ export class WhatsAppService {
         return;
       }
 
+      if (statusCode === DisconnectReason.connectionReplaced) {
+        this.closeSocketSafely(record.sock);
+        record.sock = null;
+        record.status = 'DISCONNECTED';
+        record.qrDataUrl = null;
+        record.pairingCode = null;
+        record.lastError =
+          'Session replaced by another instance or linked device (close_440). Ensure only one gateway instance is running before reconnecting.';
+        record.updatedAt = new Date().toISOString();
+        this.emitter?.emitDisconnected(record.tenantId, 'connection_replaced');
+        this.emitStatus(record);
+        return;
+      }
+
+      if (statusCode === DisconnectReason.badSession) {
+        this.closeSocketSafely(record.sock);
+        record.sock = null;
+        record.status = 'FAILED';
+        record.qrDataUrl = null;
+        record.pairingCode = null;
+        record.lastError = 'Corrupted WhatsApp session (close_500). Unlink & re-scan QR code.';
+        record.updatedAt = new Date().toISOString();
+        this.emitter?.emitDisconnected(record.tenantId, 'bad_session');
+        this.emitStatus(record);
+        return;
+      }
+
       const reason = statusCode ? `close_${statusCode}` : 'connection_closed';
       const isRegistered = hasValidCredsFile(record.sessionDir);
       const wasWaitingScan = record.status === 'QR_READY' || record.status === 'CODE_READY';

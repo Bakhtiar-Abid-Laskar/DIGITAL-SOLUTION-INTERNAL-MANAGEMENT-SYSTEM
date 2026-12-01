@@ -96,6 +96,17 @@ export class OutboxWorker {
   }
 
   /**
+   * Stops scheduling new polls and waits for any in-flight dispatch to finish.
+   */
+  async drainAndStop(maxWaitMs = 15_000): Promise<void> {
+    this.stop();
+    const deadline = Date.now() + maxWaitMs;
+    while (this.polling && Date.now() < deadline) {
+      await new Promise((resolve) => setTimeout(resolve, 100));
+    }
+  }
+
+  /**
    * Triggers an immediate poll (e.g., right after WhatsApp reconnects).
    */
   triggerPoll(): void {
