@@ -113,12 +113,19 @@ export function CameraBarcodeScannerModalMobile({
             <TouchableOpacity 
               style={styles.iconBtn} 
               onPress={() => setTorch((prev) => !prev)}
+              accessibilityRole="button"
+              accessibilityLabel={torch ? 'Turn flash off' : 'Turn flash on'}
             >
-              {torch ? <ZapOff size={20} color="#FFFFFF" /> : <Zap size={20} color="#FFFFFF" />}
+              {torch ? <ZapOff size={20} color={colors.textInverse} /> : <Zap size={20} color={colors.textInverse} />}
             </TouchableOpacity>
 
-            <TouchableOpacity style={styles.iconBtn} onPress={onClose}>
-              <X size={20} color="#FFFFFF" />
+            <TouchableOpacity
+              style={styles.iconBtn}
+              onPress={onClose}
+              accessibilityRole="button"
+              accessibilityLabel="Close scanner"
+            >
+              <X size={20} color={colors.textInverse} />
             </TouchableOpacity>
           </View>
         </View>
@@ -173,7 +180,7 @@ export function CameraBarcodeScannerModalMobile({
           <TextInput
             style={styles.manualTextInput}
             placeholder="Type serial / barcode manually..."
-            placeholderTextColor="#94A3B8"
+            placeholderTextColor={colors.textMuted}
             value={manualInput}
             onChangeText={setManualInput}
             onSubmitEditing={() => {
@@ -188,6 +195,7 @@ export function CameraBarcodeScannerModalMobile({
           />
           <AppPressable
             style={styles.manualSubmitBtn}
+            accessibilityLabel="Submit manual barcode"
             onPress={() => {
               if (manualInput.trim()) {
                 handleBarcodeScanned({ data: manualInput.trim() });
@@ -195,7 +203,7 @@ export function CameraBarcodeScannerModalMobile({
               }
             }}
           >
-            <ArrowRight size={18} color="#FFFFFF" />
+            <ArrowRight size={18} color={colors.textInverse} />
           </AppPressable>
         </View>
 
@@ -218,7 +226,7 @@ export function CameraBarcodeScannerModalMobile({
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: '#000000',
+    backgroundColor: colors.surfaceDark,
   },
   header: {
     flexDirection: 'row',
@@ -226,7 +234,9 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     paddingHorizontal: spacing.md,
     paddingVertical: spacing.sm,
-    backgroundColor: '#1E293B',
+    backgroundColor: colors.surfaceDark,
+    borderBottomWidth: 1,
+    borderBottomColor: colors.textSecondary,
   },
   headerTitleContainer: {
     flexDirection: 'row',
@@ -236,11 +246,11 @@ const styles = StyleSheet.create({
   headerTitle: {
     fontSize: 15,
     fontWeight: '700',
-    color: '#FFFFFF',
+    color: colors.textInverse,
   },
   counterText: {
     fontSize: 11,
-    color: '#94A3B8',
+    color: colors.textMuted,
   },
   headerActions: {
     flexDirection: 'row',
@@ -248,8 +258,11 @@ const styles = StyleSheet.create({
     gap: spacing.sm,
   },
   iconBtn: {
-    padding: spacing.xs,
-    backgroundColor: 'rgba(255,255,255,0.15)',
+    minWidth: 44,
+    minHeight: 44,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: 'rgba(255,255,255,0.14)',
     borderRadius: radius.pill,
   },
   cameraContainer: {
@@ -312,13 +325,13 @@ const styles = StyleSheet.create({
   lastScannedLabel: {
     fontSize: 9,
     fontWeight: '700',
-    color: '#94A3B8',
+    color: colors.textMuted,
   },
   lastScannedCode: {
     fontSize: 13,
     fontWeight: '700',
     fontFamily: 'monospace',
-    color: '#38BDF8',
+    color: colors.statusInProgressBg,
     marginTop: 2,
   },
   permissionBox: {
@@ -328,7 +341,7 @@ const styles = StyleSheet.create({
     padding: spacing.xl,
   },
   permissionText: {
-    color: '#FFFFFF',
+    color: colors.textInverse,
     fontSize: 14,
     textAlign: 'center',
     marginBottom: spacing.md,
@@ -336,34 +349,36 @@ const styles = StyleSheet.create({
   permissionBtn: {
     backgroundColor: colors.primary,
     paddingHorizontal: spacing.lg,
-    paddingVertical: spacing.sm,
+    minHeight: 44,
+    justifyContent: 'center',
     borderRadius: radius.md,
   },
   permissionBtnText: {
-    color: '#FFFFFF',
+    color: colors.textInverse,
     fontWeight: '700',
   },
   footer: {
     padding: spacing.md,
-    backgroundColor: '#0F172A',
+    backgroundColor: colors.surfaceDark,
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
   },
   footerHint: {
     fontSize: 11,
-    color: '#94A3B8',
+    color: colors.textMuted,
     flex: 1,
     marginRight: spacing.md,
   },
   doneBtn: {
     backgroundColor: colors.primary,
     paddingHorizontal: spacing.lg,
-    paddingVertical: spacing.xs,
+    minHeight: 44,
+    justifyContent: 'center',
     borderRadius: radius.md,
   },
   doneBtnText: {
-    color: '#FFFFFF',
+    color: colors.textInverse,
     fontWeight: '700',
     fontSize: 13,
   },
@@ -372,25 +387,25 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     paddingHorizontal: spacing.md,
     paddingVertical: spacing.sm,
-    backgroundColor: '#0F172A',
+    backgroundColor: colors.surfaceDark,
     borderTopWidth: 1,
-    borderTopColor: '#1E293B',
+    borderTopColor: colors.textSecondary,
     gap: spacing.sm,
   },
   manualTextInput: {
     flex: 1,
-    height: 42,
-    backgroundColor: '#1E293B',
+    height: 44,
+    backgroundColor: colors.textPrimary,
     borderRadius: radius.md,
     paddingHorizontal: spacing.md,
-    color: '#FFFFFF',
+    color: colors.textInverse,
     fontSize: 16,
     borderWidth: 1,
-    borderColor: '#334155',
+    borderColor: colors.textSecondary,
   },
   manualSubmitBtn: {
-    width: 42,
-    height: 42,
+    width: 44,
+    height: 44,
     backgroundColor: colors.primary,
     borderRadius: radius.md,
     justifyContent: 'center',

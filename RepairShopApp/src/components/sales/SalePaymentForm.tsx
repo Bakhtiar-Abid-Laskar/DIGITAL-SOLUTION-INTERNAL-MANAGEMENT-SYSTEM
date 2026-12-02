@@ -53,10 +53,10 @@ export function SalePaymentForm({
 
   const badgeStyles =
     derivedStatus === 'paid'
-      ? { bg: '#DCFCE7', fg: '#15803D', border: '#BBF7D0' }
+      ? { bg: colors.successBg, fg: colors.success, border: colors.successBorder }
       : derivedStatus === 'partial'
-      ? { bg: '#FEF3C7', fg: '#B45309', border: '#FDE68A' }
-      : { bg: '#FEE2E2', fg: '#B91C1C', border: '#FECACA' };
+      ? { bg: colors.warningBg, fg: colors.warning, border: colors.warningBorder }
+      : { bg: colors.errorBg, fg: colors.error, border: colors.errorBorder };
 
   return (
     <>
@@ -193,12 +193,12 @@ export function SalePaymentForm({
 const styles = StyleSheet.create({
   container: {
     marginHorizontal: spacing.lg,
-    backgroundColor: '#F8FAFC',
+    backgroundColor: colors.background,
     borderRadius: radius.lg,
     padding: spacing.md,
     marginBottom: spacing.md,
     borderWidth: 1,
-    borderColor: '#E2E8F0',
+    borderColor: colors.border,
     ...shadow.card,
   },
   headerRow: {
@@ -208,7 +208,7 @@ const styles = StyleSheet.create({
     marginBottom: spacing.md,
     paddingBottom: spacing.sm,
     borderBottomWidth: 1,
-    borderBottomColor: '#E2E8F0',
+    borderBottomColor: colors.border,
   },
   headerTitleRow: {
     flexDirection: 'row',
@@ -234,13 +234,13 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
-    backgroundColor: '#FFFFFF',
+    backgroundColor: colors.surface,
     borderRadius: radius.md,
     paddingHorizontal: spacing.md,
     paddingVertical: spacing.md,
     marginBottom: spacing.md,
     borderWidth: 1,
-    borderColor: '#E2E8F0',
+    borderColor: colors.border,
   },
   totalDisplayLabel: {
     fontSize: 11,
@@ -251,6 +251,7 @@ const styles = StyleSheet.create({
   totalDisplayValue: {
     fontSize: 18,
     fontWeight: '700',
+    fontVariant: ['tabular-nums'],
     color: colors.textPrimary,
   },
   fieldGroup: {
@@ -273,15 +274,16 @@ const styles = StyleSheet.create({
     fontWeight: '700',
   },
   input: {
-    backgroundColor: '#FFFFFF',
+    backgroundColor: colors.surface,
     color: colors.textPrimary,
     ...typography.bodyBold,
+    fontVariant: ['tabular-nums'],
     fontSize: 15,
     paddingHorizontal: spacing.md,
     paddingVertical: spacing.sm,
     borderRadius: radius.md,
     borderWidth: 1,
-    borderColor: '#CBD5E1',
+    borderColor: colors.borderStrong,
     minHeight: 46,
   },
   inputError: {
@@ -308,12 +310,14 @@ const styles = StyleSheet.create({
     marginTop: spacing.xs,
   },
   methodChip: {
+    minHeight: 44,
+    justifyContent: 'center',
     paddingVertical: 7,
     paddingHorizontal: spacing.md,
     borderRadius: radius.pill,
     borderWidth: 1,
-    borderColor: '#CBD5E1',
-    backgroundColor: '#FFFFFF',
+    borderColor: colors.borderStrong,
+    backgroundColor: colors.surface,
   },
   methodChipSelected: {
     borderColor: colors.primary,
@@ -325,16 +329,16 @@ const styles = StyleSheet.create({
     fontWeight: '600',
   },
   methodChipTextSelected: {
-    color: '#FFFFFF',
+    color: colors.textInverse,
     fontWeight: '700',
   },
   summaryCard: {
     marginHorizontal: spacing.lg,
-    backgroundColor: '#FFFFFF',
+    backgroundColor: colors.surface,
     padding: spacing.md,
     borderRadius: radius.lg,
     borderWidth: 1,
-    borderColor: '#E2E8F0',
+    borderColor: colors.border,
     marginBottom: spacing.md,
     ...shadow.card,
   },
@@ -351,13 +355,14 @@ const styles = StyleSheet.create({
   summaryValue: {
     fontSize: 13,
     fontWeight: '600',
+    fontVariant: ['tabular-nums'],
     color: colors.textPrimary,
   },
   summaryTotalRow: {
     marginTop: spacing.xs,
     paddingTop: spacing.sm,
     borderTopWidth: 1,
-    borderTopColor: '#E2E8F0',
+    borderTopColor: colors.border,
     marginBottom: spacing.xs,
   },
   summaryTotalLabel: {
@@ -366,6 +371,7 @@ const styles = StyleSheet.create({
   },
   summaryTotalValue: {
     ...typography.h2,
+    fontVariant: ['tabular-nums'],
     color: colors.textPrimary,
   },
   balanceSummaryRow: {

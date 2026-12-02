@@ -8,6 +8,7 @@ import { navigationRef } from '../navigation/navigationRef';
 import { useAuth } from '../context/AuthContext';
 import { playNotificationSound } from '../utils/playNotificationSound';
 import { checkWebPushSupport, subscribeToWebPush } from '../utils/webPushManager';
+import { colors } from '../tokens';
 
 export interface PushNotificationState {
   expoPushToken?: Notifications.ExpoPushToken | Notifications.DevicePushToken;
@@ -55,7 +56,7 @@ export async function initializeNotificationChannel(): Promise<void> {
         description: 'Digital Solution job and service updates',
         importance: Notifications.AndroidImportance.MAX,
         vibrationPattern: [0, 250, 250, 250],
-        lightColor: '#2563EB',
+        lightColor: colors.primary,
         sound: 'default',
         enableLights: true,
         enableVibrate: true,

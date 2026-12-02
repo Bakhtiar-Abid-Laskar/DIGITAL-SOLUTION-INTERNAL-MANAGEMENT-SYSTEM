@@ -408,7 +408,7 @@ export default function InventoryScreen() {
           style={[styles.mainNavTab, mainSection === 'stock' && styles.mainNavTabActive]}
           onPress={() => setMainSection('stock')}
         >
-          <Layers size={15} color={mainSection === 'stock' ? '#ffffff' : colors.textSecondary} />
+          <Layers size={15} color={mainSection === 'stock' ? colors.textInverse : colors.textSecondary} />
           <Text style={[styles.mainNavText, mainSection === 'stock' && styles.mainNavTextActive]}>
             Stock ({counts.All || 0})
           </Text>
@@ -418,7 +418,7 @@ export default function InventoryScreen() {
           style={[styles.mainNavTab, mainSection === 'purchases' && styles.mainNavTabActive]}
           onPress={() => setMainSection('purchases')}
         >
-          <History size={15} color={mainSection === 'purchases' ? '#ffffff' : colors.textSecondary} />
+          <History size={15} color={mainSection === 'purchases' ? colors.textInverse : colors.textSecondary} />
           <Text style={[styles.mainNavText, mainSection === 'purchases' && styles.mainNavTextActive]}>
             Purchase History
           </Text>
@@ -506,8 +506,9 @@ export default function InventoryScreen() {
         <AppPressable
           style={[styles.fab, { bottom: bottomPadding + spacing.md }]}
           onPress={() => navigation.navigate('PurchaseIntake')}
+          accessibilityLabel="Log new purchase"
         >
-          <Plus size={24} color="#ffffff" />
+          <Plus size={24} color={colors.textInverse} />
         </AppPressable>
       )}
 
@@ -571,7 +572,7 @@ const styles = StyleSheet.create({
     color: colors.textSecondary,
   },
   mainNavTextActive: {
-    color: '#ffffff',
+    color: colors.textInverse,
     fontWeight: '700',
   },
   headerArea: {

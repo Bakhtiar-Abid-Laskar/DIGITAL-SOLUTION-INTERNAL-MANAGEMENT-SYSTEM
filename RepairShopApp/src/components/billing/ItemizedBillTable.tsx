@@ -133,7 +133,7 @@ export default function ItemizedBillTable({
         <Text style={styles.sectionTitle}>Itemized Charges</Text>
         {onAddItem && (
           <AppPressable style={styles.addBtn} onPress={onAddItem}>
-            <Plus size={14} color="#FFFFFF" />
+            <Plus size={14} color={colors.textInverse} />
             <Text style={styles.addBtnText}>Add Item</Text>
           </AppPressable>
         )}
@@ -329,24 +329,24 @@ const styles = StyleSheet.create({
   deviceSerialBanner: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: '#EFF6FF',
+    backgroundColor: colors.accentSubtle,
     paddingHorizontal: spacing.md,
     paddingVertical: spacing.sm,
     borderRadius: radius.md,
     borderWidth: 1,
-    borderColor: '#BFDBFE',
+    borderColor: colors.statusInProgressBorder,
     marginBottom: spacing.md,
     gap: spacing.xs,
   },
   deviceSerialLabel: {
     fontSize: 12,
     fontWeight: '600',
-    color: colors.primary,
+    color: colors.accentText,
   },
   deviceSerialValue: {
     fontSize: 12,
     fontWeight: '700',
-    color: '#1E3A8A',
+    color: colors.textPrimary,
   },
   headerRow: {
     flexDirection: 'row',
@@ -361,24 +361,25 @@ const styles = StyleSheet.create({
   addBtn: {
     flexDirection: 'row',
     alignItems: 'center',
+    justifyContent: 'center',
     backgroundColor: colors.primary,
-    paddingHorizontal: spacing.sm,
-    paddingVertical: 5,
+    paddingHorizontal: spacing.md,
+    minHeight: 44,
     borderRadius: radius.pill,
     gap: 4,
   },
   addBtnText: {
-    fontSize: 11,
+    fontSize: 12,
     fontWeight: '700',
-    color: '#FFFFFF',
+    color: colors.textInverse,
   },
   itemCard: {
-    backgroundColor: '#FFFFFF',
+    backgroundColor: colors.surface,
     borderRadius: radius.lg,
     padding: spacing.md,
     marginBottom: spacing.sm,
     borderWidth: 1,
-    borderColor: '#E2E8F0',
+    borderColor: colors.border,
     ...shadow.card,
   },
   itemHeaderRow: {
@@ -416,17 +417,17 @@ const styles = StyleSheet.create({
     alignItems: 'center',
   },
   badgeLabour: {
-    backgroundColor: '#F3E8FF',
-    borderColor: '#D8B4FE',
+    backgroundColor: colors.accentSubtle,
+    borderColor: colors.border,
   },
   badgeLabourText: {
     fontSize: 10,
     fontWeight: '700',
-    color: '#7E22CE',
+    color: colors.accentText,
   },
   badgeHsn: {
-    backgroundColor: '#F1F5F9',
-    borderColor: '#CBD5E1',
+    backgroundColor: colors.backgroundAlt,
+    borderColor: colors.borderStrong,
   },
   badgeHsnText: {
     fontSize: 10,
@@ -434,7 +435,10 @@ const styles = StyleSheet.create({
     color: colors.textSecondary,
   },
   deleteBtn: {
-    padding: 2,
+    minWidth: 44,
+    minHeight: 44,
+    alignItems: 'center',
+    justifyContent: 'center',
     marginLeft: 4,
   },
   itemSerialRow: {
@@ -453,7 +457,7 @@ const styles = StyleSheet.create({
     marginTop: spacing.xs,
     paddingTop: spacing.xs,
     borderTopWidth: 1,
-    borderTopColor: '#F1F5F9',
+    borderTopColor: colors.backgroundAlt,
   },
   controlGroupSmall: {
     width: 50,
@@ -471,7 +475,7 @@ const styles = StyleSheet.create({
     fontSize: 9,
     fontWeight: '700',
     color: colors.primary,
-    backgroundColor: '#EFF6FF',
+    backgroundColor: colors.accentSubtle,
     paddingHorizontal: 3,
     paddingVertical: 1,
     borderRadius: 3,
@@ -484,6 +488,7 @@ const styles = StyleSheet.create({
     textAlign: 'right',
     color: colors.primary,
     fontWeight: '800',
+    fontVariant: ['tabular-nums'],
     width: '100%',
   },
   controlLabel: {
@@ -500,35 +505,38 @@ const styles = StyleSheet.create({
     textAlign: 'right',
   },
   controlInput: {
-    backgroundColor: '#F8FAFC',
+    backgroundColor: colors.background,
     color: colors.textPrimary,
     fontSize: 13,
     fontWeight: '700',
+    fontVariant: ['tabular-nums'],
     paddingHorizontal: 6,
     paddingVertical: 4,
     borderRadius: radius.sm,
     borderWidth: 1,
-    borderColor: '#CBD5E1',
-    height: 34,
+    borderColor: colors.borderStrong,
+    height: 36,
     textAlign: 'center',
   },
   controlStaticBox: {
-    backgroundColor: '#F8FAFC',
+    backgroundColor: colors.background,
     borderRadius: radius.sm,
     borderWidth: 1,
-    borderColor: '#E2E8F0',
-    height: 34,
+    borderColor: colors.border,
+    height: 36,
     justifyContent: 'center',
     alignItems: 'center',
   },
   controlStaticText: {
     fontSize: 12,
     fontWeight: '600',
+    fontVariant: ['tabular-nums'],
     color: colors.textPrimary,
   },
   lineTotalValue: {
     fontSize: 13,
     fontWeight: '700',
+    fontVariant: ['tabular-nums'],
     color: colors.textPrimary,
   },
   lineTaxSubtext: {

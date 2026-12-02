@@ -27,12 +27,13 @@ const IGNORE_EXACT_SUFFIXES = [
   path.normalize('packages/shared/src/jobCardTemplate.ts'),
   path.normalize('RepairShopApp/src/lib/shared/src/jobCardTemplate.ts'),
   path.normalize('admin-panel/src/utils/receiptHtml.ts'),
+  path.normalize('admin-panel/src/utils/salarySlipHtml.ts'),
   path.normalize('admin-panel/src/lib/invoiceClient.ts'),
   path.normalize('RepairShopApp/src/lib/invoiceService.ts'),
   path.normalize('RepairShopApp/src/utils/jobCardPrinter.ts'),
 ];
 
-const HEX_RE = /#[0-9a-fA-F]{3,8}\b/g;
+const HEX_RE = /(?<!&)#(?:[0-9a-fA-F]{3,8})\b/g;
 
 function walk(dir: string): string[] {
   if (!fs.existsSync(dir)) return [];

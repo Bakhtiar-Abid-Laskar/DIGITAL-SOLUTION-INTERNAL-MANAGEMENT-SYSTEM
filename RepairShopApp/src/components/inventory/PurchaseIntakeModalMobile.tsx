@@ -698,7 +698,7 @@ export function PurchaseIntakeModalMobile({
 
                 <AppPressable onPress={handleProceedToStepB} style={styles.nextBtn}>
                   <Text style={styles.nextBtnText}>Continue to Stock Details</Text>
-                  <ArrowRight size={16} color="#ffffff" />
+                  <ArrowRight size={16} color={colors.textInverse} />
                 </AppPressable>
               </>
             ) : (
@@ -717,10 +717,10 @@ export function PurchaseIntakeModalMobile({
                   disabled={loading}
                 >
                   {loading ? (
-                    <ActivityIndicator size="small" color="#ffffff" />
+                    <ActivityIndicator size="small" color={colors.textInverse} />
                   ) : (
                     <>
-                      <CheckCircle2 size={16} color="#ffffff" />
+                      <CheckCircle2 size={16} color={colors.textInverse} />
                       <Text style={styles.submitBtnText}>Log Purchase</Text>
                     </>
                   )}
@@ -898,7 +898,7 @@ const styles = StyleSheet.create({
     color: colors.textMuted,
   },
   toggleBtnTextActive: {
-    color: '#ffffff',
+    color: colors.textInverse,
     fontWeight: '700',
   },
   uploadActionBtn: {
@@ -1082,11 +1082,12 @@ const styles = StyleSheet.create({
   nextBtnText: {
     fontSize: 13,
     fontWeight: '700',
-    color: '#ffffff',
+    color: colors.textInverse,
   },
   backBtn: {
     flexDirection: 'row',
     alignItems: 'center',
+    minHeight: 44,
     paddingVertical: 12,
     paddingHorizontal: spacing.md,
     borderRadius: radius.md,
@@ -1104,6 +1105,7 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
+    minHeight: 44,
     backgroundColor: colors.primary,
     paddingVertical: 12,
     paddingHorizontal: spacing.md,
@@ -1113,6 +1115,6 @@ const styles = StyleSheet.create({
   submitBtnText: {
     fontSize: 13,
     fontWeight: '700',
-    color: '#ffffff',
+    color: colors.textInverse,
   },
 });

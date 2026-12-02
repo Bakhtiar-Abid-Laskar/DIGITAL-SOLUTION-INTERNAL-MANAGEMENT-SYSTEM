@@ -639,7 +639,7 @@ export default function PurchaseIntakeScreen() {
                     <View style={styles.imagePreviewOverlay}>
                       <Text style={styles.imageAttachedText}>Invoice Attached</Text>
                       <AppPressable style={styles.removeImageBtn} onPress={() => setState({ invoice_image_url: '' })}>
-                        <X size={14} color="#fff" />
+                        <X size={14} color={colors.textInverse} />
                         <Text style={styles.removeImageText}>Remove</Text>
                       </AppPressable>
                     </View>
@@ -732,7 +732,7 @@ export default function PurchaseIntakeScreen() {
             {/* CONTINUE BUTTON */}
             <AppPressable style={styles.primaryButton} onPress={handleProceedToStep2}>
               <Text style={styles.primaryButtonText}>Next: Stock & Details</Text>
-              <ArrowRight size={18} color="#ffffff" style={{ marginLeft: spacing.xs }} />
+              <ArrowRight size={18} color={colors.textInverse} style={{ marginLeft: spacing.xs }} />
             </AppPressable>
           </View>
         ) : (
@@ -990,10 +990,10 @@ export default function PurchaseIntakeScreen() {
                 disabled={loading}
               >
                 {loading ? (
-                  <ActivityIndicator size="small" color="#ffffff" />
+                  <ActivityIndicator size="small" color={colors.textInverse} />
                 ) : (
                   <>
-                    <CheckCircle2 size={18} color="#ffffff" style={{ marginRight: spacing.xs }} />
+                    <CheckCircle2 size={18} color={colors.textInverse} style={{ marginRight: spacing.xs }} />
                     <Text style={styles.primaryButtonText}>Add to Inventory</Text>
                   </>
                 )}
@@ -1052,7 +1052,7 @@ const styles = StyleSheet.create({
     color: colors.textSecondary,
   },
   stepNumberTextActive: {
-    color: '#ffffff',
+    color: colors.textInverse,
   },
   stepTabText: {
     ...typography.caption,
@@ -1266,37 +1266,38 @@ const styles = StyleSheet.create({
   },
   imageAttachedText: {
     ...typography.caption,
-    color: '#ffffff',
+    color: colors.textInverse,
     fontWeight: '600',
   },
   removeImageBtn: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: colors.accentRed,
+    justifyContent: 'center',
+    backgroundColor: colors.error,
     paddingHorizontal: spacing.sm,
-    paddingVertical: 3,
+    minHeight: 44,
     borderRadius: radius.pill,
     gap: 3,
   },
   removeImageText: {
     fontSize: 11,
     fontWeight: '700',
-    color: '#ffffff',
+    color: colors.textInverse,
   },
   summaryBanner: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
-    backgroundColor: colors.accentBlue + '10',
+    backgroundColor: colors.backgroundAlt,
     borderWidth: 1,
-    borderColor: colors.accentBlue + '30',
+    borderColor: colors.border,
     padding: spacing.md,
     borderRadius: radius.lg,
   },
   summaryLabel: {
     ...typography.caption,
     fontWeight: '700',
-    color: colors.accentBlue,
+    color: colors.textSecondary,
     textTransform: 'uppercase',
     letterSpacing: 0.5,
   },
@@ -1346,7 +1347,7 @@ const styles = StyleSheet.create({
     color: colors.textSecondary,
   },
   unitPillTextActive: {
-    color: '#ffffff',
+    color: colors.textInverse,
     fontWeight: '700',
   },
   stepperInputWrapper: {
@@ -1360,7 +1361,7 @@ const styles = StyleSheet.create({
     overflow: 'hidden',
   },
   stepperBtn: {
-    width: 40,
+    width: 44,
     height: '100%',
     alignItems: 'center',
     justifyContent: 'center',
@@ -1369,6 +1370,7 @@ const styles = StyleSheet.create({
   stepperInput: {
     flex: 1,
     ...typography.bodyBold,
+    fontVariant: ['tabular-nums'],
     color: colors.textPrimary,
     height: '100%',
     paddingVertical: 0,
@@ -1394,6 +1396,7 @@ const styles = StyleSheet.create({
   totalRowValue: {
     ...typography.caption,
     fontWeight: '700',
+    fontVariant: ['tabular-nums'],
     color: colors.textPrimary,
   },
   totalDivider: {
@@ -1408,20 +1411,22 @@ const styles = StyleSheet.create({
   grandTotalValue: {
     ...typography.h3,
     fontWeight: '800',
-    color: colors.accentGreen,
+    fontVariant: ['tabular-nums'],
+    color: colors.textPrimary,
   },
   primaryButton: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
     backgroundColor: colors.primary,
+    minHeight: 48,
     paddingVertical: spacing.md,
     borderRadius: radius.md,
     ...shadow.card,
   },
   primaryButtonText: {
     ...typography.bodyBold,
-    color: '#ffffff',
+    color: colors.textInverse,
     fontSize: 15,
   },
   buttonActionRow: {

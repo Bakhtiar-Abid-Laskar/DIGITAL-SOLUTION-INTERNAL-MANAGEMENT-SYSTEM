@@ -84,12 +84,12 @@ const styles = StyleSheet.create({
     width: 76,
     height: 76,
     borderRadius: 38,
-    backgroundColor: '#EFF6FF', // soft blue tint matching primary
+    backgroundColor: colors.accentSubtle,
     alignItems: 'center',
     justifyContent: 'center',
     marginBottom: spacing.lg,
     borderWidth: 1,
-    borderColor: '#DBEAFE',
+    borderColor: colors.border,
   },
   title: {
     ...typography.h2,
@@ -118,7 +118,7 @@ const styles = StyleSheet.create({
   },
   buttonText: {
     ...typography.bodyBold,
-    color: '#FFFFFF',
+    color: colors.textInverse,
     fontSize: 14,
   },
 });

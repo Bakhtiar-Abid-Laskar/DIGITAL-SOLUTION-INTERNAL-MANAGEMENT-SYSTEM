@@ -124,10 +124,10 @@ export default function PaymentRecordingBox({
 
   const badgeStyles =
     derivedStatus === 'paid'
-      ? { bg: '#DCFCE7', fg: '#15803D', border: '#BBF7D0' }
+      ? { bg: colors.successBg, fg: colors.success, border: colors.successBorder }
       : derivedStatus === 'partial'
-      ? { bg: '#FEF3C7', fg: '#B45309', border: '#FDE68A' }
-      : { bg: '#FEE2E2', fg: '#B91C1C', border: '#FECACA' };
+      ? { bg: colors.warningBg, fg: colors.warning, border: colors.warningBorder }
+      : { bg: colors.errorBg, fg: colors.error, border: colors.errorBorder };
 
   return (
     <View style={styles.container}>
@@ -152,7 +152,7 @@ export default function PaymentRecordingBox({
 
       {isFullPaid ? (
         <View style={styles.paidSuccessCard}>
-          <CheckCircle2 size={24} color="#15803D" />
+          <CheckCircle2 size={24} color={colors.success} />
           <View style={{ flex: 1 }}>
             <Text style={styles.paidSuccessTitle}>Invoice Fully Paid</Text>
             <Text style={styles.paidSuccessSubtitle}>
@@ -261,12 +261,12 @@ export default function PaymentRecordingBox({
 
 const styles = StyleSheet.create({
   container: {
-    backgroundColor: '#F8FAFC',
+    backgroundColor: colors.background,
     borderRadius: radius.lg,
     padding: spacing.md,
     marginBottom: spacing.lg,
     borderWidth: 1,
-    borderColor: '#E2E8F0',
+    borderColor: colors.border,
     ...shadow.card,
   },
   headerRow: {
@@ -276,7 +276,7 @@ const styles = StyleSheet.create({
     marginBottom: spacing.md,
     paddingBottom: spacing.sm,
     borderBottomWidth: 1,
-    borderBottomColor: '#E2E8F0',
+    borderBottomColor: colors.border,
   },
   headerTitleRow: {
     flexDirection: 'row',
@@ -302,13 +302,13 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
-    backgroundColor: '#FFFFFF',
+    backgroundColor: colors.surface,
     borderRadius: radius.md,
     paddingHorizontal: spacing.md,
     paddingVertical: spacing.md,
     marginBottom: spacing.md,
     borderWidth: 1,
-    borderColor: '#E2E8F0',
+    borderColor: colors.border,
   },
   totalDisplayLabel: {
     fontSize: 11,
@@ -319,6 +319,7 @@ const styles = StyleSheet.create({
   totalDisplayValue: {
     fontSize: 18,
     fontWeight: '700',
+    fontVariant: ['tabular-nums'],
     color: colors.textPrimary,
   },
   fieldGroup: {
@@ -341,15 +342,16 @@ const styles = StyleSheet.create({
     fontWeight: '700',
   },
   input: {
-    backgroundColor: '#FFFFFF',
+    backgroundColor: colors.surface,
     color: colors.textPrimary,
     ...typography.bodyBold,
+    fontVariant: ['tabular-nums'],
     fontSize: 15,
     paddingHorizontal: spacing.md,
     paddingVertical: spacing.sm,
     borderRadius: radius.md,
     borderWidth: 1,
-    borderColor: '#CBD5E1',
+    borderColor: colors.borderStrong,
     minHeight: 46,
   },
   inputError: {
@@ -372,12 +374,14 @@ const styles = StyleSheet.create({
     marginTop: spacing.xs,
   },
   methodChip: {
+    minHeight: 44,
+    justifyContent: 'center',
     paddingVertical: 7,
     paddingHorizontal: spacing.md,
     borderRadius: radius.pill,
     borderWidth: 1,
-    borderColor: '#CBD5E1',
-    backgroundColor: '#FFFFFF',
+    borderColor: colors.borderStrong,
+    backgroundColor: colors.surface,
   },
   methodChipSelected: {
     borderColor: colors.primary,
@@ -389,7 +393,7 @@ const styles = StyleSheet.create({
     fontWeight: '600',
   },
   methodChipTextSelected: {
-    color: '#FFFFFF',
+    color: colors.textInverse,
     fontWeight: '700',
   },
   balanceRow: {
@@ -407,6 +411,7 @@ const styles = StyleSheet.create({
   balanceValue: {
     fontSize: 14,
     fontWeight: '700',
+    fontVariant: ['tabular-nums'],
   },
   actionBtn: {
     width: '100%',
@@ -423,21 +428,21 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: spacing.md,
-    backgroundColor: '#F0FDF4',
+    backgroundColor: colors.successBg,
     borderWidth: 1,
-    borderColor: '#BBF7D0',
+    borderColor: colors.successBorder,
     borderRadius: radius.md,
     padding: spacing.md,
     marginBottom: spacing.xs,
   },
   paidSuccessTitle: {
     ...typography.bodyBold,
-    color: '#15803D',
+    color: colors.success,
     fontSize: 15,
   },
   paidSuccessSubtitle: {
     ...typography.caption,
-    color: '#166534',
+    color: colors.success,
     marginTop: 2,
   },
 });

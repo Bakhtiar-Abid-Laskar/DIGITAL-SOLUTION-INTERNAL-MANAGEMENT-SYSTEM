@@ -494,8 +494,8 @@ export default function AttendanceScreen() {
       badgeText = 'ON LEAVE';
       subText = 'Marked on leave for today.';
     } else if (isHalfday) {
-      badgeColor = colors.warning ?? '#f59e0b';
-      badgeBg = (colors.warning ?? '#f59e0b') + '18';
+      badgeColor = colors.warning;
+      badgeBg = colors.warningBg;
       badgeText = 'HALF DAY';
       subText = 'Marked half day for today.';
     }
@@ -1237,9 +1237,9 @@ const styles = StyleSheet.create({
 
   // Leave-conflict hard-block banner
   leaveBlockBanner: {
-    backgroundColor: colors.warningAmberBg ?? '#fef9c3',
+    backgroundColor: colors.warningAmberBg,
     borderWidth: 1,
-    borderColor: colors.warningAmber ?? '#ca8a04',
+    borderColor: colors.warningAmber,
     borderRadius: radius.md,
     padding: spacing.lg,
     marginVertical: spacing.md,
@@ -1247,7 +1247,7 @@ const styles = StyleSheet.create({
   },
   leaveBlockTitle: {
     ...typography.h3,
-    color: colors.warningAmber ?? '#92400e',
+    color: colors.warningAmber,
     marginBottom: spacing.sm,
     textAlign: 'center',
   },

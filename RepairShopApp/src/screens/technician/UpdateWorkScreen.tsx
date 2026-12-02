@@ -903,7 +903,7 @@ export default function UpdateWorkScreen() {
         </Text>
         <TextInput
           style={{
-            backgroundColor: '#FFFFFF',
+            backgroundColor: colors.surface,
             borderWidth: 1,
             borderColor: colors.border,
             borderRadius: radius.md,

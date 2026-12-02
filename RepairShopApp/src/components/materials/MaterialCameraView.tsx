@@ -56,16 +56,17 @@ export function MaterialCameraView({ visible, onCapture, onCancel, onRef }: Prop
 }
 
 const styles = StyleSheet.create({
-  wrapper: { flex: 1, backgroundColor: '#000' },
+  wrapper: { flex: 1, backgroundColor: colors.surfaceDark },
   controls: {
     flexDirection: 'row', justifyContent: 'space-around',
-    paddingVertical: spacing.xl, backgroundColor: '#000',
+    paddingVertical: spacing.xl, backgroundColor: colors.surfaceDark,
   },
   btn: {
+    minHeight: 44, justifyContent: 'center',
     paddingHorizontal: spacing.xl, paddingVertical: spacing.md,
     borderRadius: 8, backgroundColor: colors.surface,
   },
   captureBtn: { backgroundColor: colors.primary },
   cancelText: { ...typography.bodyBold, color: colors.textPrimary },
-  captureText: { ...typography.bodyBold, color: '#fff' },
+  captureText: { ...typography.bodyBold, color: colors.textInverse },
 });

@@ -457,7 +457,7 @@ const styles = StyleSheet.create({
   },
   cameraWrapper: { 
     flex: 1, 
-    backgroundColor: '#000000', 
+    backgroundColor: colors.surfaceDark, 
     justifyContent: 'center', 
     alignItems: 'center' 
   },
@@ -479,18 +479,18 @@ const styles = StyleSheet.create({
   },
   previewHeaderText: {
     ...typography.h3,
-    color: '#ffffff',
+    color: colors.textInverse,
   },
   previewHeaderSub: {
     ...typography.caption,
-    color: '#a0aec0',
+    color: colors.textMuted,
   },
   cameraView: { 
     width: '90%', 
     maxWidth: 400, 
     borderRadius: radius.lg, 
     overflow: 'hidden',
-    backgroundColor: '#1a1a1a',
+    backgroundColor: colors.textPrimary,
   },
   cameraControls: { 
     flexDirection: 'row', 
@@ -500,6 +500,7 @@ const styles = StyleSheet.create({
     gap: spacing.md,
   },
   camBtn: { 
+    minHeight: 44,
     paddingVertical: spacing.md, 
     paddingHorizontal: spacing.xl, 
     borderRadius: radius.pill, 
@@ -510,40 +511,40 @@ const styles = StyleSheet.create({
   camBtnOutline: {
     backgroundColor: 'transparent',
     borderWidth: 1.5,
-    borderColor: '#ffffff',
+    borderColor: colors.textInverse,
   },
   camBtnText: { 
     ...typography.bodyBold, 
-    color: '#ffffff' 
+    color: colors.textInverse,
   },
   camBtnTextCancel: { 
     ...typography.bodyBold, 
-    color: '#cbd5e1' 
+    color: colors.borderStrong,
   },
   errorContainer: {
     padding: spacing.xl,
     alignItems: 'center',
     justifyContent: 'center',
     maxWidth: 380,
-    backgroundColor: '#1e293b',
+    backgroundColor: colors.textPrimary,
     borderRadius: radius.card,
     marginHorizontal: spacing.lg,
   },
   errorTitle: {
     ...typography.h2,
-    color: '#ffffff',
+    color: colors.textInverse,
     marginBottom: spacing.xs,
     textAlign: 'center',
   },
   errorText: {
     ...typography.body,
-    color: '#cbd5e1',
+    color: colors.borderStrong,
     textAlign: 'center',
     marginBottom: spacing.sm,
   },
   errorSubtext: {
     ...typography.caption,
-    color: '#94a3b8',
+    color: colors.textMuted,
     textAlign: 'center',
     marginBottom: spacing.lg,
   },

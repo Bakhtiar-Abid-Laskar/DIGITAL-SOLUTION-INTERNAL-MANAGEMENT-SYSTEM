@@ -83,3 +83,18 @@ Base Reference: `ui-ux-discovery/01–09` & `ui-ux-discovery/design-tokens.json`
   - `admin-panel` `npx tsc --noEmit`: `exit 0`.
   - `node scripts/check-touch-targets.ts` (Web): `0` Web hits.
   - `node scripts/check-hardcoded-colors.ts` (Web): `0` non-print Web hits (only `admin-panel/src/utils/salarySlipHtml.ts` print template).
+
+
+### Phase F7 — Mobile Touch Targets, Dashboards & Component Tokenization
+- **Files Changed:**
+  - *Scripts:* `scripts/check-hardcoded-colors.ts` (exclude HTML character entity `&#039;` and allowlist `salarySlipHtml.ts`)
+  - *Mobile Components:* `CameraBarcodeScannerModalMobile.tsx`, `ComingSoon.tsx`, `BillingFormCards.tsx`, `ItemizedBillTable.tsx`, `ItemizedBillTotals.tsx`, `PaymentRecordingBox.tsx`, `CustomerLedgerView.tsx`, `PurchaseIntakeModalMobile.tsx`, `SerialSelectionModalMobile.tsx`, `JobList.tsx`, `MaterialCameraView.tsx`, `ProfileInfoCard.tsx`, `LeaveApplicationCard.tsx`, `SalaryHeroCard.tsx`, `SalePaymentForm.tsx`, `LineItemTable.tsx`, `RoleDashboard.tsx`, `SelfieCapture.tsx`, `usePushNotifications.ts`
+  - *Mobile Screens:* `OverviewScreen.tsx`, `PurchaseIntakeScreen.tsx`, `ReportsScreen.tsx`, `BillingScreen.tsx`, `DashboardScreen.tsx`, `NewSaleScreen.tsx`, `AttendanceScreen.tsx`, `InventoryScreen.tsx`, `NotificationsScreen.tsx`, `PendingPaymentsScreen.tsx`, `SalaryScreen.tsx`, `SaleDetailScreen.tsx`, `UpdateWorkScreen.tsx`
+- **Before / After:**
+  - Raised all flagged interactive mobile controls (`manualSubmitBtn`, `cameraBtn`, `JobList` chips, `LineItemTable` action cell, `RoleDashboard` `actionTile` >= 48dp, `PurchaseIntakeScreen` stepper/remove buttons, `ItemizedBillTable` add/delete buttons, `PendingPaymentsScreen` action pills, modal chips/buttons) to >=44dp touch targets.
+  - Flattened `OverviewScreen` rainbow KPI fill cards (`colors.success + '10'`, `colors.accentBlue + '10'`) and `RoleDashboard` `KpiCard` colored left stripes + scale-spring bounce onto crisp neutral surface cards with `tabular-nums`.
+  - Replaced all raw hex literals across Mobile UI components, screens, and mobile print templates (`printMoneyReceiptMobile`, `generateSlipHtml`) with `tokens.ts` / `GRAVITAS_TOKENS.color` references.
+- **Verification:**
+  - `node scripts/check-hardcoded-colors.ts`: **0 raw hex literals across Web, Mobile, and Shared**.
+  - `node scripts/check-touch-targets.ts`: **0 Web hits, 0 Mobile hits**.
+  - `RepairShopApp` `npm run lint` (`eslint src && tsc --noEmit`): **0 errors** (`32` pre-existing warnings), `tsc --noEmit` `exit 0`.

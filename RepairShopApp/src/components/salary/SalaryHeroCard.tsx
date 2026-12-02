@@ -58,8 +58,8 @@ export function SalaryHeroCard({ record, downloadingId, onDownload }: Props) {
       {!isPreview ? (
         <AppPressable style={styles.downloadBtn} onPress={() => onDownload(record)} disabled={downloadingId === record.id}>
           {downloadingId === record.id
-            ? <ActivityIndicator size="small" color="#fff" />
-            : <Download size={16} color="#fff" />}
+            ? <ActivityIndicator size="small" color={colors.textInverse} />
+            : <Download size={16} color={colors.textInverse} />}
           <Text style={styles.downloadText}>
             {downloadingId === record.id ? 'Generating...' : 'Download Slip'}
           </Text>
@@ -81,8 +81,6 @@ const styles = StyleSheet.create({
     marginBottom: spacing.xl,
     borderWidth: 1,
     borderColor: colors.border,
-    borderLeftWidth: 4,
-    borderLeftColor: colors.accentGreen,
   },
   heroHeader: {
     flexDirection: 'row',
@@ -112,6 +110,7 @@ const styles = StyleSheet.create({
   heroAmount: {
     ...typography.h1,
     fontSize: 32,
+    fontVariant: ['tabular-nums'],
     color: colors.textPrimary,
     marginVertical: spacing.xs,
   },
@@ -127,16 +126,18 @@ const styles = StyleSheet.create({
     ...typography.caption,
     color: colors.textSecondary,
     fontWeight: '600',
+    fontVariant: ['tabular-nums'],
   },
   downloadBtn: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
     gap: 8,
+    minHeight: 44,
     backgroundColor: colors.primary,
     borderRadius: radius.sm,
     paddingVertical: spacing.sm,
     marginTop: spacing.md,
   },
-  downloadText: { color: '#fff', fontWeight: '600', fontSize: 14 },
+  downloadText: { color: colors.textInverse, fontWeight: '600', fontSize: 14 },
 });

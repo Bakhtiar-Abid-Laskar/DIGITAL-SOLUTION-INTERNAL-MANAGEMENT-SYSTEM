@@ -135,7 +135,8 @@ const styles = StyleSheet.create({
     marginHorizontal: 2,
   },
   actionCell: {
-    width: 32,
+    minWidth: 44,
+    minHeight: 44,
     alignItems: 'flex-end',
     justifyContent: 'center',
   },
@@ -163,5 +164,6 @@ const styles = StyleSheet.create({
   totalValue: {
     ...typography.bodyBold,
     color: colors.textPrimary,
+    fontVariant: ['tabular-nums'],
   },
 });

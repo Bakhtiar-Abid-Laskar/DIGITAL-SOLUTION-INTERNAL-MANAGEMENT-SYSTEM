@@ -170,7 +170,7 @@ const styles = StyleSheet.create({
   },
   initialsText: {
     ...typography.h1,
-    color: '#ffffff',
+    color: colors.textInverse,
     fontWeight: '800',
     fontSize: 34,
   },

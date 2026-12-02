@@ -29,6 +29,7 @@ import {
   formatCurrency,
   formatDate,
   formatInvoiceCode,
+  GRAVITAS_TOKENS,
   useDebounceValue,
   WhatsAppEventType,
 } from '@repairshop/shared';
@@ -300,31 +301,32 @@ export default function PendingPaymentsScreen() {
     const safePaymentRef = paymentRef ? ` (${escapeHtml(paymentRef)})` : '';
     const safeNotes = paymentNotes ? escapeHtml(paymentNotes) : '';
 
+    const c = GRAVITAS_TOKENS.color;
     const receiptHtml = `
       <html>
       <head>
         <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, minimum-scale=1.0, user-scalable=no" />
         <title>Money Receipt - ${safeRef}</title>
         <style>
-          body { font-family: 'Arial', sans-serif; padding: 20px; color: #111827; }
+          body { font-family: 'Arial', sans-serif; padding: 20px; color: ${c.text.primary}; }
           .receipt-container { margin: 0 auto; padding: 10px; }
-          .header { text-align: center; margin-bottom: 30px; border-bottom: 2px solid #e5e7eb; padding-bottom: 20px; }
+          .header { text-align: center; margin-bottom: 30px; border-bottom: 2px solid ${c.border.default}; padding-bottom: 20px; }
           .title { font-size: 24px; font-weight: bold; margin: 0; letter-spacing: 2px; text-transform: uppercase; }
-          .subtitle { font-size: 14px; color: #6b7280; margin-top: 5px; }
+          .subtitle { font-size: 14px; color: ${c.text.secondary}; margin-top: 5px; }
           .details-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 15px; margin-bottom: 30px; }
           .detail-item { font-size: 14px; }
-          .detail-label { color: #6b7280; font-size: 12px; text-transform: uppercase; }
+          .detail-label { color: ${c.text.secondary}; font-size: 12px; text-transform: uppercase; }
           .detail-value { font-weight: bold; margin-top: 2px; font-size: 15px; }
-          .amount-box { background: #f3f4f6; padding: 20px; border-radius: 8px; text-align: center; margin-bottom: 30px; }
-          .amount-title { font-size: 14px; color: #4b5563; text-transform: uppercase; letter-spacing: 1px; margin-bottom: 5px; }
-          .amount-value { font-size: 32px; font-weight: bold; color: #059669; }
-          .summary-box { border-top: 1px dashed #d1d5db; padding-top: 20px; font-size: 14px; }
-          .summary-row { display: flex; justify-content: space-between; margin-bottom: 8px; padding-bottom: 8px; border-bottom: 1px solid #f3f4f6; }
+          .amount-box { background: ${c.canvas.subtle}; padding: 20px; border-radius: 8px; text-align: center; margin-bottom: 30px; }
+          .amount-title { font-size: 14px; color: ${c.text.secondary}; text-transform: uppercase; letter-spacing: 1px; margin-bottom: 5px; }
+          .amount-value { font-size: 32px; font-weight: bold; color: ${c.status.success.text}; font-variant-numeric: tabular-nums; }
+          .summary-box { border-top: 1px dashed ${c.border.control}; padding-top: 20px; font-size: 14px; }
+          .summary-row { display: flex; justify-content: space-between; margin-bottom: 8px; padding-bottom: 8px; border-bottom: 1px solid ${c.canvas.subtle}; font-variant-numeric: tabular-nums; }
           .summary-row:last-child { border-bottom: none; }
-          .summary-row.total { font-weight: bold; font-size: 16px; border-top: 1px solid #000; padding-top: 8px; }
-          .footer { text-align: center; margin-top: 40px; font-size: 12px; color: #9ca3af; }
+          .summary-row.total { font-weight: bold; font-size: 16px; border-top: 1px solid ${c.text.primary}; padding-top: 8px; }
+          .footer { text-align: center; margin-top: 40px; font-size: 12px; color: ${c.text.muted}; }
           .signature { margin-top: 50px; display: flex; justify-content: space-between; }
-          .sig-line { width: 40%; border-top: 1px solid #000; text-align: center; padding-top: 5px; font-size: 12px; }
+          .sig-line { width: 40%; border-top: 1px solid ${c.text.primary}; text-align: center; padding-top: 5px; font-size: 12px; }
         </style>
       </head>
       <body>
@@ -377,15 +379,15 @@ export default function PendingPaymentsScreen() {
             </div>
             <div class="summary-row">
               <span>Payment Received:</span>
-              <span style="color: #059669; font-weight: bold;">₹${paymentAmount.toFixed(2)}</span>
+              <span style="color: ${c.status.success.text}; font-weight: bold;">₹${paymentAmount.toFixed(2)}</span>
             </div>
             <div class="summary-row total">
               <span>Remaining Balance:</span>
-              <span style="color: #e11d48;">₹${Math.max(0, activeInvoice.invoice.balance - paymentAmount).toFixed(2)}</span>
+              <span style="color: ${c.status.danger.text};">₹${Math.max(0, activeInvoice.invoice.balance - paymentAmount).toFixed(2)}</span>
             </div>
           </div>
           
-          ${safeNotes ? `<div style="margin-top: 20px; font-size: 13px; color: #4b5563;"><strong>Notes:</strong> ${safeNotes}</div>` : ''}
+          ${safeNotes ? `<div style="margin-top: 20px; font-size: 13px; color: ${c.text.secondary};"><strong>Notes:</strong> ${safeNotes}</div>` : ''}
   
           <div class="signature">
             <div class="sig-line">Customer Signature</div>
@@ -565,7 +567,7 @@ export default function PendingPaymentsScreen() {
             style={styles.ledgerBtn} 
             onPress={() => handleOpenLedger(item)}
           >
-            <ExternalLink size={12} color="#4338ca" />
+            <ExternalLink size={12} color={colors.accentText} />
             <Text style={styles.ledgerBtnText}>View Customer Ledger</Text>
           </AppPressable>
 
@@ -611,11 +613,11 @@ export default function PendingPaymentsScreen() {
                   </View>
                   <View>
                     <Text style={styles.finSubLabel}>Paid</Text>
-                    <Text style={[styles.finValue, { color: '#047857' }]}>{formatCurrency(inv.amount_paid)}</Text>
+                    <Text style={[styles.finValue, { color: colors.success }]}>{formatCurrency(inv.amount_paid)}</Text>
                   </View>
                   <View style={{ alignItems: 'flex-end' }}>
                     <Text style={styles.finSubLabel}>Balance Due</Text>
-                    <Text style={[styles.finValue, { color: '#b91c1c', fontWeight: '800' }]}>
+                    <Text style={[styles.finValue, { color: colors.error, fontWeight: '800' }]}>
                       {formatCurrency(inv.balance)}
                     </Text>
                   </View>
@@ -628,7 +630,7 @@ export default function PendingPaymentsScreen() {
                       style={styles.notifyBtn}
                       onPress={() => handleNotifyCustomer(inv, item.customerName, item.customerContact)}
                     >
-                      <MessageCircle size={13} color="#25D366" />
+                      <MessageCircle size={13} color={colors.success} />
                       <Text style={styles.notifyBtnText}>WhatsApp</Text>
                     </AppPressable>
                   ) : null}
@@ -637,7 +639,7 @@ export default function PendingPaymentsScreen() {
                     style={styles.recordPaymentBtn}
                     onPress={() => openPaymentModal(inv, item.customerName, item.customerContact)}
                   >
-                    <Plus size={13} color="#047857" />
+                    <Plus size={13} color={colors.success} />
                     <Text style={styles.recordPaymentBtnText}>Record Payment</Text>
                   </AppPressable>
                 </View>
@@ -664,8 +666,8 @@ export default function PendingPaymentsScreen() {
           <Text style={styles.kpiValue}>{summary.totalInvoices}</Text>
         </View>
         <View style={[styles.kpiCard, styles.kpiCardHighlight]}>
-          <Text style={[styles.kpiLabel, { color: '#b91c1c' }]}>Total Outstanding</Text>
-          <Text style={[styles.kpiValue, { color: '#b91c1c' }]}>
+          <Text style={[styles.kpiLabel, { color: colors.error }]}>Total Outstanding</Text>
+          <Text style={[styles.kpiValue, { color: colors.error }]}>
             {formatCurrency(summary.totalBalance)}
           </Text>
         </View>
@@ -752,13 +754,13 @@ export default function PendingPaymentsScreen() {
                   </View>
                   <View style={styles.summaryRow}>
                     <Text style={styles.summarySubLabel}>Paid so far:</Text>
-                    <Text style={[styles.summaryValueText, { color: '#047857' }]}>
+                    <Text style={[styles.summaryValueText, { color: colors.success }]}>
                       {formatCurrency(activePaymentInvoice.invoice.amount_paid)}
                     </Text>
                   </View>
                   <View style={[styles.summaryRow, { borderTopWidth: 1, borderTopColor: colors.borderSubtle, paddingTop: 4, marginTop: 4 }]}>
-                    <Text style={[styles.summarySubLabel, { fontWeight: '700', color: '#b91c1c' }]}>Balance Due:</Text>
-                    <Text style={[styles.summaryValueText, { fontWeight: '800', color: '#b91c1c', fontSize: 14 }]}>
+                    <Text style={[styles.summarySubLabel, { fontWeight: '700', color: colors.error }]}>Balance Due:</Text>
+                    <Text style={[styles.summaryValueText, { fontWeight: '800', color: colors.error, fontSize: 14 }]}>
                       {formatCurrency(activePaymentInvoice.invoice.balance)}
                     </Text>
                   </View>
@@ -870,8 +872,8 @@ const styles = StyleSheet.create({
     ...shadow.card,
   },
   kpiCardHighlight: {
-    backgroundColor: '#fff1f2',
-    borderColor: '#fecdd3',
+    backgroundColor: colors.errorBg,
+    borderColor: colors.errorBorder,
   },
   kpiLabel: {
     fontSize: 10,
@@ -884,6 +886,7 @@ const styles = StyleSheet.create({
     fontWeight: '900',
     color: colors.textPrimary,
     marginTop: 2,
+    fontVariant: ['tabular-nums'],
     fontFamily: Platform.OS === 'ios' ? 'Menlo' : 'monospace',
   },
   searchContainer: {
@@ -946,14 +949,14 @@ const styles = StyleSheet.create({
     width: 38,
     height: 38,
     borderRadius: 19,
-    backgroundColor: '#e0e7ff',
+    backgroundColor: colors.accentSubtle,
     alignItems: 'center',
     justifyContent: 'center',
   },
   avatarText: {
     fontSize: 14,
     fontWeight: '800',
-    color: '#4338ca',
+    color: colors.accentText,
   },
   customerInfo: {
     flex: 1,
@@ -969,7 +972,7 @@ const styles = StyleSheet.create({
     color: colors.textPrimary,
   },
   countBadge: {
-    backgroundColor: '#f1f5f9',
+    backgroundColor: colors.backgroundAlt,
     paddingHorizontal: 6,
     paddingVertical: 1,
     borderRadius: radius.pill,
@@ -999,7 +1002,8 @@ const styles = StyleSheet.create({
   groupBalanceText: {
     fontSize: 14,
     fontWeight: '900',
-    color: '#b91c1c',
+    color: colors.error,
+    fontVariant: ['tabular-nums'],
     fontFamily: Platform.OS === 'ios' ? 'Menlo' : 'monospace',
   },
   chevronWrap: {
@@ -1009,7 +1013,7 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
-    backgroundColor: '#f8fafc',
+    backgroundColor: colors.background,
     paddingHorizontal: spacing.md,
     paddingVertical: 6,
     borderTopWidth: StyleSheet.hairlineWidth,
@@ -1018,12 +1022,13 @@ const styles = StyleSheet.create({
   ledgerBtn: {
     flexDirection: 'row',
     alignItems: 'center',
+    minHeight: 44,
     gap: 4,
   },
   ledgerBtnText: {
     fontSize: 11,
     fontWeight: '700',
-    color: '#4338ca',
+    color: colors.accentText,
   },
   invoiceCountLabel: {
     fontSize: 10,
@@ -1032,7 +1037,7 @@ const styles = StyleSheet.create({
   invoicesList: {
     borderTopWidth: 1,
     borderTopColor: colors.border,
-    backgroundColor: '#ffffff',
+    backgroundColor: colors.surface,
   },
   invoiceItem: {
     paddingHorizontal: spacing.md,
@@ -1069,18 +1074,18 @@ const styles = StyleSheet.create({
     fontWeight: '700',
   },
   typeJob: {
-    backgroundColor: '#eff6ff',
+    backgroundColor: colors.statusInProgressBg,
   },
   typeJobText: {
-    color: '#1d4ed8',
+    color: colors.statusInProgressFg,
     fontSize: 9,
     fontWeight: '700',
   },
   typeSale: {
-    backgroundColor: '#ecfdf5',
+    backgroundColor: colors.successBg,
   },
   typeSaleText: {
-    color: '#047857',
+    color: colors.success,
     fontSize: 9,
     fontWeight: '700',
   },
@@ -1091,7 +1096,7 @@ const styles = StyleSheet.create({
   financialRow: {
     flexDirection: 'row',
     justifyContent: 'space-between',
-    backgroundColor: '#f8fafc',
+    backgroundColor: colors.background,
     padding: spacing.xs,
     borderRadius: radius.sm,
     marginVertical: 4,
@@ -1105,6 +1110,7 @@ const styles = StyleSheet.create({
     fontSize: 12,
     fontWeight: '700',
     color: colors.textPrimary,
+    fontVariant: ['tabular-nums'],
     fontFamily: Platform.OS === 'ios' ? 'Menlo' : 'monospace',
   },
   invoiceActionsRow: {
@@ -1118,33 +1124,33 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 4,
-    paddingVertical: 4,
-    paddingHorizontal: 8,
+    minHeight: 44,
+    paddingHorizontal: spacing.md,
     borderRadius: radius.sm,
-    backgroundColor: '#f0fdf4',
+    backgroundColor: colors.successBg,
     borderWidth: 1,
-    borderColor: '#bbf7d0',
+    borderColor: colors.successBorder,
   },
   notifyBtnText: {
     fontSize: 11,
     fontWeight: '700',
-    color: '#15803d',
+    color: colors.success,
   },
   recordPaymentBtn: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 4,
-    paddingVertical: 4,
-    paddingHorizontal: 10,
+    minHeight: 44,
+    paddingHorizontal: spacing.md,
     borderRadius: radius.sm,
-    backgroundColor: '#ecfdf5',
+    backgroundColor: colors.successBg,
     borderWidth: 1,
-    borderColor: '#a7f3d0',
+    borderColor: colors.successBorder,
   },
   recordPaymentBtnText: {
     fontSize: 11,
     fontWeight: '700',
-    color: '#047857',
+    color: colors.success,
   },
   modalOverlay: {
     flex: 1,
@@ -1175,7 +1181,7 @@ const styles = StyleSheet.create({
     padding: spacing.md,
   },
   invoiceSummaryBox: {
-    backgroundColor: '#f8fafc',
+    backgroundColor: colors.background,
     borderColor: colors.border,
     borderWidth: 1,
     borderRadius: radius.md,
@@ -1195,6 +1201,7 @@ const styles = StyleSheet.create({
     fontSize: 11,
     fontWeight: '600',
     color: colors.textPrimary,
+    fontVariant: ['tabular-nums'],
     fontFamily: Platform.OS === 'ios' ? 'Menlo' : 'monospace',
   },
   fieldGroup: {
@@ -1208,11 +1215,11 @@ const styles = StyleSheet.create({
   },
   payFullShortcut: {
     fontSize: 11,
-    color: '#4338ca',
+    color: colors.accentText,
     fontWeight: '700',
   },
   modalInput: {
-    backgroundColor: '#f8fafc',
+    backgroundColor: colors.background,
     borderWidth: 1,
     borderColor: colors.border,
     borderRadius: radius.md,
@@ -1227,23 +1234,24 @@ const styles = StyleSheet.create({
     gap: spacing.xs,
   },
   methodPill: {
-    paddingHorizontal: spacing.sm,
-    paddingVertical: 6,
+    minHeight: 44,
+    justifyContent: 'center',
+    paddingHorizontal: spacing.md,
     borderRadius: radius.md,
-    backgroundColor: '#f1f5f9',
+    backgroundColor: colors.backgroundAlt,
     borderWidth: 1,
     borderColor: colors.borderSubtle,
   },
   methodPillActive: {
-    backgroundColor: '#e0e7ff',
-    borderColor: '#6366f1',
+    backgroundColor: colors.accentSubtle,
+    borderColor: colors.primary,
   },
   methodPillText: {
     fontSize: 12,
     color: colors.textSecondary,
   },
   methodPillTextActive: {
-    color: '#4338ca',
+    color: colors.accentText,
     fontWeight: '700',
   },
   modalSheetFooter: {

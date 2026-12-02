@@ -8,6 +8,7 @@ import { exportOrShareHtmlOnWeb } from '../../lib/invoiceService';
 
 import { ChevronLeft, ChevronRight, FileText } from 'lucide-react-native';
 import { useNavigation } from '@react-navigation/native';
+import { GRAVITAS_TOKENS } from '@repairshop/shared';
 import AppHeader from '../../components/common/AppHeader';
 import { colors, radius, spacing, typography } from '../../tokens';
 import { isSalaryComingSoonFor } from '../../config/featureFlags';
@@ -84,6 +85,7 @@ function fmtMonth(monthStr: string) {
 }
 
 function generateSlipHtml(record: SalaryRecord, employeeName: string, employeeRole: string) {
+  const c = GRAVITAS_TOKENS.color;
   const today = new Date().toLocaleDateString('en-IN', { day: '2-digit', month: 'long', year: 'numeric' });
   const monthLabel = fmtMonth(record.month);
   const safeName = escapeHtml(employeeName);
@@ -107,28 +109,28 @@ function generateSlipHtml(record: SalaryRecord, employeeName: string, employeeRo
   <style>
     @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap');
     * { box-sizing: border-box; margin: 0; padding: 0; font-family: 'Inter', sans-serif; }
-    body { background-color: #f9fafb; padding: 40px; color: #111827; }
-    .slip-container { background: #fff; border-radius: 12px; padding: 40px; box-shadow: 0 4px 6px -1px rgba(0,0,0,.1); max-width: 800px; margin: 0 auto; border: 1px solid #e5e7eb; }
-    .header { display: flex; justify-content: space-between; align-items: flex-start; border-bottom: 2px solid #e5e7eb; padding-bottom: 24px; margin-bottom: 32px; }
-    .brand h1 { font-size: 24px; font-weight: 700; color: #111827; }
-    .brand p { font-size: 13px; color: #6b7280; }
+    body { background-color: ${c.canvas.base}; padding: 40px; color: ${c.text.primary}; }
+    .slip-container { background: ${c.canvas.surface}; border-radius: 12px; padding: 40px; max-width: 800px; margin: 0 auto; border: 1px solid ${c.border.default}; }
+    .header { display: flex; justify-content: space-between; align-items: flex-start; border-bottom: 2px solid ${c.border.default}; padding-bottom: 24px; margin-bottom: 32px; }
+    .brand h1 { font-size: 24px; font-weight: 700; color: ${c.text.primary}; }
+    .brand p { font-size: 13px; color: ${c.text.secondary}; }
     .title-box { text-align: right; }
-    .title-box h2 { font-size: 20px; font-weight: 600; color: #374151; text-transform: uppercase; }
-    .title-box p { font-size: 14px; color: #6b7280; margin-top: 4px; }
-    .emp-details { display: grid; grid-template-columns: 1fr 1fr; gap: 24px; margin-bottom: 32px; background: #f3f4f6; padding: 20px; border-radius: 8px; }
-    .d-label { font-size: 12px; color: #6b7280; text-transform: uppercase; font-weight: 600; }
-    .d-value { font-size: 15px; font-weight: 600; color: #111827; }
-    table { width: 100%; border-collapse: collapse; margin-bottom: 32px; border: 1px solid #e5e7eb; border-radius: 8px; overflow: hidden; }
-    th { background: #f9fafb; text-align: left; padding: 12px 16px; font-size: 13px; font-weight: 600; border-bottom: 1px solid #e5e7eb; }
-    td { padding: 14px 16px; font-size: 14px; border-bottom: 1px solid #f3f4f6; }
+    .title-box h2 { font-size: 20px; font-weight: 600; color: ${c.text.secondary}; text-transform: uppercase; }
+    .title-box p { font-size: 14px; color: ${c.text.secondary}; margin-top: 4px; }
+    .emp-details { display: grid; grid-template-columns: 1fr 1fr; gap: 24px; margin-bottom: 32px; background: ${c.canvas.subtle}; padding: 20px; border-radius: 8px; }
+    .d-label { font-size: 12px; color: ${c.text.secondary}; text-transform: uppercase; font-weight: 600; }
+    .d-value { font-size: 15px; font-weight: 600; color: ${c.text.primary}; }
+    table { width: 100%; border-collapse: collapse; margin-bottom: 32px; border: 1px solid ${c.border.default}; border-radius: 8px; overflow: hidden; }
+    th { background: ${c.canvas.base}; text-align: left; padding: 12px 16px; font-size: 13px; font-weight: 600; border-bottom: 1px solid ${c.border.default}; }
+    td { padding: 14px 16px; font-size: 14px; border-bottom: 1px solid ${c.canvas.subtle}; font-variant-numeric: tabular-nums; }
     .amount { text-align: right; font-weight: 500; }
-    .desc { font-weight: 500; color: #374151; }
-    .positive { color: #059669; }
-    .negative { color: #dc2626; }
-    .subtotal-row td { background: #f9fafb; font-weight: 600; border-top: 1px solid #e5e7eb; }
-    .net-section { background: #4f46e5; color: white; border-radius: 8px; padding: 24px; display: flex; justify-content: space-between; align-items: center; margin-bottom: 40px; }
+    .desc { font-weight: 500; color: ${c.text.secondary}; }
+    .positive { color: ${c.status.success.text}; }
+    .negative { color: ${c.status.danger.text}; }
+    .subtotal-row td { background: ${c.canvas.base}; font-weight: 600; border-top: 1px solid ${c.border.default}; }
+    .net-section { background: ${c.accent.primary}; color: ${c.text.inverse}; border-radius: 8px; padding: 24px; display: flex; justify-content: space-between; align-items: center; margin-bottom: 40px; }
     .net-label { font-size: 14px; text-transform: uppercase; letter-spacing: 1px; font-weight: 600; opacity: 0.9; }
-    .net-value { font-size: 36px; font-weight: 700; }
+    .net-value { font-size: 36px; font-weight: 700; font-variant-numeric: tabular-nums; }
   </style></head><body>
   <div class="slip-container">
     <div class="header">
@@ -139,7 +141,7 @@ function generateSlipHtml(record: SalaryRecord, employeeName: string, employeeRo
       <div><div class="d-label">Employee Name</div><div class="d-value">${safeName}</div></div>
       <div><div class="d-label">Role</div><div class="d-value" style="text-transform:capitalize">${safeRole}</div></div>
       <div><div class="d-label">Date Generated</div><div class="d-value">${escapeHtml(today)}</div></div>
-      <div><div class="d-label">Status</div><div class="d-value" style="color:${record.status === 'paid' ? '#059669' : '#d97706'};text-transform:capitalize">${escapeHtml(record.status)}</div></div>
+      <div><div class="d-label">Status</div><div class="d-value" style="color:${record.status === 'paid' ? c.status.success.text : c.status.warning.text};text-transform:capitalize">${escapeHtml(record.status)}</div></div>
     </div>
 
     <table><thead><tr><th>Earnings</th><th class="amount">Amount</th></tr></thead>

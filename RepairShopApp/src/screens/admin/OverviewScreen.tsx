@@ -179,7 +179,7 @@ export default function OverviewScreen() {
   const quickActions: QuickAction[] = [
     { id: 'new_job', label: 'New Job', icon: PlusSquare, bgColor: QUICK_ACTION_COLORS.blueTile.bg, iconColor: QUICK_ACTION_COLORS.blueTile.fg, onPress: () => navigation.navigate('CustomerIntake') },
     { id: 'new_sale', label: 'New Sale', icon: Receipt, bgColor: QUICK_ACTION_COLORS.greenTile.bg, iconColor: QUICK_ACTION_COLORS.greenTile.fg, onPress: () => navigation.navigate('NewSaleScreen') },
-    { id: 'pending_payments', label: 'Pending Payments', icon: CreditCard, bgColor: '#FFF4E5', iconColor: '#E65100', onPress: () => navigation.navigate('PendingPayments') },
+    { id: 'pending_payments', label: 'Pending Payments', icon: CreditCard, bgColor: QUICK_ACTION_COLORS.orangeTile.bg, iconColor: QUICK_ACTION_COLORS.orangeTile.fg, onPress: () => navigation.navigate('PendingPayments') },
     { id: 'customers', label: 'Customers', icon: Users, bgColor: QUICK_ACTION_COLORS.purpleTile.bg, iconColor: QUICK_ACTION_COLORS.purpleTile.fg, onPress: () => navigation.navigate('Customers') },
     { id: 'allotted_materials', label: 'Allotted Materials', icon: Package, bgColor: QUICK_ACTION_COLORS.orangeTile.bg, iconColor: QUICK_ACTION_COLORS.orangeTile.fg, onPress: () => navigation.navigate('AllottedMaterialsScreen', { mode: 'all' }) },
     { id: 'attendance', label: 'Attendance', icon: UserCheck, bgColor: QUICK_ACTION_COLORS.tealTile.bg, iconColor: QUICK_ACTION_COLORS.tealTile.fg, onPress: () => navigation.navigate('StaffAttendanceOverview') },
@@ -208,24 +208,24 @@ export default function OverviewScreen() {
       >
         {/* BIG TOP STATS */}
         <View style={{ flexDirection: 'row', gap: spacing.md, marginBottom: spacing.md }}>
-          <AppPressable style={{ flex: 1, backgroundColor: colors.success + '10', padding: spacing.lg, borderRadius: radius.md, borderWidth: 1, borderColor: colors.success + '30' }} onPress={() => navigation.navigate('SalesList')}>
-            <Text style={{ ...typography.bodyBold, color: colors.success }}>Today's Revenue</Text>
-            <Text style={{ ...typography.h1, color: colors.success, marginTop: spacing.xs }}>{formatCurrency(revenue)}</Text>
+          <AppPressable style={{ flex: 1, backgroundColor: colors.surface, padding: spacing.lg, borderRadius: radius.md, borderWidth: 1, borderColor: colors.border, minHeight: 44 }} onPress={() => navigation.navigate('SalesList')}>
+            <Text style={{ ...typography.caption, fontWeight: '600', color: colors.textSecondary }}>Today&apos;s Revenue</Text>
+            <Text style={{ ...typography.h1, fontVariant: ['tabular-nums'], color: colors.textPrimary, marginTop: spacing.xs }}>{formatCurrency(revenue)}</Text>
           </AppPressable>
-          <AppPressable style={{ flex: 1, backgroundColor: colors.accentBlue + '10', padding: spacing.lg, borderRadius: radius.md, borderWidth: 1, borderColor: colors.accentBlue + '30' }} onPress={() => navigation.navigate('Jobs')}>
-            <Text style={{ ...typography.bodyBold, color: colors.accentBlue }}>Active Jobs</Text>
-            <Text style={{ ...typography.h1, color: colors.accentBlue, marginTop: spacing.xs }}>{activeJobs}</Text>
+          <AppPressable style={{ flex: 1, backgroundColor: colors.surface, padding: spacing.lg, borderRadius: radius.md, borderWidth: 1, borderColor: colors.border, minHeight: 44 }} onPress={() => navigation.navigate('Jobs')}>
+            <Text style={{ ...typography.caption, fontWeight: '600', color: colors.textSecondary }}>Active Jobs</Text>
+            <Text style={{ ...typography.h1, fontVariant: ['tabular-nums'], color: colors.textPrimary, marginTop: spacing.xs }}>{activeJobs}</Text>
           </AppPressable>
         </View>
         {/* SMALL BOTTOM STATS */}
         <View style={{ flexDirection: 'row', gap: spacing.md, marginBottom: spacing.xl }}>
-          <AppPressable style={{ flex: 1, backgroundColor: colors.surface, padding: spacing.md, borderRadius: radius.md, borderWidth: 1, borderColor: colors.border }} onPress={() => navigation.navigate('Inventory')}>
+          <AppPressable style={{ flex: 1, backgroundColor: colors.surface, padding: spacing.md, borderRadius: radius.md, borderWidth: 1, borderColor: colors.border, minHeight: 44 }} onPress={() => navigation.navigate('Inventory')}>
             <Text style={{ ...typography.caption, color: colors.textSecondary }}>Low Stock</Text>
-            <Text style={{ ...typography.h2, color: colors.accentOrange, marginTop: spacing.xs }}>{lowStockCount}</Text>
+            <Text style={{ ...typography.h2, fontVariant: ['tabular-nums'], color: lowStockCount > 0 ? colors.warning : colors.textPrimary, marginTop: spacing.xs }}>{lowStockCount}</Text>
           </AppPressable>
-          <AppPressable style={{ flex: 1, backgroundColor: colors.surface, padding: spacing.md, borderRadius: radius.md, borderWidth: 1, borderColor: colors.border }} onPress={() => navigation.navigate('StaffAttendanceOverview')}>
+          <AppPressable style={{ flex: 1, backgroundColor: colors.surface, padding: spacing.md, borderRadius: radius.md, borderWidth: 1, borderColor: colors.border, minHeight: 44 }} onPress={() => navigation.navigate('StaffAttendanceOverview')}>
             <Text style={{ ...typography.caption, color: colors.textSecondary }}>Staff Present</Text>
-            <Text style={{ ...typography.h2, color: colors.accentLightPurple, marginTop: spacing.xs }}>{staffPresent}</Text>
+            <Text style={{ ...typography.h2, fontVariant: ['tabular-nums'], color: colors.textPrimary, marginTop: spacing.xs }}>{staffPresent}</Text>
           </AppPressable>
         </View>
         {perfSummary && (

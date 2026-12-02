@@ -412,7 +412,7 @@ const styles = StyleSheet.create({
     paddingRight: spacing.lg,
   },
   chip: {
-    height: 34,
+    minHeight: 44,
     justifyContent: 'center',
     paddingHorizontal: spacing.lg,
     borderRadius: radius.pill,
@@ -440,6 +440,8 @@ const styles = StyleSheet.create({
     paddingVertical: spacing.lg,
   },
   loadMoreBtn: {
+    minHeight: 44,
+    justifyContent: 'center',
     paddingHorizontal: 24,
     paddingVertical: spacing.sm,
     borderRadius: 20,

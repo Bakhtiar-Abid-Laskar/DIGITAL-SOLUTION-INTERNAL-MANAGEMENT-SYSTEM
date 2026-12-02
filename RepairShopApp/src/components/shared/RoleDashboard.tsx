@@ -1,11 +1,10 @@
 import React from 'react';
-import { View, Text, StyleSheet, ScrollView, StyleProp, ViewStyle, Pressable } from 'react-native';
+import { View, Text, StyleSheet, ScrollView, StyleProp, ViewStyle } from 'react-native';
 import { Image } from 'expo-image';
 import { useNavigation } from '@react-navigation/native';
 import { AppPressable } from '../common/AppPressable';
 import { LucideIcon, ChevronRight } from 'lucide-react-native';
-import Animated, { useSharedValue, useAnimatedStyle, withSpring } from 'react-native-reanimated';
-import { colors, radius, spacing, shadow, typography, kpiAccents, SPRING } from '../../tokens';
+import { colors, radius, spacing, shadow, typography, kpiAccents } from '../../tokens';
 import { useBottomInsetPadding } from '../../hooks/useBottomInsetPadding';
 import AppHeader from '../common/AppHeader';
 
@@ -49,41 +48,32 @@ interface RoleDashboardProps {
   unreadCount?: number;
 }
 
-const AnimatedPressable = Animated.createAnimatedComponent(Pressable);
-
 function QuickActionTile({ action }: { action: QuickAction }) {
-  const scale = useSharedValue(1);
-  const animStyle = useAnimatedStyle(() => ({ transform: [{ scale: scale.value }] }));
-  
   const Icon = action.icon;
   return (
-    <AnimatedPressable
-      style={[styles.actionTile, animStyle]}
+    <AppPressable
+      style={styles.actionTile}
       onPress={action.onPress}
-      onPressIn={() => (scale.value = withSpring(0.97, SPRING))}
-      onPressOut={() => (scale.value = withSpring(1, SPRING))}
+      accessibilityRole="button"
+      accessibilityLabel={action.label}
     >
-      <View style={[styles.actionIconWrapper, { backgroundColor: action.bgColor }]}>
-        <Icon size={18} color={action.iconColor} strokeWidth={2.5} />
+      <View style={[styles.tileIconBox, { backgroundColor: colors.backgroundAlt }]}>
+        <Icon size={18} color={colors.textSecondary} strokeWidth={2} />
       </View>
       <Text style={styles.actionLabel} numberOfLines={2}>{action.label}</Text>
-    </AnimatedPressable>
+    </AppPressable>
   );
 }
 
 export function KpiCard({ stat }: { stat: StatCard }) {
-  const scale = useSharedValue(1);
-  const animStyle = useAnimatedStyle(() => ({ transform: [{ scale: scale.value }] }));
-  
-  const accent = kpiAccents[stat.type];
   const Icon = stat.icon;
-  
+
   const content = (
-    <View style={[styles.statCard, { borderLeftColor: accent.stripe }]}>
+    <View style={styles.statCard}>
       <View style={styles.statHeaderRow}>
         <Text style={styles.statLabel}>{stat.label}</Text>
-        <View style={[styles.statIconBadge, { backgroundColor: accent.fill }]}>
-          <Icon size={16} color={accent.stripe} strokeWidth={2.5} />
+        <View style={styles.statIconBadge}>
+          <Icon size={16} color={colors.textSecondary} strokeWidth={2} />
         </View>
       </View>
       <View style={styles.statFooterRow}>
@@ -98,14 +88,14 @@ export function KpiCard({ stat }: { stat: StatCard }) {
   }
 
   return (
-    <AnimatedPressable
-      style={[styles.statWrapper, animStyle]}
+    <AppPressable
+      style={styles.statWrapper}
       onPress={stat.onPress}
-      onPressIn={() => (scale.value = withSpring(0.97, SPRING))}
-      onPressOut={() => (scale.value = withSpring(1, SPRING))}
+      accessibilityRole="button"
+      accessibilityLabel={`${stat.label}: ${stat.value}`}
     >
       {content}
-    </AnimatedPressable>
+    </AppPressable>
   );
 }
 
@@ -314,7 +304,7 @@ const styles = StyleSheet.create({
   },
   initialsText: {
     ...typography.h2,
-    color: '#ffffff',
+    color: colors.textInverse,
     fontWeight: '800',
     fontSize: 22,
   },
@@ -334,6 +324,7 @@ const styles = StyleSheet.create({
   },
   actionTile: {
     width: '47.5%', // Slightly less than 50% to account for gap
+    minHeight: 48,
     flexDirection: 'row',
     alignItems: 'center',
     backgroundColor: colors.surface,
@@ -342,7 +333,7 @@ const styles = StyleSheet.create({
     borderRadius: radius.md,
     padding: spacing.sm,
   },
-  actionIconWrapper: {
+  tileIconBox: {
     width: 32,
     height: 32,
     borderRadius: radius.sm,
@@ -370,7 +361,6 @@ const styles = StyleSheet.create({
     borderColor: colors.border,
     padding: spacing.md,
     borderRadius: radius.md,
-    borderLeftWidth: 3,
     flex: 1,
   },
   statHeaderRow: {
@@ -389,6 +379,7 @@ const styles = StyleSheet.create({
     width: 28,
     height: 28,
     borderRadius: radius.sm,
+    backgroundColor: colors.backgroundAlt,
     justifyContent: 'center',
     alignItems: 'center',
   },

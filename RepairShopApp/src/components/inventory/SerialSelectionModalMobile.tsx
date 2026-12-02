@@ -167,7 +167,7 @@ export function SerialSelectionModalMobile({
               </Text>
               {currentIds.length === maxQuantity && (
                 <View style={styles.completePill}>
-                  <Check size={10} color="#16A34A" />
+                  <Check size={10} color={colors.success} />
                   <Text style={styles.completePillText}>Complete</Text>
                 </View>
               )}
@@ -219,9 +219,10 @@ export function SerialSelectionModalMobile({
 
             <TouchableOpacity 
               style={styles.cameraBtn}
+              accessibilityLabel="Scan serial barcode"
               onPress={() => setIsCameraOpen(true)}
             >
-              <ScanLine size={18} color="#FFFFFF" />
+              <ScanLine size={18} color={colors.textInverse} />
             </TouchableOpacity>
           </View>
 
@@ -253,7 +254,7 @@ export function SerialSelectionModalMobile({
                     </View>
 
                     <View style={[styles.checkCircle, isSelected && styles.checkCircleSelected]}>
-                      {isSelected && <Check size={12} color="#FFFFFF" />}
+                      {isSelected && <Check size={12} color={colors.textInverse} />}
                     </View>
                   </TouchableOpacity>
                 );
@@ -308,7 +309,7 @@ const styles = StyleSheet.create({
     justifyContent: 'flex-end',
   },
   modalSheet: {
-    backgroundColor: '#FFFFFF',
+    backgroundColor: colors.surface,
     borderTopLeftRadius: radius.sheet,
     borderTopRightRadius: radius.sheet,
     maxHeight: '85%',
@@ -321,7 +322,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     padding: spacing.md,
     borderBottomWidth: 1,
-    borderBottomColor: '#F1F5F9',
+    borderBottomColor: colors.border,
   },
   headerTitleGroup: {
     flex: 1,
@@ -337,14 +338,17 @@ const styles = StyleSheet.create({
     marginTop: 2,
   },
   closeBtn: {
-    padding: spacing.xs,
+    minWidth: 44,
+    minHeight: 44,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   chipsSection: {
     paddingHorizontal: spacing.md,
     paddingVertical: spacing.sm,
-    backgroundColor: '#F8FAFC',
+    backgroundColor: colors.background,
     borderBottomWidth: 1,
-    borderBottomColor: '#F1F5F9',
+    borderBottomColor: colors.border,
   },
   chipsHeader: {
     flexDirection: 'row',
@@ -362,7 +366,7 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 3,
-    backgroundColor: '#DCFCE7',
+    backgroundColor: colors.successBg,
     paddingHorizontal: 6,
     paddingVertical: 1,
     borderRadius: radius.pill,
@@ -370,7 +374,7 @@ const styles = StyleSheet.create({
   completePillText: {
     fontSize: 10,
     fontWeight: '700',
-    color: '#16A34A',
+    color: colors.success,
   },
   chipsRow: {
     flexDirection: 'row',
@@ -381,11 +385,11 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 4,
-    backgroundColor: '#EFF6FF',
+    backgroundColor: colors.accentSubtle,
     borderWidth: 1,
-    borderColor: '#BFDBFE',
+    borderColor: colors.border,
     paddingHorizontal: spacing.sm,
-    paddingVertical: 4,
+    minHeight: 44,
     borderRadius: radius.pill,
   },
   chipText: {
@@ -395,8 +399,8 @@ const styles = StyleSheet.create({
     color: colors.primary,
   },
   manualChip: {
-    backgroundColor: '#F1F5F9',
-    borderColor: '#CBD5E1',
+    backgroundColor: colors.backgroundAlt,
+    borderColor: colors.borderStrong,
   },
   manualChipText: {
     fontSize: 11,
@@ -417,10 +421,10 @@ const styles = StyleSheet.create({
     flex: 1,
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: '#F1F5F9',
+    backgroundColor: colors.backgroundAlt,
     paddingHorizontal: spacing.sm,
     borderRadius: radius.md,
-    height: 38,
+    height: 44,
   },
   searchInput: {
     flex: 1,
@@ -430,8 +434,8 @@ const styles = StyleSheet.create({
   },
   cameraBtn: {
     backgroundColor: colors.primary,
-    width: 38,
-    height: 38,
+    width: 44,
+    height: 44,
     borderRadius: radius.md,
     justifyContent: 'center',
     alignItems: 'center',
@@ -447,13 +451,13 @@ const styles = StyleSheet.create({
     padding: spacing.sm,
     borderRadius: radius.md,
     borderWidth: 1,
-    borderColor: '#E2E8F0',
+    borderColor: colors.border,
     marginBottom: spacing.xs,
-    backgroundColor: '#FFFFFF',
+    backgroundColor: colors.surface,
   },
   serialCardSelected: {
     borderColor: colors.primary,
-    backgroundColor: '#EFF6FF',
+    backgroundColor: colors.accentSubtle,
   },
   serialCode: {
     fontSize: 13,
@@ -474,7 +478,7 @@ const styles = StyleSheet.create({
     height: 20,
     borderRadius: 10,
     borderWidth: 1.5,
-    borderColor: '#CBD5E1',
+    borderColor: colors.borderStrong,
     justifyContent: 'center',
     alignItems: 'center',
   },
@@ -511,13 +515,13 @@ const styles = StyleSheet.create({
   manualInput: {
     width: '100%',
     borderWidth: 1,
-    borderColor: '#CBD5E1',
+    borderColor: colors.borderStrong,
     borderRadius: radius.md,
     paddingHorizontal: spacing.sm,
-    height: 38,
+    height: 44,
     fontSize: 12,
     fontFamily: 'monospace',
-    backgroundColor: '#FFFFFF',
+    backgroundColor: colors.surface,
   },
   footer: {
     flexDirection: 'row',
@@ -525,14 +529,16 @@ const styles = StyleSheet.create({
     paddingTop: spacing.sm,
     gap: spacing.md,
     borderTopWidth: 1,
-    borderTopColor: '#F1F5F9',
+    borderTopColor: colors.border,
   },
   cancelBtn: {
     flex: 1,
+    minHeight: 44,
+    justifyContent: 'center',
     paddingVertical: spacing.sm,
     borderRadius: radius.md,
     borderWidth: 1,
-    borderColor: '#CBD5E1',
+    borderColor: colors.borderStrong,
     alignItems: 'center',
   },
   cancelBtnText: {
@@ -543,6 +549,8 @@ const styles = StyleSheet.create({
   saveBtn: {
     flex: 2,
     backgroundColor: colors.primary,
+    minHeight: 44,
+    justifyContent: 'center',
     paddingVertical: spacing.sm,
     borderRadius: radius.md,
     alignItems: 'center',
@@ -550,6 +558,6 @@ const styles = StyleSheet.create({
   saveBtnText: {
     fontSize: 13,
     fontWeight: '700',
-    color: '#FFFFFF',
+    color: colors.textInverse,
   },
 });

@@ -444,7 +444,7 @@ export default function CustomerLedgerView({ customer }: CustomerLedgerViewProps
       <View style={styles.walletCard}>
         <View style={styles.walletTopRow}>
           <View style={styles.walletLabelWrap}>
-            <Wallet size={16} color="#4338ca" />
+            <Wallet size={16} color={colors.accentText} />
             <Text style={styles.walletLabel}>Wallet Advance Balance</Text>
           </View>
           <View style={[styles.walletBadge, walletBalance > 0 ? styles.walletBadgeActive : styles.walletBadgeZero]}>
@@ -462,7 +462,7 @@ export default function CustomerLedgerView({ customer }: CustomerLedgerViewProps
             style={styles.depositBtn}
             onPress={() => setIsDepositModalOpen(true)}
           >
-            <Plus size={14} color="#ffffff" />
+            <Plus size={14} color={colors.textInverse} />
             <Text style={styles.depositBtnText}>Deposit Advance</Text>
           </AppPressable>
 
@@ -470,7 +470,7 @@ export default function CustomerLedgerView({ customer }: CustomerLedgerViewProps
             style={styles.walletHistoryToggle}
             onPress={() => setShowWalletHistory(!showWalletHistory)}
           >
-            <History size={14} color="#4338ca" />
+            <History size={14} color={colors.accentText} />
             <Text style={styles.walletHistoryToggleText}>
               {showWalletHistory ? 'Hide Activity' : `Activity (${walletTransactions.length})`}
             </Text>
@@ -512,14 +512,14 @@ export default function CustomerLedgerView({ customer }: CustomerLedgerViewProps
           <Text style={styles.summaryValue}>{formatCurrency(summary.totalInvoiced)}</Text>
         </View>
         <View style={styles.summaryCard}>
-          <Text style={[styles.summaryLabel, { color: '#047857' }]}>Collected</Text>
-          <Text style={[styles.summaryValue, { color: '#047857' }]}>{formatCurrency(summary.totalPaid)}</Text>
+          <Text style={[styles.summaryLabel, { color: colors.success }]}>Collected</Text>
+          <Text style={[styles.summaryValue, { color: colors.success }]}>{formatCurrency(summary.totalPaid)}</Text>
         </View>
         <View style={styles.summaryCard}>
-          <Text style={[styles.summaryLabel, { color: summary.pendingBalance > 0 ? '#b91c1c' : colors.textSecondary }]}>
+          <Text style={[styles.summaryLabel, { color: summary.pendingBalance > 0 ? colors.error : colors.textSecondary }]}>
             Pending Due
           </Text>
-          <Text style={[styles.summaryValue, { color: summary.pendingBalance > 0 ? '#b91c1c' : colors.textPrimary }]}>
+          <Text style={[styles.summaryValue, { color: summary.pendingBalance > 0 ? colors.error : colors.textPrimary }]}>
             {formatCurrency(summary.pendingBalance)}
           </Text>
         </View>
@@ -535,10 +535,10 @@ export default function CustomerLedgerView({ customer }: CustomerLedgerViewProps
             style={styles.exportBtn}
           >
             {exportingXlsx ? (
-              <ActivityIndicator size="small" color="#047857" />
+              <ActivityIndicator size="small" color={colors.success} />
             ) : (
               <>
-                <Download size={13} color="#047857" />
+                <Download size={13} color={colors.success} />
                 <Text style={styles.exportBtnText}>Export XLSX</Text>
               </>
             )}
@@ -740,8 +740,8 @@ const styles = StyleSheet.create({
     paddingVertical: spacing.sm,
   },
   walletCard: {
-    backgroundColor: '#f5f3ff',
-    borderColor: '#ddd6fe',
+    backgroundColor: colors.accentSubtle,
+    borderColor: colors.border,
     borderWidth: 1,
     borderRadius: radius.lg,
     padding: spacing.md,
@@ -761,7 +761,7 @@ const styles = StyleSheet.create({
   walletLabel: {
     fontSize: 11,
     fontWeight: '700',
-    color: '#4338ca',
+    color: colors.accentText,
     textTransform: 'uppercase',
     letterSpacing: 0.5,
   },
@@ -771,17 +771,17 @@ const styles = StyleSheet.create({
     borderRadius: radius.pill,
   },
   walletBadgeActive: {
-    backgroundColor: '#e0e7ff',
+    backgroundColor: colors.surface,
   },
   walletBadgeZero: {
-    backgroundColor: '#f1f5f9',
+    backgroundColor: colors.backgroundAlt,
   },
   walletBadgeText: {
     fontSize: 10,
     fontWeight: '700',
   },
   walletBadgeTextActive: {
-    color: '#4338ca',
+    color: colors.accentText,
   },
   walletBadgeTextZero: {
     color: colors.textMuted,
@@ -789,13 +789,14 @@ const styles = StyleSheet.create({
   walletAmount: {
     fontSize: 24,
     fontWeight: '900',
-    color: '#1e1b4b',
+    color: colors.textPrimary,
     marginVertical: spacing.xs,
+    fontVariant: ['tabular-nums'],
     fontFamily: Platform.OS === 'ios' ? 'Menlo' : 'monospace',
   },
   walletSubtext: {
     fontSize: 12,
-    color: '#6366f1',
+    color: colors.accentText,
   },
   walletActionRow: {
     flexDirection: 'row',
@@ -804,14 +805,15 @@ const styles = StyleSheet.create({
     marginTop: spacing.md,
     paddingTop: spacing.sm,
     borderTopWidth: 1,
-    borderTopColor: '#ede9fe',
+    borderTopColor: colors.border,
   },
   depositBtn: {
     flex: 1,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    backgroundColor: '#4f46e5',
+    minHeight: 44,
+    backgroundColor: colors.primary,
     paddingVertical: spacing.sm,
     borderRadius: radius.md,
     gap: 4,
@@ -819,13 +821,14 @@ const styles = StyleSheet.create({
   depositBtnText: {
     fontSize: 12,
     fontWeight: '700',
-    color: '#ffffff',
+    color: colors.textInverse,
   },
   walletHistoryToggle: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: '#ffffff',
-    borderColor: '#ddd6fe',
+    minHeight: 44,
+    backgroundColor: colors.surface,
+    borderColor: colors.border,
     borderWidth: 1,
     paddingVertical: spacing.sm,
     paddingHorizontal: spacing.md,
@@ -835,11 +838,11 @@ const styles = StyleSheet.create({
   walletHistoryToggleText: {
     fontSize: 12,
     fontWeight: '600',
-    color: '#4338ca',
+    color: colors.accentText,
   },
   walletHistoryCard: {
-    backgroundColor: '#ffffff',
-    borderColor: '#ddd6fe',
+    backgroundColor: colors.surface,
+    borderColor: colors.border,
     borderWidth: 1,
     borderRadius: radius.md,
     padding: spacing.md,
@@ -848,7 +851,7 @@ const styles = StyleSheet.create({
   walletHistoryTitle: {
     fontSize: 11,
     fontWeight: '700',
-    color: '#4338ca',
+    color: colors.accentText,
     marginBottom: spacing.sm,
     textTransform: 'uppercase',
   },
@@ -884,10 +887,10 @@ const styles = StyleSheet.create({
     fontFamily: Platform.OS === 'ios' ? 'Menlo' : 'monospace',
   },
   txDeposit: {
-    color: '#047857',
+    color: colors.success,
   },
   txDeduct: {
-    color: '#4338ca',
+    color: colors.accentText,
   },
   summaryRow: {
     flexDirection: 'row',
@@ -913,6 +916,7 @@ const styles = StyleSheet.create({
     fontWeight: '800',
     color: colors.textPrimary,
     marginTop: 2,
+    fontVariant: ['tabular-nums'],
     fontFamily: Platform.OS === 'ios' ? 'Menlo' : 'monospace',
   },
   sectionHeader: {
@@ -935,17 +939,17 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 4,
-    backgroundColor: '#ecfdf5',
-    borderColor: '#a7f3d0',
+    backgroundColor: colors.successBg,
+    borderColor: colors.successBorder,
     borderWidth: 1,
-    paddingVertical: 4,
-    paddingHorizontal: 8,
+    minHeight: 44,
+    paddingHorizontal: spacing.sm,
     borderRadius: radius.sm,
   },
   exportBtnText: {
     fontSize: 11,
     fontWeight: '700',
-    color: '#047857',
+    color: colors.success,
   },
   refreshBtn: {
     flexDirection: 'row',
@@ -1003,7 +1007,7 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
-    backgroundColor: '#f8fafc',
+    backgroundColor: colors.background,
     paddingHorizontal: spacing.md,
     paddingVertical: spacing.sm,
     borderBottomWidth: 1,
@@ -1055,7 +1059,7 @@ const styles = StyleSheet.create({
     borderBottomColor: colors.borderSubtle,
   },
   historicalRow: {
-    backgroundColor: '#f8fafc',
+    backgroundColor: colors.background,
   },
   installmentTop: {
     flexDirection: 'row',
@@ -1080,7 +1084,7 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
-    backgroundColor: '#f8fafc',
+    backgroundColor: colors.background,
     padding: spacing.xs,
     borderRadius: radius.sm,
   },
@@ -1092,21 +1096,23 @@ const styles = StyleSheet.create({
   paidAmountText: {
     fontSize: 12,
     fontWeight: '800',
-    color: '#047857',
+    color: colors.success,
+    fontVariant: ['tabular-nums'],
     fontFamily: Platform.OS === 'ios' ? 'Menlo' : 'monospace',
     marginTop: 1,
   },
   amountLeftText: {
     fontSize: 12,
     fontWeight: '800',
+    fontVariant: ['tabular-nums'],
     fontFamily: Platform.OS === 'ios' ? 'Menlo' : 'monospace',
     marginTop: 1,
   },
   amountLeftPending: {
-    color: '#b91c1c',
+    color: colors.error,
   },
   amountLeftZero: {
-    color: '#047857',
+    color: colors.success,
   },
   badgeBase: {
     paddingHorizontal: 8,
@@ -1114,36 +1120,36 @@ const styles = StyleSheet.create({
     borderRadius: radius.pill,
   },
   badgePaid: {
-    backgroundColor: '#dcfce7',
+    backgroundColor: colors.successBg,
   },
   badgeTextPaid: {
     fontSize: 10,
     fontWeight: '700',
-    color: '#15803d',
+    color: colors.success,
   },
   badgePartial: {
-    backgroundColor: '#fef3c7',
+    backgroundColor: colors.warningBg,
   },
   badgeTextPartial: {
     fontSize: 10,
     fontWeight: '700',
-    color: '#b45309',
+    color: colors.warning,
   },
   badgePending: {
-    backgroundColor: '#ffe4e6',
+    backgroundColor: colors.errorBg,
   },
   badgeTextPending: {
     fontSize: 10,
     fontWeight: '700',
-    color: '#be123c',
+    color: colors.error,
   },
   badgeHistorical: {
-    backgroundColor: '#e2e8f0',
+    backgroundColor: colors.backgroundAlt,
   },
   badgeTextHistorical: {
     fontSize: 10,
     fontWeight: '700',
-    color: '#475569',
+    color: colors.textSecondary,
   },
   modalOverlay: {
     flex: 1,
@@ -1177,14 +1183,14 @@ const styles = StyleSheet.create({
     padding: spacing.md,
   },
   depositNotice: {
-    backgroundColor: '#e0e7ff',
+    backgroundColor: colors.accentSubtle,
     borderRadius: radius.md,
     padding: spacing.sm,
     marginBottom: spacing.md,
   },
   depositNoticeText: {
     fontSize: 12,
-    color: '#3730a3',
+    color: colors.accentText,
     lineHeight: 18,
   },
   modalFieldGroup: {
@@ -1197,7 +1203,7 @@ const styles = StyleSheet.create({
     marginBottom: spacing.xs,
   },
   modalInput: {
-    backgroundColor: '#f8fafc',
+    backgroundColor: colors.background,
     borderWidth: 1,
     borderColor: colors.border,
     borderRadius: radius.md,
@@ -1212,23 +1218,24 @@ const styles = StyleSheet.create({
     gap: spacing.xs,
   },
   methodPill: {
-    paddingHorizontal: spacing.sm,
-    paddingVertical: 6,
+    minHeight: 44,
+    justifyContent: 'center',
+    paddingHorizontal: spacing.md,
     borderRadius: radius.md,
-    backgroundColor: '#f1f5f9',
+    backgroundColor: colors.backgroundAlt,
     borderWidth: 1,
     borderColor: colors.borderSubtle,
   },
   methodPillActive: {
-    backgroundColor: '#e0e7ff',
-    borderColor: '#6366f1',
+    backgroundColor: colors.accentSubtle,
+    borderColor: colors.primary,
   },
   methodPillText: {
     fontSize: 12,
     color: colors.textSecondary,
   },
   methodPillTextActive: {
-    color: '#4338ca',
+    color: colors.accentText,
     fontWeight: '700',
   },
   modalSheetFooter: {

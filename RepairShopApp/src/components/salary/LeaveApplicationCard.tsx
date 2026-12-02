@@ -99,8 +99,8 @@ export function LeaveApplicationCard({
       </View>
       <AppPressable style={styles.leaveBtn} onPress={onSubmit} disabled={leaveSaving}>
         {leaveSaving
-          ? <ActivityIndicator size="small" color="#fff" />
-          : <TrendingUp size={16} color="#fff" />}
+          ? <ActivityIndicator size="small" color={colors.textInverse} />
+          : <TrendingUp size={16} color={colors.textInverse} />}
         <Text style={styles.leaveText}>{leaveSaving ? 'Submitting...' : 'Submit Leave Request'}</Text>
       </AppPressable>
     </View>
@@ -135,10 +135,11 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     gap: 8,
+    minHeight: 44,
     backgroundColor: colors.primary,
     borderRadius: radius.sm,
     paddingVertical: spacing.sm,
     marginTop: spacing.md,
   },
-  leaveText: { color: '#fff', fontWeight: '600', fontSize: 14 },
+  leaveText: { color: colors.textInverse, fontWeight: '600', fontSize: 14 },
 });

@@ -300,9 +300,9 @@ export default function ReportsScreen() {
               ) : (
                 techStats.slice(0, 5).map((tech, index) => {
                   let badgeBg = colors.backgroundAlt;
-                  if (index === 0) badgeBg = colors.accentOrange;       // gold
-                  else if (index === 1) badgeBg = colors.textMuted;     // silver
-                  else if (index === 2) badgeBg = '#CD7F32';            // bronze — no token equivalent, kept intentionally
+                  if (index === 0) badgeBg = colors.primary;
+                  else if (index === 1) badgeBg = colors.textSecondary;
+                  else if (index === 2) badgeBg = colors.textMuted;
 
                   return (
                     <AppPressable key={tech.id} style={styles.leaderboardRow} onPress={() => navigation.navigate('Jobs', { filter: 'All' })}>

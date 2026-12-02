@@ -100,12 +100,12 @@ export default function ItemizedBillTotals({
 
 const styles = StyleSheet.create({
   card: {
-    backgroundColor: '#FFFFFF',
+    backgroundColor: colors.surface,
     borderRadius: radius.lg,
     padding: spacing.md,
     marginBottom: spacing.md,
     borderWidth: 1,
-    borderColor: '#E2E8F0',
+    borderColor: colors.border,
     ...shadow.card,
   },
   sectionTitle: {
@@ -125,6 +125,7 @@ const styles = StyleSheet.create({
   },
   value: {
     ...typography.bodyBold,
+    fontVariant: ['tabular-nums'],
     color: colors.textPrimary,
   },
   roundOffValue: {
@@ -133,7 +134,7 @@ const styles = StyleSheet.create({
   },
   divider: {
     height: 1,
-    backgroundColor: '#E2E8F0',
+    backgroundColor: colors.border,
     marginVertical: spacing.xs,
   },
   totalRow: {
@@ -146,6 +147,7 @@ const styles = StyleSheet.create({
   },
   totalValue: {
     ...typography.h2,
+    fontVariant: ['tabular-nums'],
     color: colors.primary,
     fontWeight: '800',
   },
@@ -155,9 +157,9 @@ const styles = StyleSheet.create({
     borderWidth: 1.5,
     borderColor: colors.primary,
     borderRadius: radius.md,
-    backgroundColor: '#F8FAFC',
+    backgroundColor: colors.background,
     paddingHorizontal: spacing.sm,
-    height: 38,
+    height: 44,
   },
   currencySymbol: {
     ...typography.h3,

@@ -478,7 +478,7 @@ const styles = StyleSheet.create({
     marginBottom: spacing.xs,
     paddingHorizontal: spacing.sm,
     paddingVertical: spacing.xs,
-    backgroundColor: colors.surfaceHover || '#F1F5F9',
+    backgroundColor: colors.surfaceHover,
     borderRadius: radius.sm,
   },
   webNoticeText: {

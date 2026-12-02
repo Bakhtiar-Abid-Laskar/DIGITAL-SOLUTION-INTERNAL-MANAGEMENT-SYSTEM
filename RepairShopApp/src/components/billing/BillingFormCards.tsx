@@ -100,12 +100,12 @@ export function BillingTotalsCard({
 
 const styles = StyleSheet.create({
   card: {
-    backgroundColor: '#FFFFFF',
+    backgroundColor: colors.surface,
     borderRadius: radius.lg,
     padding: spacing.md,
     marginBottom: spacing.lg,
     borderWidth: 1,
-    borderColor: '#E2E8F0',
+    borderColor: colors.border,
     ...shadow.card,
   },
   inputGroup: {
@@ -118,7 +118,7 @@ const styles = StyleSheet.create({
     marginBottom: spacing.xs,
   },
   input: {
-    backgroundColor: '#F8FAFC',
+    backgroundColor: colors.background,
     color: colors.textPrimary,
     ...typography.bodyBold,
     fontSize: 15,
@@ -126,7 +126,7 @@ const styles = StyleSheet.create({
     paddingVertical: spacing.sm,
     borderRadius: radius.md,
     borderWidth: 1,
-    borderColor: '#CBD5E1',
+    borderColor: colors.borderStrong,
     minHeight: 46,
   },
   totalRow: {
@@ -146,7 +146,7 @@ const styles = StyleSheet.create({
   },
   grandTotalDivider: {
     height: 1,
-    backgroundColor: '#E2E8F0',
+    backgroundColor: colors.border,
     marginVertical: spacing.sm,
   },
   grandTotalLabel: {
@@ -156,6 +156,7 @@ const styles = StyleSheet.create({
   grandTotalValue: {
     fontSize: 22,
     fontWeight: '800',
+    fontVariant: ['tabular-nums'],
     color: colors.textPrimary,
   },
 });
