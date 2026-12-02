@@ -88,11 +88,13 @@ export function SkeletonList({ count = 5 }: { count?: number }) {
 
 const styles = StyleSheet.create({
   card: {
-    backgroundColor: colors.backgroundAlt,
-    borderRadius: radius.md,
+    backgroundColor: colors.surface,
+    borderRadius: radius.card,
     padding: spacing.xl,
     marginBottom: spacing.md,
     gap: spacing.sm,
+    borderWidth: 1,
+    borderColor: colors.borderSubtle,
     ...shadow.card,
     overflow: 'hidden',
   },
@@ -102,7 +104,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
   },
   shimmerBox: {
-    backgroundColor: colors.border,
+    backgroundColor: colors.tintBlue,
     overflow: 'hidden',
   },
 });

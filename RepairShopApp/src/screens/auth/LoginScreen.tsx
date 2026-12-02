@@ -658,7 +658,7 @@ const styles = StyleSheet.create({
     fontFamily: typography.h2.fontFamily,
     fontSize: 20,
     fontWeight: '800',
-    color: colors.brand.blueAccent,
+    color: colors.brand.sky,
     letterSpacing: 1.5,
   },
   taglineRow: {

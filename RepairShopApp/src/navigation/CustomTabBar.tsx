@@ -118,8 +118,9 @@ export default function CustomTabBar({ state, descriptors, navigation }: BottomT
             style={styles.tabItem}
             activeOpacity={0.7}
           >
+            {isFocused ? <View style={styles.activeIndicator} /> : null}
             <Icon size={22} color={iconColor} strokeWidth={isFocused ? 2.5 : 2} />
-            <Text style={[styles.tabLabel, { color: labelColor }]} numberOfLines={1}>
+            <Text style={[styles.tabLabel, isFocused && styles.tabLabelActive, { color: labelColor }]} numberOfLines={1}>
               {label}
             </Text>
           </AppPressable>
@@ -135,7 +136,8 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     backgroundColor: colors.surface,
     borderTopWidth: 1,
-    borderTopColor: colors.border,
+    borderTopColor: colors.borderSubtle,
+    ...shadow.nav,
   },
   tabItem: {
     flex: 1,
@@ -143,13 +145,26 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     gap: 3,
-    paddingTop: 6,
+    paddingTop: 8,
     paddingBottom: 4,
+    position: 'relative',
+  },
+  activeIndicator: {
+    position: 'absolute',
+    top: 0,
+    width: 28,
+    height: 3,
+    borderBottomLeftRadius: 3,
+    borderBottomRightRadius: 3,
+    backgroundColor: colors.primary,
   },
   tabLabel: {
     fontSize: 10,
     fontWeight: '600',
     letterSpacing: 0.1,
+  },
+  tabLabelActive: {
+    fontWeight: '700',
   },
   // The FAB slot takes the same flex-1 space as a regular tab so layout stays symmetric
   fabSlot: {
@@ -159,12 +174,14 @@ const styles = StyleSheet.create({
     paddingBottom: 4,
   },
   fab: {
-    width: 52,
-    height: 52,
-    borderRadius: 26,
+    width: 56,
+    height: 56,
+    borderRadius: 28,
+    borderWidth: 4,
+    borderColor: colors.surface,
     alignItems: 'center',
     justifyContent: 'center',
     marginTop: -18,
-    ...shadow.overlay,
+    ...shadow.fab,
   },
 });

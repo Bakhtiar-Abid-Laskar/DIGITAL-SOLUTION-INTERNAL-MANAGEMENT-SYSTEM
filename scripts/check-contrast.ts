@@ -69,6 +69,41 @@ if (fs.existsSync(consolidatedJsonPath)) {
     { name: 'input/control border on bgSurface', fg: c.border.control, bg: c.canvas.surface, minRatio: 3.0, category: 'boundary' },
     { name: 'input/control border on bgSubtle', fg: c.border.control, bg: c.canvas.subtle, minRatio: 3.0, category: 'boundary' },
   ];
+  if (tokens.mobile) {
+    const mob = tokens.mobile;
+    pairs.push(
+      { name: 'mob: textPrimary on canvas', fg: mob.text.primary, bg: mob.surface.canvas, minRatio: 4.5, category: 'text' },
+      { name: 'mob: textSecondary on canvas', fg: mob.text.secondary, bg: mob.surface.canvas, minRatio: 4.5, category: 'text' },
+      { name: 'mob: textMuted on canvas', fg: mob.text.muted, bg: mob.surface.canvas, minRatio: 4.5, category: 'text' },
+      { name: 'mob: textMuted on card', fg: mob.text.muted, bg: mob.surface.card, minRatio: 4.5, category: 'text' },
+      { name: 'mob: textMutedOnTint on tintBlue', fg: mob.text.mutedOnTint, bg: mob.surface.tintBlue, minRatio: 4.5, category: 'text' },
+      { name: 'mob: inverse on brand.navy', fg: mob.text.inverse, bg: mob.brand.navy, minRatio: 4.5, category: 'text' },
+      { name: 'mob: inverse on brand.navyDeep', fg: mob.text.inverse, bg: mob.brand.navyDeep, minRatio: 4.5, category: 'text' },
+      { name: 'mob: inverse on brand.blue', fg: mob.text.inverse, bg: mob.brand.blue, minRatio: 4.5, category: 'text' },
+      { name: 'mob: inverse on brand.blueDark', fg: mob.text.inverse, bg: mob.brand.blueDark, minRatio: 4.5, category: 'text' },
+      { name: 'mob: inverse on brand.blueBright', fg: mob.text.inverse, bg: mob.brand.blueBright, minRatio: 4.5, category: 'text' },
+      { name: 'mob: brand.sky on brand.navy', fg: mob.brand.sky, bg: mob.brand.navy, minRatio: 4.5, category: 'text' },
+      { name: 'mob: brand.sky on brand.navyDeep', fg: mob.brand.sky, bg: mob.brand.navyDeep, minRatio: 4.5, category: 'text' },
+      { name: 'mob: brand.blue on card', fg: mob.brand.blue, bg: mob.surface.card, minRatio: 4.5, category: 'text' },
+      { name: 'mob: brand.blue on tintBlue', fg: mob.brand.blue, bg: mob.surface.tintBlue, minRatio: 4.5, category: 'text' },
+      { name: 'mob: cat.jobs fg/bg', fg: mob.category.jobs.fg, bg: mob.category.jobs.bg, minRatio: 4.5, category: 'text' },
+      { name: 'mob: cat.sales fg/bg', fg: mob.category.sales.fg, bg: mob.category.sales.bg, minRatio: 4.5, category: 'text' },
+      { name: 'mob: cat.paymentsDue fg/bg', fg: mob.category.paymentsDue.fg, bg: mob.category.paymentsDue.bg, minRatio: 4.5, category: 'text' },
+      { name: 'mob: cat.people fg/bg', fg: mob.category.people.fg, bg: mob.category.people.bg, minRatio: 4.5, category: 'text' },
+      { name: 'mob: cat.materials fg/bg', fg: mob.category.materials.fg, bg: mob.category.materials.bg, minRatio: 4.5, category: 'text' },
+      { name: 'mob: cat.time fg/bg', fg: mob.category.time.fg, bg: mob.category.time.bg, minRatio: 4.5, category: 'text' },
+      { name: 'mob: cat.financeOut fg/bg', fg: mob.category.financeOut.fg, bg: mob.category.financeOut.bg, minRatio: 4.5, category: 'text' },
+      { name: 'mob: cat.insight fg/bg', fg: mob.category.insight.fg, bg: mob.category.insight.bg, minRatio: 4.5, category: 'text' },
+      { name: 'mob: status.received text/fill', fg: mob.status.received.text, bg: mob.status.received.fill, minRatio: 4.5, category: 'text' },
+      { name: 'mob: status.inProgress text/fill', fg: mob.status.inProgress.text, bg: mob.status.inProgress.fill, minRatio: 4.5, category: 'text' },
+      { name: 'mob: status.waiting text/fill', fg: mob.status.waiting.text, bg: mob.status.waiting.fill, minRatio: 4.5, category: 'text' },
+      { name: 'mob: status.completed text/fill', fg: mob.status.completed.text, bg: mob.status.completed.fill, minRatio: 4.5, category: 'text' },
+      { name: 'mob: status.delivered text/fill', fg: mob.status.delivered.text, bg: mob.status.delivered.fill, minRatio: 4.5, category: 'text' },
+      { name: 'mob: status.danger text/fill', fg: mob.status.danger.text, bg: mob.status.danger.fill, minRatio: 4.5, category: 'text' },
+      { name: 'mob: control border on card', fg: mob.border.control, bg: mob.surface.card, minRatio: 3.0, category: 'boundary' },
+      { name: 'mob: control border on canvas', fg: mob.border.control, bg: mob.surface.canvas, minRatio: 3.0, category: 'boundary' },
+    );
+  }
 } else {
   // Pre-Phase-C baseline (ui-ux-discovery/design-tokens.json)
   const c = tokens.color;

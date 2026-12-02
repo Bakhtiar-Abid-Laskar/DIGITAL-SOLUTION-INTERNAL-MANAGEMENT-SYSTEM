@@ -23,3 +23,23 @@
   - `admin-panel`: `npx tsc --noEmit` `exit 0`, `npx jest src/lib/publicRoutes.test.ts` `3/3` PASS.
   - `RepairShopApp`: `npm run lint` `0` errors (`tsc --noEmit` `exit 0`).
   - Live Playwright + `axe-core` (`/login` at `1440px`/`768px`/`390px`, `/reset-password?code=dummy-token` at `1440px`/`390px`): **0** overflows, **0** `pageerror`s, **0** `axe-core` violations, `eyeBtn` `44×44px` (`aria-pressed`), `forgotBtn` `44px` tall, modal autofocus + `Escape` + focus restoration verified (`restore-phase1/*.png`).
+
+### Phase 2 — Digital Solution Brand Color System & Global Mobile Chrome
+- **Files Changed:**
+  - `packages/shared/src/tokens/tokens.json` (added `"mobile"` palette block; mirrored verbatim to `RepairShopApp/src/lib/shared/src/tokens/tokens.json` & `ui-ux-discovery/design-tokens.json`; Web `color.*` `#4F46E5` untouched)
+  - `scripts/check-contrast.ts` (extended audit with all 30 new `mobile.*` pairs; 48 pairs total)
+  - `RepairShopApp/src/tokens.ts` (updated mobile `colors`, `brand`, `categories`, `QUICK_ACTION_COLORS`, `radius`, `shadow`, `kpiAccents`, `FAB_OVERHANG = 18`, `STATUS_CARD`, `PRIORITY_CARD`)
+  - `RepairShopApp/src/screens/auth/LoginScreen.tsx` (`wordmarkSolution` updated to `colors.brand.sky` `#60A5FA` -> `6.76:1` contrast on `#0A1A3A`)
+  - `RepairShopApp/src/components/common/AppHeader.tsx` (navy `#0A1A3A` bar, white title/icons via `renderInverseIcon`, `44dp` targets, badge cut-out border `#0A1A3A`, added `rightLabel` pill support)
+  - `RepairShopApp/src/navigation/RootNavigator.tsx` (`StatusBar` `barStyle="light-content"`)
+  - `RepairShopApp/src/navigation/CustomTabBar.tsx` (`#1E56CC` active icon/label + `3dp` top indicator bar, `#526073` inactive, `56dp` center `#1E56CC` FAB with `4dp` white ring)
+  - `RepairShopApp/src/hooks/useBottomInsetPadding.ts` (added `FAB_OVERHANG` `18dp` clearance so scrolled lists never hide behind center FAB)
+  - `RepairShopApp/src/components/common/EmptyState.tsx` (`tintBlue` `#E8F0FE` circle with `#1E56CC` icon)
+  - `RepairShopApp/src/components/common/SkeletonCard.tsx` (`#FFFFFF` card surface with `radius.card` `14`, `#E8F0FE` shimmer blocks)
+- **Contrast Adjustments Noted:**
+  - `mobile.text.muted` darkened from `#64748B` to `#526073` (`5.75:1` on `#EEF3FB` canvas, `6.40:1` on `#FFFFFF` card) and `mobile.text.mutedOnTint` set to `#4A586B` (`6.32:1` on `#E8F0FE`) to satisfy WCAG 2.2 AA (`>= 4.5:1`) everywhere.
+  - All 8 `mobile.category` pairs (`4.51:1`–`6.41:1`) and all 6 `mobile.status` pairs including `delivered` (`#1D4ED8` on `#DBEAFE`, `5.49:1`) pass `>= 4.5:1`.
+- **Phase 2 Verification:**
+  - `npm run check:ui`: **48/48** contrast pairs PASS (`0 failures`), `0` raw hexes, `0` Web/Mobile touch hits.
+  - `admin-panel`: `npx jest src/lib/tokensSync.test.ts` -> **4/4** PASS (Web tokens untouched & synced).
+  - `RepairShopApp`: `npm run lint` (`eslint src && tsc --noEmit`) -> **0 errors** (32 pre-existing warnings).

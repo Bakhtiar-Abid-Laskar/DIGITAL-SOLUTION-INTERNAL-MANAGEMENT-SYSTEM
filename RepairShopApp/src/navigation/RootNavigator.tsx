@@ -136,7 +136,7 @@ export default function RootNavigator() {
       }}
     >
       {/* Global status bar — dark icons on white/light backgrounds */}
-      <StatusBar barStyle="dark-content" backgroundColor="transparent" translucent />
+      <StatusBar barStyle="light-content" backgroundColor="transparent" translucent />
       <Stack.Navigator screenOptions={{ headerShown: false }}>
         {isPasswordRecovery ? (
           <Stack.Screen name="ResetPassword" component={ResetPasswordScreen} />

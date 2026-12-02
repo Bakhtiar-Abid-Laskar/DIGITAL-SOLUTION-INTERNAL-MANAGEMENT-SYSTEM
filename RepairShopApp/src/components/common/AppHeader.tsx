@@ -1,22 +1,34 @@
 import React from 'react';
 import { View, Text, StyleSheet, Image } from 'react-native';
 import { AppPressable } from './AppPressable';
-import { ChevronLeft, Bell, MoreVertical } from 'lucide-react-native';
+import { ChevronLeft, Bell } from 'lucide-react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useNavigation } from '@react-navigation/native';
-import { useAuth } from '../../context/AuthContext';
-import { colors, typography, shadow, spacing } from '../../tokens';
+import { colors, typography, radius, spacing } from '../../tokens';
 
 interface AppHeaderProps {
-  title: string;
+  title?: string;
   showBack?: boolean;
   leftIcon?: React.ReactNode;
   onLeftPress?: () => void;
+  leftAccessibilityLabel?: string;
   rightIcon?: React.ReactNode;
+  rightLabel?: string;
   onRightPress?: () => void;
-  /** isDashboard kept for backward compat — no visual difference in new design */
+  rightAccessibilityLabel?: string;
   isDashboard?: boolean;
   unreadCount?: number;
+}
+
+function renderInverseIcon(icon: React.ReactNode): React.ReactNode {
+  if (!React.isValidElement(icon) || icon.type === View) {
+    return icon;
+  }
+  const el = icon as React.ReactElement<{ color?: string }>;
+  if (el.props && el.props.color === colors.textInverse) {
+    return icon;
+  }
+  return React.cloneElement(el, { color: colors.textInverse });
 }
 
 export default function AppHeader({
@@ -24,14 +36,16 @@ export default function AppHeader({
   showBack = false,
   leftIcon,
   onLeftPress,
+  leftAccessibilityLabel,
   rightIcon,
+  rightLabel,
   onRightPress,
+  rightAccessibilityLabel,
   isDashboard = false,
   unreadCount = 0,
 }: AppHeaderProps) {
   const insets = useSafeAreaInsets();
   const navigation = useNavigation<any>();
-  const { role } = useAuth();
 
   return (
     <View style={[styles.container, { paddingTop: insets.top }]}>
@@ -44,7 +58,7 @@ export default function AppHeader({
             accessibilityRole="button"
             accessibilityLabel="Go back"
           >
-            <ChevronLeft size={22} color={colors.textSecondary} />
+            <ChevronLeft size={22} color={colors.textInverse} />
           </AppPressable>
         ) : leftIcon ? (
           <AppPressable
@@ -52,9 +66,9 @@ export default function AppHeader({
             style={styles.iconButton}
             accessible={true}
             accessibilityRole="button"
-            accessibilityLabel="Header left action"
+            accessibilityLabel={leftAccessibilityLabel ?? 'Header left action'}
           >
-            {leftIcon}
+            {renderInverseIcon(leftIcon)}
           </AppPressable>
         ) : (
           <View style={styles.iconPlaceholder} />
@@ -69,15 +83,26 @@ export default function AppHeader({
           </View>
         )}
 
-        {rightIcon ? (
+        {rightLabel ? (
+          <AppPressable
+            onPress={onRightPress}
+            style={styles.rightPillButton}
+            accessible={true}
+            accessibilityRole="button"
+            accessibilityLabel={rightAccessibilityLabel ?? rightLabel}
+          >
+            {rightIcon ? renderInverseIcon(rightIcon) : null}
+            <Text style={styles.rightPillLabel} numberOfLines={1}>{rightLabel}</Text>
+          </AppPressable>
+        ) : rightIcon ? (
           <AppPressable
             onPress={onRightPress}
             style={styles.iconButton}
             accessible={true}
             accessibilityRole="button"
-            accessibilityLabel="Header action"
+            accessibilityLabel={rightAccessibilityLabel ?? 'Header action'}
           >
-            {rightIcon}
+            {renderInverseIcon(rightIcon)}
           </AppPressable>
         ) : isDashboard ? (
           <AppPressable
@@ -88,11 +113,11 @@ export default function AppHeader({
             accessibilityLabel="Notifications"
           >
             <View>
-              <Bell size={22} color={colors.textSecondary} />
+              <Bell size={22} color={colors.textInverse} />
               {unreadCount > 0 && (
                 <View style={styles.badge}>
                   {unreadCount > 1 ? (
-                   <Text style={[{...typography.micro}, {color: colors.textInverse, fontWeight: '700'}]}>{unreadCount > 9 ? '9+' : unreadCount}</Text>
+                    <Text style={styles.badgeText}>{unreadCount > 9 ? '9+' : unreadCount}</Text>
                   ) : null}
                 </View>
               )}
@@ -109,8 +134,7 @@ export default function AppHeader({
 
 const styles = StyleSheet.create({
   container: {
-    backgroundColor: colors.surface,
-    ...shadow.card,
+    backgroundColor: colors.brand.navyDark,
   },
   content: {
     height: 56,
@@ -121,11 +145,11 @@ const styles = StyleSheet.create({
   },
   divider: {
     height: 1,
-    backgroundColor: colors.border,
+    backgroundColor: 'rgba(255, 255, 255, 0.10)',
   },
   title: {
     ...typography.h2,
-    color: colors.textPrimary,
+    color: colors.textInverse,
     flex: 1,
     textAlign: 'center',
     letterSpacing: 0.3,
@@ -143,14 +167,31 @@ const styles = StyleSheet.create({
   },
   brandTitle: {
     ...typography.h2,
-    color: colors.textPrimary,
+    color: colors.textInverse,
     letterSpacing: 0.2,
   },
   iconButton: {
     width: 44,
     height: 44,
+    borderRadius: radius.md,
     justifyContent: 'center',
     alignItems: 'center',
+  },
+  rightPillButton: {
+    minHeight: 44,
+    paddingHorizontal: spacing.md,
+    borderRadius: radius.pill,
+    backgroundColor: 'rgba(255, 255, 255, 0.14)',
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: spacing.xs,
+  },
+  rightPillLabel: {
+    ...typography.caption,
+    fontFamily: typography.bodyBold.fontFamily,
+    fontWeight: '600',
+    color: colors.textInverse,
   },
   iconPlaceholder: {
     width: 44,
@@ -162,11 +203,17 @@ const styles = StyleSheet.create({
     minWidth: 18,
     height: 18,
     borderRadius: 9,
-    backgroundColor: colors.accentRed,
+    backgroundColor: colors.error,
     borderWidth: 1.5,
-    borderColor: colors.surface,
+    borderColor: colors.brand.navyDark,
     justifyContent: 'center',
     alignItems: 'center',
     paddingHorizontal: 3,
+  },
+  badgeText: {
+    fontSize: 10,
+    lineHeight: 12,
+    color: colors.textInverse,
+    fontWeight: '700',
   },
 });

@@ -1,125 +1,138 @@
 import { GRAVITAS_TOKENS } from '@repairshop/shared';
 
 const c = GRAVITAS_TOKENS.color;
+const mob = GRAVITAS_TOKENS.mobile;
 const t = GRAVITAS_TOKENS.typography.scale;
-const r = GRAVITAS_TOKENS.radius;
+const mr = mob.radius;
+const ms = mob.status;
 const s = GRAVITAS_TOKENS.spacing;
 const m = GRAVITAS_TOKENS.motion;
 
 export const colors = {
-  // Canvas & Surfaces (Derived from GRAVITAS_TOKENS)
-  background: c.canvas.base,
-  backgroundAlt: c.canvas.subtle,
-  surface: c.canvas.surface,
-  surfaceSubtle: c.canvas.subtle,
-  surfaceHover: c.canvas.hover,
-  surfaceDark: c.canvas.dark,
+  // Canvas & Surfaces (Digital Solution Mobile Tinted Blue-Slate System)
+  background: mob.surface.canvas,
+  backgroundAlt: mob.surface.subtle,
+  surface: mob.surface.card,
+  surfaceSubtle: mob.surface.subtle,
+  surfaceHover: mob.surface.hover,
+  tintBlue: mob.surface.tintBlue,
+  surfaceDark: mob.brand.navy,
 
-  // Semantic Web Admin Aliases
-  bgBase: c.canvas.base,
-  bgSurface: c.canvas.surface,
-  bgSubtle: c.canvas.subtle,
-  bgHover: c.canvas.hover,
-  bgDark: c.canvas.dark,
+  // Semantic Aliases
+  bgBase: mob.surface.canvas,
+  bgSurface: mob.surface.card,
+  bgSubtle: mob.surface.subtle,
+  bgHover: mob.surface.hover,
+  bgDark: mob.brand.navy,
 
-  // Text (WCAG 2.2 AA Slate Hierarchy)
-  textPrimary: c.text.primary,
-  textSecondary: c.text.secondary,
-  textMuted: c.text.muted,
-  textMutedSubtle: c.text.mutedOnSubtle,
-  textInverse: c.text.inverse,
+  // Text (WCAG 2.2 AA verified on #FFFFFF, #EEF3FB, #E8F0FE)
+  textPrimary: mob.text.primary,
+  textSecondary: mob.text.secondary,
+  textMuted: mob.text.muted,
+  textMutedSubtle: mob.text.mutedOnTint,
+  textInverse: mob.text.inverse,
 
   // Status pairs (All >= 4.5:1 text on fill)
-  statusReceivedBg: c.status.neutral.fill,
-  statusReceivedFg: c.status.neutral.text,
-  statusReceivedBorder: c.status.neutral.border,
-  statusInProgressBg: c.status.info.fill,
-  statusInProgressFg: c.status.info.text,
-  statusInProgressBorder: c.status.info.border,
-  statusCompletedBg: c.status.success.fill,
-  statusCompletedFg: c.status.success.text,
-  statusCompletedBorder: c.status.success.border,
-  statusWaitingBg: c.status.warning.fill,
-  statusWaitingFg: c.status.warning.text,
-  statusWaitingBorder: c.status.warning.border,
-  statusAssignedBg: c.status.neutral.fill,
-  statusAssignedFg: c.status.neutral.text,
-  statusUrgentBg: c.status.danger.fill,
-  statusUrgentFg: c.status.danger.text,
-  statusUrgentBorder: c.status.danger.border,
-  statusHighBg: c.status.warning.fill,
-  statusHighFg: c.status.warning.text,
-  statusNormalBg: c.status.neutral.fill,
-  statusNormalFg: c.status.neutral.text,
-  statusPendingBg: c.status.warning.fill,
-  statusPendingFg: c.status.warning.text,
+  statusReceivedBg: ms.received.fill,
+  statusReceivedFg: ms.received.text,
+  statusReceivedBorder: ms.received.border,
+  statusInProgressBg: ms.inProgress.fill,
+  statusInProgressFg: ms.inProgress.text,
+  statusInProgressBorder: ms.inProgress.border,
+  statusCompletedBg: ms.completed.fill,
+  statusCompletedFg: ms.completed.text,
+  statusCompletedBorder: ms.completed.border,
+  statusWaitingBg: ms.waiting.fill,
+  statusWaitingFg: ms.waiting.text,
+  statusWaitingBorder: ms.waiting.border,
+  statusDeliveredBg: ms.delivered.fill,
+  statusDeliveredFg: ms.delivered.text,
+  statusDeliveredBorder: ms.delivered.border,
+  statusAssignedBg: ms.received.fill,
+  statusAssignedFg: ms.received.text,
+  statusUrgentBg: ms.danger.fill,
+  statusUrgentFg: ms.danger.text,
+  statusUrgentBorder: ms.danger.border,
+  statusHighBg: ms.waiting.fill,
+  statusHighFg: ms.waiting.text,
+  statusNormalBg: ms.received.fill,
+  statusNormalFg: ms.received.text,
+  statusPendingBg: ms.waiting.fill,
+  statusPendingFg: ms.waiting.text,
 
-  // Single Brand Accent (#4F46E5 — 6.29:1 with white)
-  primary: c.accent.primary,
-  accent: c.accent.primary,
-  accentDark: c.accent.hover,
-  accentSubtle: c.accent.subtle,
-  accentText: c.accent.text,
-  accentBlue: c.status.info.text,
-  accentGreen: c.status.success.text,
-  accentRed: c.status.danger.text,
-  accentOrange: c.status.warning.text,
+  // Digital Solution Brand Accent (#1E56CC — 6.45:1 with white)
+  primary: mob.brand.blue,
+  accent: mob.brand.blue,
+  accentDark: mob.brand.blueDark,
+  accentSubtle: mob.surface.tintBlue,
+  accentText: mob.brand.blue,
+  accentBlue: ms.inProgress.text,
+  accentGreen: ms.completed.text,
+  accentRed: ms.danger.text,
+  accentOrange: ms.waiting.text,
 
-  // Legacy Brand Map (cleanly flattened to Gravitas tokens; no gradients/alt blues)
+  // Digital Solution Brand Map (Navy + Brand Blue)
   brand: {
-    navyDark: c.canvas.dark,
-    blueBright: c.accent.primary,
-    blueDeep: c.text.primary,
-    blueAccent: c.accent.primary,
-    buttonGradientStart: c.accent.primary,
-    buttonGradientEnd: c.accent.primary,
+    navyDark: mob.brand.navy,
+    navyDeep: mob.brand.navyDeep,
+    blue: mob.brand.blue,
+    blueDark: mob.brand.blueDark,
+    blueBright: mob.brand.blueBright,
+    sky: mob.brand.sky,
+    blueDeep: mob.brand.navyDeep,
+    blueAccent: mob.brand.blue,
+    buttonGradientStart: mob.brand.blueDark,
+    buttonGradientEnd: mob.brand.blueBright,
   },
-  surfaceCard: c.canvas.surface,
-  surfaceInputBg: c.canvas.subtle,
-  surfaceIconChip: c.accent.subtle,
-  borderSubtle: c.border.subtle,
-  borderControl: c.border.control,
-  brandTextSecondary: c.text.secondary,
+  surfaceCard: mob.surface.card,
+  surfaceInputBg: mob.surface.subtle,
+  surfaceIconChip: mob.surface.tintBlue,
+  borderSubtle: mob.border.subtle,
+  borderControl: mob.border.control,
+  borderBlueTint: mob.border.blueTint,
+  brandTextSecondary: mob.text.secondary,
 
   // Nav
-  navBackground: c.sidebar.bg,
-  navActive: c.accent.primary,
+  navBackground: mob.brand.navy,
+  navActive: mob.brand.blue,
   navInactive: c.sidebar.inactiveText,
-  navTextInverse: c.sidebar.activeText,
+  navTextInverse: mob.text.inverse,
 
   // Borders
-  border: c.border.default,
-  borderStrong: c.border.control,
+  border: mob.border.default,
+  borderStrong: mob.border.control,
 
   // Feedback
-  success: c.status.success.text,
-  successBg: c.status.success.fill,
-  successBorder: c.status.success.border,
-  error: c.status.danger.text,
-  errorBg: c.status.danger.fill,
-  errorBorder: c.status.danger.border,
-  warning: c.status.warning.text,
-  warningBg: c.status.warning.fill,
-  warningBorder: c.status.warning.border,
+  success: ms.completed.text,
+  successBg: ms.completed.fill,
+  successBorder: ms.completed.border,
+  error: ms.danger.text,
+  errorBg: ms.danger.fill,
+  errorBorder: ms.danger.border,
+  warning: ms.waiting.text,
+  warningBg: ms.waiting.fill,
+  warningBorder: ms.waiting.border,
 
-  // Legacy aliases remapped to semantic tokens (eliminates rainbow tiles)
-  warningAmber: c.status.warning.text,
-  warningAmberBg: c.status.warning.fill,
-  accentTeal: c.status.info.text,
-  accentTealDim: c.status.info.fill,
-  accentLightPurple: c.accent.text,
-  accentLightPurpleDim: c.accent.subtle,
+  // Legacy aliases mapped cleanly to semantic category tokens
+  warningAmber: ms.waiting.text,
+  warningAmberBg: ms.waiting.fill,
+  accentTeal: mob.category.materials.fg,
+  accentTealDim: mob.category.materials.bg,
+  accentLightPurple: mob.category.people.fg,
+  accentLightPurpleDim: mob.category.people.bg,
 };
 
+export const categories = mob.category;
+
 export const QUICK_ACTION_COLORS = {
-  blueTile:        { bg: c.canvas.subtle,        fg: c.text.primary },
-  purpleTile:      { bg: c.accent.subtle,         fg: c.accent.text },
-  redTile:         { bg: c.status.danger.fill,    fg: c.status.danger.text },
-  tealTile:        { bg: c.status.info.fill,      fg: c.status.info.text },
-  orangeTile:      { bg: c.status.warning.fill,   fg: c.status.warning.text },
-  lightPurpleTile: { bg: c.accent.subtle,         fg: c.accent.text },
-  grayTile:        { bg: c.canvas.subtle,         fg: c.text.secondary },
-  greenTile:       { bg: c.status.success.fill,   fg: c.status.success.text },
+  blueTile:        { bg: mob.category.jobs.bg,        fg: mob.category.jobs.fg },
+  purpleTile:      { bg: mob.category.people.bg,      fg: mob.category.people.fg },
+  redTile:         { bg: mob.category.financeOut.bg,  fg: mob.category.financeOut.fg },
+  tealTile:        { bg: mob.category.materials.bg,   fg: mob.category.materials.fg },
+  orangeTile:      { bg: mob.category.paymentsDue.bg, fg: mob.category.paymentsDue.fg },
+  lightPurpleTile: { bg: mob.category.insight.bg,     fg: mob.category.insight.fg },
+  grayTile:        { bg: mob.category.time.bg,        fg: mob.category.time.fg },
+  greenTile:       { bg: mob.category.sales.bg,       fg: mob.category.sales.fg },
 };
 
 export const spacing = {
@@ -135,12 +148,12 @@ export const spacing = {
 };
 
 export const radius = {
-  sm: r.sm,
-  md: r.md,
-  card: r.lg,
-  lg: r.lg,
-  sheet: r.sheet,
-  pill: r.pill,
+  sm: mr.sm,
+  md: mr.md,
+  card: mr.card,
+  lg: mr.md,
+  sheet: mr.sheet,
+  pill: mr.pill,
 };
 
 export const typography = {
@@ -157,19 +170,19 @@ export const typography = {
   stat:       { fontFamily: 'Inter_700Bold',    fontSize: t.stat.fontSize,    fontWeight: '700' as const, lineHeight: t.stat.lineHeight, fontVariant: ['tabular-nums'] as ('tabular-nums')[] },
 };
 
-// Flat Gravitas Elevation (card + overlay only)
+// Mobile Elevation (Navy-tinted shadow for #FFFFFF cards on #EEF3FB canvas)
 const flatCardShadow = {
-  shadowColor: c.text.primary,
-  shadowOffset: { width: 0, height: 1 },
-  shadowOpacity: 0.06,
-  shadowRadius: 2,
-  elevation: 1,
+  shadowColor: mob.brand.navy,
+  shadowOffset: { width: 0, height: 2 },
+  shadowOpacity: 0.08,
+  shadowRadius: 8,
+  elevation: 2,
 };
 
 const flatOverlayShadow = {
-  shadowColor: c.text.primary,
+  shadowColor: mob.brand.navy,
   shadowOffset: { width: 0, height: 8 },
-  shadowOpacity: 0.14,
+  shadowOpacity: 0.16,
   shadowRadius: 24,
   elevation: 6,
 };
@@ -183,10 +196,10 @@ export const shadow = {
 };
 
 export const kpiAccents = {
-  total:     { fill: c.canvas.subtle,        ink: c.text.primary,         stripe: c.border.default },
-  progress:  { fill: c.status.info.fill,     ink: c.status.info.text,     stripe: c.status.info.text },
-  completed: { fill: c.status.success.fill,  ink: c.status.success.text,  stripe: c.status.success.text },
-  urgent:    { fill: c.status.danger.fill,   ink: c.status.danger.text,   stripe: c.status.danger.text },
+  total:     { fill: mob.category.jobs.bg,      ink: mob.category.jobs.fg,      stripe: mob.brand.blue },
+  progress:  { fill: ms.inProgress.fill,        ink: ms.inProgress.text,        stripe: ms.inProgress.solid },
+  completed: { fill: ms.completed.fill,         ink: ms.completed.text,         stripe: ms.completed.solid },
+  urgent:    { fill: ms.danger.fill,            ink: ms.danger.text,            stripe: ms.danger.solid },
 };
 
 export const SPRING = {
@@ -197,6 +210,7 @@ export const SPRING = {
 };
 
 export const FLAT_TAB_HEIGHT = 60;
+export const FAB_OVERHANG = 18;
 export const BOTTOM_TAB_HEIGHT = FLAT_TAB_HEIGHT;
 
 export const ANIM = {
@@ -210,16 +224,16 @@ export type JobStatus = 'Received' | 'In Progress' | 'Waiting for Materials' | '
 export type JobStatusKey = JobStatus;
 
 export const STATUS_CARD: Record<JobStatusKey, { fill: string; ink: string; border: string }> = {
-  'Received':                   { fill: c.status.neutral.fill, ink: c.status.neutral.text, border: c.status.neutral.border },
-  'In Progress':                { fill: c.status.info.fill,    ink: c.status.info.text,    border: c.status.info.border },
-  'Waiting for Materials':      { fill: c.status.warning.fill, ink: c.status.warning.text, border: c.status.warning.border },
-  'Delay for Customer Response':{ fill: c.status.warning.fill, ink: c.status.warning.text, border: c.status.warning.border },
-  'Other':                      { fill: c.status.neutral.fill, ink: c.status.neutral.text, border: c.status.neutral.border },
-  'Completed':                  { fill: c.status.success.fill, ink: c.status.success.text, border: c.status.success.border },
-  'Not Repairable':             { fill: c.status.danger.fill,  ink: c.status.danger.text,  border: c.status.danger.border },
-  'Assigned':                   { fill: c.status.neutral.fill, ink: c.status.neutral.text, border: c.status.neutral.border },
-  'Delivered':                  { fill: c.status.info.fill,    ink: c.status.info.text,    border: c.status.info.border },
-  'Cancelled':                  { fill: c.status.danger.fill,  ink: c.status.danger.text,  border: c.status.danger.border },
+  'Received':                   { fill: ms.received.fill,   ink: ms.received.text,   border: ms.received.border },
+  'In Progress':                { fill: ms.inProgress.fill, ink: ms.inProgress.text, border: ms.inProgress.border },
+  'Waiting for Materials':      { fill: ms.waiting.fill,    ink: ms.waiting.text,    border: ms.waiting.border },
+  'Delay for Customer Response':{ fill: ms.waiting.fill,    ink: ms.waiting.text,    border: ms.waiting.border },
+  'Other':                      { fill: ms.received.fill,   ink: ms.received.text,   border: ms.received.border },
+  'Completed':                  { fill: ms.completed.fill,  ink: ms.completed.text,  border: ms.completed.border },
+  'Not Repairable':             { fill: ms.danger.fill,     ink: ms.danger.text,     border: ms.danger.border },
+  'Assigned':                   { fill: ms.received.fill,   ink: ms.received.text,   border: ms.received.border },
+  'Delivered':                  { fill: ms.delivered.fill,  ink: ms.delivered.text,  border: ms.delivered.border },
+  'Cancelled':                  { fill: ms.danger.fill,     ink: ms.danger.text,     border: ms.danger.border },
 };
 
 export function getStatusCard(status: string): { fill: string; ink: string; border: string } {
@@ -229,9 +243,9 @@ export function getStatusCard(status: string): { fill: string; ink: string; bord
 export type JobPriorityKey = 'Normal' | 'High' | 'Urgent';
 
 export const PRIORITY_CARD: Record<JobPriorityKey, { fill: string; ink: string; border: string }> = {
-  'Normal': { fill: c.status.neutral.fill, ink: c.status.neutral.text, border: c.status.neutral.border },
-  'High':   { fill: c.status.warning.fill, ink: c.status.warning.text, border: c.status.warning.border },
-  'Urgent': { fill: c.status.danger.fill,  ink: c.status.danger.text,  border: c.status.danger.border },
+  'Normal': { fill: ms.received.fill, ink: ms.received.text, border: ms.received.border },
+  'High':   { fill: ms.waiting.fill,  ink: ms.waiting.text,  border: ms.waiting.border },
+  'Urgent': { fill: ms.danger.fill,   ink: ms.danger.text,   border: ms.danger.border },
 };
 
 export function getPriorityCard(priority: string): { fill: string; ink: string; border: string } {

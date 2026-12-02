@@ -46,14 +46,14 @@ export default function EmptyState({
   // lucide-react-native icons are forwardRef objects — typeof returns 'object',
   // not 'function' — so the old check always fell through, crashing the app.
   const renderIcon = () => {
-    if (!icon) return <HelpCircle size={compact ? 24 : 36} color={colors.textMuted} strokeWidth={1.5} />;
+    if (!icon) return <HelpCircle size={compact ? 24 : 36} color={colors.primary} strokeWidth={1.75} />;
     if (React.isValidElement(icon)) {
       // Already a rendered element — use as-is
       return icon;
     }
     // It's a component reference (function or forwardRef) — instantiate it
     const Icon = icon as LucideIconComponent;
-    return <Icon size={compact ? 24 : 36} color={colors.textMuted} strokeWidth={1.5} />;
+    return <Icon size={compact ? 24 : 36} color={colors.primary} strokeWidth={1.75} />;
   };
 
   return (
@@ -96,7 +96,9 @@ const styles = StyleSheet.create({
     width: 72,
     height: 72,
     borderRadius: radius.pill,
-    backgroundColor: colors.backgroundAlt,
+    backgroundColor: colors.tintBlue,
+    borderWidth: 1,
+    borderColor: colors.borderBlueTint,
   },
   iconWrapperCompact: {
     width: 48,
