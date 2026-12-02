@@ -11,11 +11,11 @@ import {
 import Animated, {
   useSharedValue,
   useAnimatedStyle,
-  withSpring,
   withTiming,
   runOnJS,
 } from 'react-native-reanimated';
-import { colors, radius, spacing } from '../../tokens';
+import { X } from 'lucide-react-native';
+import { ANIM, colors, radius, shadow, spacing } from '../../tokens';
 
 // NOTE: GestureDetector from react-native-gesture-handler has been intentionally
 // removed from this component. React Native Modals mount in a separate native
@@ -52,15 +52,15 @@ export default function BottomSheet({ visible, onClose, children }: BottomSheetP
   const onCloseRef = useRef(onClose);
   useEffect(() => { onCloseRef.current = onClose; }, [onClose]);
 
-  // ─── Entrance / Exit animation (Reanimated spring) ───────────────────────
+  // ─── Entrance / Exit animation (quiet timing) ────────────────────────────
   useEffect(() => {
     if (visible) {
       dragY.setValue(0);
-      translateY.value = withSpring(0, { damping: 26, stiffness: 400, overshootClamping: true });
-      opacity.value    = withTiming(0.4, { duration: 300 });
+      translateY.value = withTiming(0, { duration: ANIM.duration_standard });
+      opacity.value    = withTiming(1, { duration: ANIM.duration_standard });
     } else {
-      translateY.value = withSpring(screenHeight || 800, { damping: 26, stiffness: 400, overshootClamping: true });
-      opacity.value    = withTiming(0, { duration: 250 }, (finished) => {
+      translateY.value = withTiming(screenHeight || 800, { duration: ANIM.duration_fast });
+      opacity.value    = withTiming(0, { duration: ANIM.duration_fast }, (finished) => {
         if (finished) runOnJS(setShowModal)(false);
       });
     }
@@ -103,13 +103,23 @@ export default function BottomSheet({ visible, onClose, children }: BottomSheetP
           <Animated.View style={[styles.backdrop, animatedBackdropStyle]} />
         </Pressable>
 
-        <Animated.View style={[styles.sheet, animatedSheetStyle]}>
-          {/* Drag handle — PanResponder attached here */}
+        <Animated.View style={[styles.sheet, animatedSheetStyle]} accessibilityViewIsModal={true}>
+          {/* Drag handle & visible close button */}
           <RNAnimated.View
-            style={[styles.handleContainer, { transform: [{ translateY: dragY }] }]}
+            style={[styles.handleRow, { transform: [{ translateY: dragY }] }]}
             {...panResponder.panHandlers}
           >
+            <View style={styles.handleSpacer} />
             <View style={styles.handle} />
+            <Pressable
+              onPress={onClose}
+              style={styles.closeBtn}
+              hitSlop={8}
+              accessibilityRole="button"
+              accessibilityLabel="Close sheet"
+            >
+              <X size={18} color={colors.textSecondary} />
+            </Pressable>
           </RNAnimated.View>
 
           {/* Content is NOT wrapped in the drag responder so taps still work */}
@@ -129,27 +139,40 @@ const styles = StyleSheet.create({
   },
   backdrop: {
     ...StyleSheet.absoluteFillObject,
-    backgroundColor: colors.navBackground,
+    backgroundColor: 'rgba(15, 23, 42, 0.5)',
   },
   sheet: {
     backgroundColor: colors.surface,
-    borderTopLeftRadius: radius.lg,
-    borderTopRightRadius: radius.lg,
+    borderTopLeftRadius: radius.sheet,
+    borderTopRightRadius: radius.sheet,
     paddingHorizontal: spacing.xl,
-    paddingBottom: 40,
-    maxHeight: '80%',
+    paddingBottom: 32,
+    maxHeight: '85%',
+    ...shadow.overlay,
   },
-  handleContainer: {
+  handleRow: {
     width: '100%',
+    flexDirection: 'row',
     alignItems: 'center',
-    paddingTop: spacing.md,
-    paddingBottom: spacing.sm,
+    justifyContent: 'space-between',
+    paddingTop: spacing.sm,
+    paddingBottom: spacing.xs,
+  },
+  handleSpacer: {
+    width: 44,
   },
   handle: {
-    width: 48,
-    height: 5,
-    borderRadius: 3,
-    backgroundColor: colors.textMuted,
-    opacity: 0.4,
+    width: 40,
+    height: 4,
+    borderRadius: 2,
+    backgroundColor: colors.borderControl,
+    opacity: 0.6,
+  },
+  closeBtn: {
+    width: 44,
+    height: 44,
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderRadius: radius.sm,
   },
 });

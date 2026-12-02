@@ -11,39 +11,45 @@ interface ButtonProps extends React.ButtonHTMLAttributes<HTMLButtonElement> {
 }
 
 const variants = {
-  primary: "bg-admin-accent text-white hover:bg-admin-accent-dark shadow-xs",
-  secondary: "bg-admin-bg-subtle text-admin-text-primary hover:bg-admin-border border border-admin-border shadow-xs",
-  outline: "border border-admin-border bg-admin-bg-surface hover:bg-admin-bg-subtle text-admin-text-primary shadow-xs",
-  ghost: "bg-transparent hover:bg-admin-bg-subtle text-admin-text-secondary hover:text-admin-text-primary",
-  danger: "bg-admin-urgent-bg text-admin-urgent-fg hover:bg-admin-urgent-bg/80 border border-admin-urgent-fg/20 shadow-xs"
+  primary: "bg-admin-accent text-white hover:bg-admin-accent-dark active:bg-admin-accent-dark border border-transparent",
+  secondary: "bg-admin-bg-subtle text-admin-text-primary hover:bg-admin-bg-hover active:bg-admin-bg-hover border border-admin-border-control",
+  outline: "border border-admin-border-control bg-admin-bg-surface hover:bg-admin-bg-subtle active:bg-admin-bg-hover text-admin-text-primary",
+  ghost: "bg-transparent hover:bg-admin-bg-subtle active:bg-admin-bg-hover text-admin-text-secondary hover:text-admin-text-primary",
+  danger: "bg-admin-urgent-bg text-admin-urgent-fg hover:bg-admin-danger-border/60 active:bg-admin-danger-border/80 border border-admin-danger-border"
 };
 
 const sizes = {
-  sm: "h-8 px-3 text-xs font-medium rounded-lg gap-1.5",
-  md: "h-10 px-4 text-sm font-medium rounded-lg gap-2",
-  lg: "h-12 px-6 text-base font-medium rounded-xl gap-2.5",
-  icon: "h-10 w-10 justify-center p-0 rounded-lg"
+  sm: "min-h-[44px] sm:min-h-[32px] sm:h-8 px-3 text-xs font-medium rounded-md gap-1.5",
+  md: "min-h-[44px] sm:min-h-[40px] sm:h-10 px-4 text-sm font-medium rounded-md gap-2",
+  lg: "min-h-[44px] h-11 px-5 text-sm font-semibold rounded-md gap-2",
+  icon: "min-h-[44px] min-w-[44px] sm:min-h-[36px] sm:min-w-[36px] sm:h-9 sm:w-9 justify-center p-0 rounded-md"
 };
 
 export const Button = React.forwardRef<HTMLButtonElement, ButtonProps>(
   ({ className, variant = 'primary', size = 'md', isLoading, leftIcon, rightIcon, children, disabled, ...props }, ref) => {
-
     return (
       <button
         ref={ref}
         disabled={disabled || isLoading}
+        aria-busy={isLoading || undefined}
         className={cn(
-          "inline-flex items-center justify-center font-medium transition-all duration-150 ease-out active:scale-[0.98] select-none cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-admin-accent focus-visible:ring-offset-2 disabled:opacity-50 disabled:pointer-events-none disabled:active:scale-100",
+          "relative inline-flex items-center justify-center font-medium transition-colors duration-150 ease-[cubic-bezier(0.2,0,0,1)] select-none cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-admin-accent focus-visible:ring-offset-2 disabled:opacity-50 disabled:pointer-events-none",
           variants[variant],
           sizes[size],
           className
         )}
         {...props}
       >
-        {isLoading && <Loader2 className="h-3.5 w-3.5 animate-spin shrink-0" />}
-        {!isLoading && leftIcon && <span className="shrink-0">{leftIcon}</span>}
-        {children}
-        {!isLoading && rightIcon && <span className="shrink-0">{rightIcon}</span>}
+        {isLoading && (
+          <span className="absolute inset-0 flex items-center justify-center">
+            <Loader2 className="h-4 w-4 animate-spin shrink-0" aria-hidden="true" />
+          </span>
+        )}
+        <span className={cn("inline-flex items-center justify-center gap-inherit", isLoading && "invisible")}>
+          {leftIcon && <span className="shrink-0 inline-flex items-center">{leftIcon}</span>}
+          {children}
+          {rightIcon && <span className="shrink-0 inline-flex items-center">{rightIcon}</span>}
+        </span>
       </button>
     );
   }

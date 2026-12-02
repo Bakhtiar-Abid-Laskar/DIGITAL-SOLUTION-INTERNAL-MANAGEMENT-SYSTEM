@@ -20,6 +20,7 @@ import {
 import { Button } from '../common/Button';
 import { Input } from '../common/Input';
 import { Select } from '../common/Select';
+import { Modal } from '../common/Modal';
 import { SupplierTypeahead } from '../suppliers/SupplierTypeahead';
 import { ProductTypeahead, ProductCatalogItem } from './ProductTypeahead';
 import { useHardwareBarcodeScanner } from '@/hooks/useHardwareBarcodeScanner';
@@ -98,17 +99,7 @@ export default function PurchaseIntakeModal({
     },
   ]);
 
-  const modalRef = useRef<HTMLDivElement>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
-
-  // Close on Escape
-  useEffect(() => {
-    const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape' && !isCameraScannerOpen) onClose();
-    };
-    document.addEventListener('keydown', handleKeyDown);
-    return () => document.removeEventListener('keydown', handleKeyDown);
-  }, [onClose, isCameraScannerOpen]);
 
   // Hardware Scanner Hook: automatically adds to active item
   useHardwareBarcodeScanner({
@@ -383,66 +374,98 @@ export default function PurchaseIntakeModal({
   const previewThumbnail = getImageThumbnailUrl(poHeader.invoice_image_url, 300);
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-admin-bg-dark/80 backdrop-blur-sm animate-fade-in">
-      <div 
-        ref={modalRef}
-        className="bg-admin-bg-surface border border-admin-border rounded-2xl shadow-2xl max-w-4xl w-full animate-scale-in flex flex-col max-h-[92vh] overflow-hidden"
+    <>
+      <Modal
+        isOpen={true}
+        onClose={() => {
+          if (!isCameraScannerOpen) onClose();
+        }}
+        size="4xl"
+        title={
+          <span className="flex items-center gap-2">
+            <Package size={18} className="text-admin-accent" />
+            <span>Log Inventory Purchase Order</span>
+          </span>
+        }
+        description={
+          currentStep === 'supplier_info'
+            ? 'Step 1 of 2: Supplier, Invoice & Purchase Metadata'
+            : `Step 2 of 2: Multi-Item Stock Intake & Serial Number Capture (${items.length} Product${items.length > 1 ? 's' : ''})`
+        }
+        footer={
+          <div className="flex justify-between items-center w-full">
+            {currentStep === 'supplier_info' ? (
+              <>
+                <Button type="button" variant="outline" onClick={onClose}>
+                  Cancel
+                </Button>
+
+                <Button
+                  type="button"
+                  variant="primary"
+                  rightIcon={<ArrowRight size={16} />}
+                  onClick={handleProceedToStep2}
+                >
+                  Continue to Product Lines ({items.length})
+                </Button>
+              </>
+            ) : (
+              <>
+                <Button
+                  type="button"
+                  variant="outline"
+                  leftIcon={<ArrowLeft size={16} />}
+                  onClick={() => setCurrentStep('supplier_info')}
+                >
+                  Back to Supplier Info
+                </Button>
+
+                <Button
+                  type="button"
+                  variant="primary"
+                  isLoading={poHeader.loading}
+                  leftIcon={<CheckCircle2 size={16} />}
+                  onClick={handleSubmitPurchase}
+                >
+                  Submit Purchase Order & Save Serials
+                </Button>
+              </>
+            )}
+          </div>
+        }
       >
-        {/* Header */}
-        <div className="flex justify-between items-center px-6 py-4 border-b border-admin-border bg-admin-bg-surface">
-          <div>
-            <h2 className="text-lg font-bold text-admin-text-primary flex items-center gap-2">
-              <Package size={20} className="text-admin-brand" />
-              Log Inventory Purchase Order
-            </h2>
-            <p className="text-xs text-admin-text-muted mt-0.5">
-              {currentStep === 'supplier_info'
-                ? 'Step 1 of 2: Supplier, Invoice & Purchase Metadata'
-                : `Step 2 of 2: Multi-Item Stock Intake & Serial Number Capture (${items.length} Product${items.length > 1 ? 's' : ''})`}
-            </p>
+        <div className="space-y-5">
+          {/* Stepper Indicator */}
+          <div className="-mx-6 -mt-5 grid grid-cols-2 border-b border-admin-border text-xs font-semibold">
+            <button
+              type="button"
+              onClick={() => setCurrentStep('supplier_info')}
+              className={`min-h-[44px] py-2.5 text-center transition-colors flex items-center justify-center gap-2 cursor-pointer ${
+                currentStep === 'supplier_info'
+                  ? 'bg-admin-accent-subtle text-admin-accent-text border-b-2 border-admin-accent'
+                  : 'text-admin-text-muted hover:text-admin-text-primary'
+              }`}
+            >
+              <span className="w-5 h-5 rounded-full bg-admin-accent-subtle text-admin-accent-text flex items-center justify-center text-[11px] tabular-nums">1</span>
+              Supplier & Invoice Details
+            </button>
+
+            <button
+              type="button"
+              onClick={handleProceedToStep2}
+              className={`min-h-[44px] py-2.5 text-center transition-colors flex items-center justify-center gap-2 cursor-pointer ${
+                currentStep === 'line_items'
+                  ? 'bg-admin-accent-subtle text-admin-accent-text border-b-2 border-admin-accent'
+                  : 'text-admin-text-muted hover:text-admin-text-primary'
+              }`}
+            >
+              <span className="w-5 h-5 rounded-full bg-admin-accent-subtle text-admin-accent-text flex items-center justify-center text-[11px] tabular-nums">2</span>
+              Product Lines & Serial Tracking
+            </button>
           </div>
 
-          <button 
-            onClick={onClose}
-            className="p-1.5 text-admin-text-muted hover:text-admin-text-primary rounded-lg hover:bg-admin-bg-hover transition-colors"
-          >
-            <X size={18} />
-          </button>
-        </div>
-
-        {/* Stepper Indicator */}
-        <div className="grid grid-cols-2 border-b border-admin-border text-xs font-semibold">
-          <button
-            type="button"
-            onClick={() => setCurrentStep('supplier_info')}
-            className={`py-2.5 text-center transition-colors flex items-center justify-center gap-2 ${
-              currentStep === 'supplier_info'
-                ? 'bg-admin-brand/10 text-admin-brand border-b-2 border-admin-brand'
-                : 'text-admin-text-muted hover:text-admin-text-primary'
-            }`}
-          >
-            <span className="w-5 h-5 rounded-full bg-admin-brand/20 text-admin-brand flex items-center justify-center text-[11px]">1</span>
-            Supplier & Invoice Details
-          </button>
-
-          <button
-            type="button"
-            onClick={handleProceedToStep2}
-            className={`py-2.5 text-center transition-colors flex items-center justify-center gap-2 ${
-              currentStep === 'line_items'
-                ? 'bg-admin-brand/10 text-admin-brand border-b-2 border-admin-brand'
-                : 'text-admin-text-muted hover:text-admin-text-primary'
-            }`}
-          >
-            <span className="w-5 h-5 rounded-full bg-admin-brand/20 text-admin-brand flex items-center justify-center text-[11px]">2</span>
-            Product Lines & Serial Tracking
-          </button>
-        </div>
-
-        {/* Form Body */}
-        <div className="p-6 overflow-y-auto flex-1 space-y-5">
           {poHeader.error && (
-            <div className="p-3 bg-admin-urgent-bg/10 border border-admin-urgent-border/30 rounded-xl flex items-center gap-2.5 text-admin-urgent-fg text-sm">
+            <div role="alert" className="p-3 bg-admin-urgent-bg border border-admin-urgent-border rounded-md flex items-center gap-2.5 text-admin-urgent-fg text-sm">
               <AlertTriangle size={16} className="shrink-0" />
               <span>{poHeader.error}</span>
             </div>
@@ -964,48 +987,7 @@ export default function PurchaseIntakeModal({
             </div>
           )}
         </div>
-
-        {/* Footer Actions */}
-        <div className="flex justify-between items-center px-6 py-4 border-t border-admin-border bg-admin-bg-surface">
-          {currentStep === 'supplier_info' ? (
-            <>
-              <Button type="button" variant="secondary" onClick={onClose}>
-                Cancel
-              </Button>
-
-              <Button
-                type="button"
-                variant="primary"
-                rightIcon={<ArrowRight size={16} />}
-                onClick={handleProceedToStep2}
-              >
-                Continue to Product Lines ({items.length})
-              </Button>
-            </>
-          ) : (
-            <>
-              <Button
-                type="button"
-                variant="secondary"
-                leftIcon={<ArrowLeft size={16} />}
-                onClick={() => setCurrentStep('supplier_info')}
-              >
-                Back to Supplier Info
-              </Button>
-
-              <Button
-                type="button"
-                variant="primary"
-                isLoading={poHeader.loading}
-                leftIcon={<CheckCircle2 size={16} />}
-                onClick={handleSubmitPurchase}
-              >
-                Submit Purchase Order & Save Serials
-              </Button>
-            </>
-          )}
-        </div>
-      </div>
+      </Modal>
 
       {/* Camera Barcode Scanner Modal */}
       {activeScannerLineIdx !== null && items[activeScannerLineIdx] && (
@@ -1021,6 +1003,6 @@ export default function PurchaseIntakeModal({
           }}
         />
       )}
-    </div>
+    </>
   );
 }

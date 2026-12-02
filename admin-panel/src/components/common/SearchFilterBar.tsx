@@ -44,7 +44,7 @@ export function SearchFilterBar({
               placeholder={searchPlaceholder}
               value={searchQuery}
               onChange={(e) => onSearchChange(e.target.value)}
-              className="pl-9 pr-8 h-10 text-sm"
+              className="pl-9 pr-11 text-sm"
             />
             {searchQuery.length > 0 && (
               <button
@@ -53,11 +53,11 @@ export function SearchFilterBar({
                   onSearchChange('');
                   if (onClearFilters) onClearFilters();
                 }}
-                className="absolute right-2.5 top-1/2 -translate-y-1/2 text-admin-text-muted hover:text-admin-text-primary p-1 rounded-md hover:bg-admin-bg-hover transition-colors cursor-pointer"
+                className="absolute right-0.5 top-1/2 -translate-y-1/2 min-w-[40px] min-h-[40px] flex items-center justify-center text-admin-text-muted hover:text-admin-text-primary rounded-md hover:bg-admin-bg-hover transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-admin-accent"
                 aria-label="Clear search"
                 title="Clear search"
               >
-                <X size={14} />
+                <X size={15} />
               </button>
             )}
           </div>

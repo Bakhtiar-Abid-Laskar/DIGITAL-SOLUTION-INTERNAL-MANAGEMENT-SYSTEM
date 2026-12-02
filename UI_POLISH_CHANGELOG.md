@@ -39,3 +39,17 @@ Base Reference: `ui-ux-discovery/01–09` & `ui-ux-discovery/design-tokens.json`
   - `npx jest src/lib/tokensSync.test.ts`: **4/4 passed**.
   - `admin-panel` `npx tsc --noEmit`: `exit 0`.
   - `RepairShopApp` `npm run lint` (`eslint src && tsc --noEmit`): `0` errors (`exit 0`).
+
+### Phase D — Shared Web & Mobile Primitives Redesign (`ISS-02`, `ISS-05`, `ISS-06`)
+- **Files Changed:**
+  - *Shared:* `packages/shared/src/badgeConfig.ts`, `RepairShopApp/src/lib/shared/src/badgeConfig.ts`
+  - *Web Common:* `admin-panel/src/components/common/{Button,Input,Select,Textarea,Badge,StatusBadge,PriorityBadge,Card,StatCard,Toast,ToastProvider,EmptyState,ErrorState,Modal,ConfirmationModal,PrintProgressModal,CameraBarcodeScannerModal,DataTable,Tabs,SearchFilterBar}.tsx`, `admin-panel/src/context/AppConfigContext.tsx`
+  - *Web Modals Standardized on `<Modal>`:* `ReassignTechnicianModal.tsx`, `EditStaffModal.tsx`, `JobTypeFormModal.tsx`, `AddStaffModal.tsx`, `AddStockModal.tsx`, `InventoryFormModal.tsx`, `PurchaseIntakeModal.tsx`, `PurchaseDetailModal.tsx`, `StockSerialBackfillModal.tsx`
+  - *Mobile Primitives:* `RepairShopApp/src/components/common/{Button,BottomSheet,ModalShell,Toast}.tsx`, `RepairShopApp/src/components/jobs/{JobCard,StatusBadge,PriorityBadge}.tsx`, `RepairShopApp/src/components/inventory/InventoryRow.tsx`, `RepairShopApp/src/screens/shared/LoadingScreen.tsx`, `RepairShopApp/src/context/AppConfigContext.tsx`, `RepairShopApp/App.tsx`
+- **Before / After:**
+  - Standardized all Web buttons (`8px` radius, flat solid fill press, `min-h-[44px]` touch target on coarse/mobile, width-preserving spinner), controls (`40px` desktop / `44px` touch, `#7E8B9E` `3.46:1` borders, inline label/helper/error with `role="alert"`), AA status badges, flat `12px` cards, `tabular-nums` KPIs without hover lift, unblurred `role="status"` toasts, keyboard-accessible `<DataTable>` rows, and `<Modal>` dialog accessibility (`role="dialog"`, Escape, Tab focus trap, focus restoration, `44px` close button) across 9 domain modals (removing dark `#1e2030` blur/glow/pulse and backdrop blur).
+  - Removed Mobile infinite Urgent pulse animation on `PriorityBadge`, removed `400ms` color tween on `StatusBadge`, replaced spring scale bounce on Mobile `Button` & `JobCard` with flat press feedback, raised Mobile touch targets (`44dp` close buttons on `BottomSheet`/`ModalShell`/`Toast`, `Mark as Delivered`, `InventoryRow` edit/delete actions), replaced opaque `20%` color tints with `getPriorityCard` AA tokens, and unblocked initial render in `App.tsx` while Inter loads.
+- **Verification:**
+  - `node scripts/check-contrast.ts`: **18/18 PASS (`0` failures)**.
+  - `admin-panel` `npx tsc --noEmit`: `exit 0`; `npx jest src/lib/publicRoutes.test.ts src/lib/tokensSync.test.ts`: **7/7 passed**.
+  - `RepairShopApp` `npm run lint` (`eslint src && tsc --noEmit`): **0 errors** (`32` pre-existing exhaustive-deps warnings).

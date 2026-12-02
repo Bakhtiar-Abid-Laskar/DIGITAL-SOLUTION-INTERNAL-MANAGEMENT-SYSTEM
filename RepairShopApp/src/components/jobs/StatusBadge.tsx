@@ -1,8 +1,7 @@
 import React from 'react';
 import { View, Text, StyleSheet } from 'react-native';
 import { Clock, Wrench, Package, CheckCircle2, UserPlus, AlertTriangle } from 'lucide-react-native';
-import Animated, { useAnimatedStyle, withTiming } from 'react-native-reanimated';
-import { radius, typography, colors } from '../../tokens';
+import { radius, typography, getStatusCard, PRIORITY_CARD } from '../../tokens';
 
 const icons: Record<string, React.ElementType> = {
   'Received': Clock,
@@ -15,50 +14,26 @@ const icons: Record<string, React.ElementType> = {
   'Urgent': AlertTriangle,
 };
 
-export default function StatusBadge({ status, isUrgent = false }: { status: string, isUrgent?: boolean }) {
-  let bg = colors.statusNormalBg;
-  let fg = colors.statusNormalFg;
-
-  if (isUrgent) {
-    bg = colors.statusUrgentBg;
-    fg = colors.statusUrgentFg;
-  } else {
-    switch (status) {
-      case 'Received':
-        bg = colors.statusReceivedBg; fg = colors.statusReceivedFg; break;
-      case 'In Progress':
-        bg = colors.statusInProgressBg; fg = colors.statusInProgressFg; break;
-      case 'Waiting for Materials':
-        bg = colors.statusWaitingBg; fg = colors.statusWaitingFg; break;
-      case 'Completed':
-      case 'Delivered':
-        bg = colors.statusCompletedBg; fg = colors.statusCompletedFg; break;
-      case 'Not Repairable':
-      case 'Cancelled':
-        bg = colors.statusUrgentBg; fg = colors.statusUrgentFg; break;
-      case 'Assigned':
-        bg = colors.statusAssignedBg; fg = colors.statusAssignedFg; break;
-      case 'Urgent':
-        bg = colors.statusUrgentBg; fg = colors.statusUrgentFg; break;
-    }
-  }
-
+export default function StatusBadge({ status, isUrgent = false }: { status: string; isUrgent?: boolean }) {
+  const cardColors = isUrgent ? PRIORITY_CARD['Urgent'] : getStatusCard(status);
   const Icon = icons[isUrgent ? 'Urgent' : status] ?? Clock;
   const label = isUrgent ? 'Urgent' : (status === 'Waiting for Materials' ? 'Waiting' : status);
 
-  const animatedStyle = useAnimatedStyle(() => ({
-    backgroundColor: withTiming(bg, { duration: 400 }),
-  }), [bg]);
-
   return (
-    <Animated.View
-      style={[styles.badge, animatedStyle]}
+    <View
+      style={[
+        styles.badge,
+        {
+          backgroundColor: cardColors.fill,
+          borderColor: cardColors.border,
+        },
+      ]}
       accessible={true}
       accessibilityLabel={`Status: ${label}`}
     >
-      <Icon size={12} color={fg} />
-      <Text style={[styles.text, { color: fg }]}>{label}</Text>
-    </Animated.View>
+      <Icon size={12} color={cardColors.ink} />
+      <Text style={[styles.text, { color: cardColors.ink }]}>{label}</Text>
+    </View>
   );
 }
 
@@ -68,8 +43,9 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: 4,
     paddingHorizontal: 8,
-    paddingVertical: 4,
+    paddingVertical: 3,
     borderRadius: radius.pill,
+    borderWidth: 1,
     alignSelf: 'flex-start',
   },
   text: {

@@ -1,17 +1,8 @@
-import React, { useEffect } from 'react';
+import React from 'react';
 import { View, Text, StyleSheet } from 'react-native';
-import { Minus, Flame, Zap } from 'lucide-react-native';
-import Animated, {
-  useSharedValue,
-  useAnimatedStyle,
-  withRepeat,
-  withSequence,
-  withTiming,
-  Easing,
-} from 'react-native-reanimated';
+import { Minus, Flame, Zap } from 'lucide-react';
 import { JobPriority } from '../../types/job';
-import { radius, typography, colors } from '../../tokens';
-import { useAppConfig } from '../../context/AppConfigContext';
+import { radius, typography, getPriorityCard } from '../../tokens';
 
 const icons: Record<JobPriority, React.ElementType> = {
   'Normal': Minus,
@@ -20,50 +11,24 @@ const icons: Record<JobPriority, React.ElementType> = {
 };
 
 export default function PriorityBadge({ priority }: { priority: JobPriority }) {
-  const { getPriorityColor } = useAppConfig();
-  const ink = getPriorityColor(priority);
-  const fill = ink + '33'; // 20% opacity
-
-
+  const { fill, ink, border } = getPriorityCard(priority);
   const Icon = icons[priority] ?? Minus;
-  const isUrgent = priority === 'Urgent';
-  const isNormal = priority === 'Normal';
-
-  const scale = useSharedValue(1);
-
-  useEffect(() => {
-    if (isUrgent) {
-      scale.value = withRepeat(
-        withSequence(
-          withTiming(1.06, { duration: 700, easing: Easing.inOut(Easing.ease) }),
-          withTiming(1,    { duration: 700, easing: Easing.inOut(Easing.ease) }),
-        ),
-        -1,
-        false,
-      );
-    } else {
-      scale.value = 1;
-    }
-  }, [isUrgent]);
-
-  const animatedStyle = useAnimatedStyle(() => ({
-    transform: [{ scale: scale.value }],
-  }));
 
   return (
-    <Animated.View
+    <View
       style={[
         styles.badge,
-        { backgroundColor: isNormal ? 'transparent' : fill },
-        isNormal && { borderWidth: 1, borderColor: colors.border },
-        animatedStyle,
+        {
+          backgroundColor: fill,
+          borderColor: border,
+        },
       ]}
       accessible={true}
       accessibilityLabel={`Priority: ${priority}`}
     >
-      <Icon size={11} color={isNormal ? ink : colors.textPrimary} />
-      <Text style={[styles.text, { color: isNormal ? ink : colors.textPrimary }]}>{priority}</Text>
-    </Animated.View>
+      <Icon size={11} color={ink} />
+      <Text style={[styles.text, { color: ink }]}>{priority}</Text>
+    </View>
   );
 }
 
@@ -73,8 +38,9 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: 4,
     paddingHorizontal: 10,
-    paddingVertical: 6,
+    paddingVertical: 4,
     borderRadius: radius.pill,
+    borderWidth: 1,
     alignSelf: 'flex-start',
   },
   text: {

@@ -46,15 +46,13 @@ if (Platform.OS === 'web' && typeof document !== 'undefined') {
 const queryClient = new QueryClient();
 
 export default function App() {
-  const [fontsLoaded, fontError] = useFonts({
+  // Load Inter asynchronously without blocking initial paint on system fonts
+  useFonts({
     Inter_400Regular,
     Inter_500Medium,
     Inter_600SemiBold,
     Inter_700Bold,
   });
-
-  // Render app once fonts are ready or if font loading had an error (fall back to system fonts)
-  if (!fontsLoaded && !fontError) return null;
 
   return (
     <GestureHandlerRootView style={{ flex: 1 }}>

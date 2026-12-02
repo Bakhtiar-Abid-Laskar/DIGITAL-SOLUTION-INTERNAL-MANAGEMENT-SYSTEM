@@ -1,11 +1,12 @@
-import { useState, useEffect, useRef, useReducer } from 'react';
+import { useReducer } from 'react';
 import { supabase } from '@/lib/supabase';
 import { InventoryWithProduct } from '@repairshop/shared';
-import { X, Info } from 'lucide-react';
+import { Info } from 'lucide-react';
 import { Button } from '../common/Button';
 import { Input } from '../common/Input';
 import { Select } from '../common/Select';
 import { Tabs } from '../common/Tabs';
+import { Modal } from '../common/Modal';
 
 export default function InventoryFormModal({ 
   item, 
@@ -45,15 +46,6 @@ export default function InventoryFormModal({
   );
 
   const { activeTab, productData, stockData, loading, error } = state;
-  const modalRef = useRef<HTMLDivElement>(null);
-
-  useEffect(() => {
-    const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onClose();
-    };
-    document.addEventListener('keydown', handleKeyDown);
-    return () => document.removeEventListener('keydown', handleKeyDown);
-  }, [onClose]);
 
   const handleSave = async () => {
     if (!productData.name.trim()) {
@@ -131,36 +123,38 @@ export default function InventoryFormModal({
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-admin-bg-dark/80 backdrop-blur-sm animate-fade-in">
-      <div 
-        ref={modalRef}
-        className="bg-admin-bg-surface border border-admin-border rounded-xl shadow-xl max-w-xl w-full animate-scale-in flex flex-col max-h-[90vh]"
-      >
-        <div className="flex justify-between items-center p-6 border-b border-admin-border">
-          <h2 className="text-xl font-bold text-admin-text-primary">
-            {item ? 'Edit Product' : 'Add New Product'}
-          </h2>
-          <button onClick={onClose} className="text-admin-text-muted hover:text-admin-text-primary">
-            <X size={20} />
-          </button>
-        </div>
-
-        <Tabs 
+    <Modal
+      isOpen={true}
+      onClose={onClose}
+      title={item ? 'Edit Product' : 'Add New Product'}
+      size="lg"
+      footer={
+        <>
+          <Button variant="outline" onClick={onClose} disabled={loading}>
+            Cancel
+          </Button>
+          <Button onClick={handleSave} disabled={loading} isLoading={loading}>
+            {item ? 'Save Changes' : 'Create Product'}
+          </Button>
+        </>
+      }
+    >
+      <div className="space-y-4">
+        <Tabs
           items={[
             { id: 'product', label: 'Product Info' },
             { id: 'stock', label: 'Stock & Pricing' }
-          ]} 
-          activeId={activeTab} 
+          ]}
+          activeId={activeTab}
           onChange={(tab) => setState({ activeTab: tab })}
-          className="px-6 mt-4 border-b border-admin-border"
+          className="-mx-6 -mt-5 px-6 border-b border-admin-border rounded-none"
         />
-        
-        <div className="p-6 space-y-4 overflow-y-auto flex-1">
-          {error && (
-            <div className="p-3 bg-admin-urgent-bg text-admin-urgent-fg rounded border border-admin-urgent-fg/20 text-sm mb-4">
-              {error}
-            </div>
-          )}
+
+        {error && (
+          <div role="alert" className="p-3 bg-admin-urgent-bg text-admin-urgent-fg rounded-md border border-admin-urgent-border text-sm">
+            {error}
+          </div>
+        )}
 
           {activeTab === 'product' && (
             <div className="space-y-4 animate-fade-in">
@@ -274,8 +268,8 @@ export default function InventoryFormModal({
                 </div>
               )}
               {item && (
-                <div className="bg-admin-bg-subtle p-3 rounded-lg border border-admin-border text-sm text-admin-text-secondary">
-                  Current Stock: <strong>{item.quantity_cached} {item.products?.unit}</strong>
+                <div className="bg-admin-bg-subtle p-3 rounded-md border border-admin-border text-sm text-admin-text-secondary">
+                  Current Stock: <strong className="tabular-nums text-admin-text-primary">{item.quantity_cached} {item.products?.unit}</strong>
                   <br/>
                   <span className="text-xs text-admin-text-muted">(Stock quantity must be modified via transactions/POs in the new schema)</span>
                 </div>
@@ -311,17 +305,7 @@ export default function InventoryFormModal({
               </div>
             </div>
           )}
-        </div>
-
-        <div className="px-6 py-4 border-t border-admin-border bg-admin-bg-subtle flex justify-end gap-3 rounded-b-xl">
-          <Button variant="outline" onClick={onClose} disabled={loading}>
-            Cancel
-          </Button>
-          <Button onClick={handleSave} disabled={loading} isLoading={loading}>
-            {item ? 'Save Changes' : 'Create Product'}
-          </Button>
-        </div>
       </div>
-    </div>
+    </Modal>
   );
 }

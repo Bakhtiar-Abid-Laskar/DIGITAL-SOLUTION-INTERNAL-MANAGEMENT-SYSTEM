@@ -10,26 +10,27 @@ interface ErrorStateProps {
   asCard?: boolean;
 }
 
-export function ErrorState({ 
-  title = "Something went wrong", 
-  message = "There was an error loading this data. Please try again.", 
+export function ErrorState({
+  title = 'Unable to load data',
+  message = 'There was an error loading this information. Try again.',
   onRetry,
-  asCard = true 
+  asCard = true,
 }: ErrorStateProps) {
   const content = (
-    <div className="flex flex-col items-center justify-center p-8 text-center h-full">
-      <div className="w-12 h-12 rounded-full bg-admin-danger-dim flex items-center justify-center mb-4">
-        <AlertCircle size={24} className="text-admin-danger" />
+    <div className="flex flex-col items-center justify-center p-8 text-center h-full" role="alert">
+      <div className="w-11 h-11 rounded-lg bg-admin-urgent-bg border border-admin-danger-border flex items-center justify-center mb-3">
+        <AlertCircle size={22} className="text-admin-danger" aria-hidden="true" />
       </div>
-      <h3 className="text-lg font-semibold text-admin-text-primary mb-2">{title}</h3>
-      <p className="text-sm text-admin-text-secondary mb-6 max-w-md">{message}</p>
+      <h3 className="text-base font-semibold text-admin-text-primary mb-1">{title}</h3>
+      <p className="text-sm text-admin-text-secondary mb-5 max-w-md">{message}</p>
       {onRetry && (
-        <Button 
-          variant="outline" 
+        <Button
+          variant="outline"
+          size="md"
           onClick={onRetry}
-          leftIcon={<RefreshCw size={16} />}
+          leftIcon={<RefreshCw size={15} />}
         >
-          Try Again
+          Try again
         </Button>
       )}
     </div>
@@ -37,10 +38,8 @@ export function ErrorState({
 
   if (asCard) {
     return (
-      <Card noAccentLine>
-        <CardContent className="p-0">
-          {content}
-        </CardContent>
+      <Card stateAccent="danger">
+        <CardContent className="p-0">{content}</CardContent>
       </Card>
     );
   }

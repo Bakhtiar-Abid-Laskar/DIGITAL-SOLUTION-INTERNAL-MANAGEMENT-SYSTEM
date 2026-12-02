@@ -1,5 +1,6 @@
 import React, { createContext, useContext, useEffect, useState } from "react";
 import { supabase } from "../lib/supabase";
+import { colors } from "../tokens";
 
 export interface UIConfigItem {
   id: string;
@@ -90,15 +91,15 @@ export function AppConfigProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   const getJobStatusColor = React.useCallback((statusId: string) => {
-    return config.jobStatuses.find(s => s.id === statusId)?.color_hex || '#9CA3AF'; // Fallback gray
+    return config.jobStatuses.find(s => s.id === statusId)?.color_hex || colors.textMuted;
   }, [config.jobStatuses]);
 
   const getPriorityColor = React.useCallback((priorityId: string) => {
-    return config.priorities.find(p => p.id === priorityId)?.color_hex || '#9CA3AF';
+    return config.priorities.find(p => p.id === priorityId)?.color_hex || colors.textMuted;
   }, [config.priorities]);
 
   const getServiceLocationColor = React.useCallback((locationId: string) => {
-    return config.serviceLocations.find(l => l.id === locationId)?.color_hex || '#9CA3AF';
+    return config.serviceLocations.find(l => l.id === locationId)?.color_hex || colors.textMuted;
   }, [config.serviceLocations]);
 
   const contextValue = React.useMemo(() => ({

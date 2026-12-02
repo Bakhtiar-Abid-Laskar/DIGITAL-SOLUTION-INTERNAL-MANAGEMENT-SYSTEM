@@ -1,8 +1,9 @@
 "use client";
 
 import { useEffect, useRef, useState } from 'react';
-import { X, Camera, SwitchCamera, AlertCircle, CheckCircle2, ScanLine } from 'lucide-react';
+import { SwitchCamera, AlertCircle, ScanLine } from 'lucide-react';
 import { Button } from './Button';
+import { Modal } from './Modal';
 
 interface CameraBarcodeScannerModalProps {
   isOpen: boolean;
@@ -179,100 +180,90 @@ export function CameraBarcodeScannerModal({
 
   if (!isOpen) return null;
 
+  const handleClose = () => {
+    stopCamera();
+    onClose();
+  };
+
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-sm animate-fade-in">
-      <div className="bg-admin-bg-surface border border-admin-border rounded-2xl shadow-2xl max-w-md w-full overflow-hidden flex flex-col">
-        {/* Header */}
-        <div className="flex items-center justify-between px-5 py-3.5 border-b border-admin-border bg-admin-bg-elevated/40">
-          <div className="flex items-center gap-2">
-            <ScanLine size={18} className="text-admin-brand" />
-            <div>
-              <h3 className="text-sm font-bold text-admin-text-primary">{title}</h3>
-              {typeof targetCount === 'number' && typeof currentCount === 'number' && (
-                <p className="text-xs text-admin-text-muted">
-                  Scanned: <span className="font-semibold text-admin-brand">{currentCount}</span> of{' '}
-                  <span className="font-semibold text-admin-text-primary">{targetCount}</span>
-                </p>
-              )}
-            </div>
-          </div>
-          <div className="flex items-center gap-1.5">
-            <button
-              type="button"
-              onClick={toggleCamera}
-              className="p-1.5 text-admin-text-muted hover:text-admin-text-primary rounded-lg hover:bg-admin-bg-hover transition-colors"
-              title="Flip camera"
-            >
-              <SwitchCamera size={16} />
-            </button>
-            <button
-              type="button"
-              onClick={() => {
-                stopCamera();
-                onClose();
-              }}
-              className="p-1.5 text-admin-text-muted hover:text-admin-text-primary rounded-lg hover:bg-admin-bg-hover transition-colors"
-            >
-              <X size={18} />
-            </button>
-          </div>
-        </div>
-
-        {/* Viewfinder / Video Canvas */}
-        <div className="relative aspect-4/3 bg-black flex items-center justify-center overflow-hidden">
-          {cameraError ? (
-            <div className="p-6 text-center text-admin-urgent-fg max-w-xs space-y-2">
-              <AlertCircle size={36} className="mx-auto text-admin-urgent-fg opacity-80" />
-              <p className="text-xs font-semibold">{cameraError}</p>
-              <p className="text-[11px] text-admin-text-muted">
-                You can still enter serial numbers manually or connect a USB/Bluetooth barcode scanner.
+    <Modal
+      isOpen={isOpen}
+      onClose={handleClose}
+      size="md"
+      title={
+        <div className="flex items-center gap-2">
+          <ScanLine size={18} className="text-admin-accent" aria-hidden="true" />
+          <div>
+            <h3 className="text-base font-bold text-admin-text-primary">{title}</h3>
+            {typeof targetCount === 'number' && typeof currentCount === 'number' && (
+              <p className="text-xs text-admin-text-secondary mt-0.5 tabular-nums">
+                Scanned <span className="font-semibold text-admin-accent-text">{currentCount}</span> of{' '}
+                <span className="font-semibold text-admin-text-primary">{targetCount}</span>
               </p>
-            </div>
-          ) : (
-            <>
-              <video
-                ref={videoRef}
-                playsInline
-                muted
-                className="w-full h-full object-cover"
-              />
-
-              {/* Viewfinder Target Box Overlay */}
-              <div className="absolute inset-0 pointer-events-none flex items-center justify-center">
-                <div className="w-4/5 h-1/2 border-2 border-dashed border-admin-brand/70 rounded-xl relative overflow-hidden shadow-2xl">
-                  {/* Laser Scan line animation */}
-                  <div className="absolute left-0 right-0 h-0.5 bg-admin-brand shadow-[0_0_8px_#3b82f6] animate-[scan_2s_ease-in-out_infinite]" />
-                </div>
-              </div>
-
-              {lastScanned && (
-                <div className="absolute bottom-3 left-4 right-4 bg-admin-bg-surface/95 border border-admin-brand px-3 py-1.5 rounded-lg text-center backdrop-blur shadow-lg">
-                  <span className="text-[11px] text-admin-text-muted uppercase tracking-wider block">Last Detected</span>
-                  <span className="text-xs font-mono font-bold text-admin-brand truncate block">{lastScanned}</span>
-                </div>
-              )}
-            </>
-          )}
+            )}
+          </div>
         </div>
-
-        {/* Footer */}
-        <div className="p-4 bg-admin-bg-surface border-t border-admin-border flex items-center justify-between">
-          <span className="text-xs text-admin-text-muted">
-            {continuous ? 'Continuous scan enabled' : 'Auto-closes on scan'}
-          </span>
-          <Button
-            type="button"
-            variant="secondary"
-            size="sm"
-            onClick={() => {
-              stopCamera();
-              onClose();
-            }}
-          >
+      }
+      footer={
+        <div className="flex items-center justify-between w-full gap-2">
+          <div className="flex items-center gap-2">
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={toggleCamera}
+              leftIcon={<SwitchCamera size={14} />}
+            >
+              Flip camera
+            </Button>
+            <span className="text-xs text-admin-text-muted hidden sm:inline">
+              {continuous ? 'Continuous scan enabled' : 'Auto-closes on scan'}
+            </span>
+          </div>
+          <Button type="button" variant="secondary" size="sm" onClick={handleClose}>
             Done Scanning
           </Button>
         </div>
+      }
+    >
+      <div className="relative aspect-4/3 bg-admin-bg-dark rounded-md flex items-center justify-center overflow-hidden">
+        {cameraError ? (
+          <div className="p-6 text-center text-white max-w-xs space-y-2">
+            <AlertCircle size={32} className="mx-auto text-admin-danger-border" aria-hidden="true" />
+            <p className="text-xs font-semibold">{cameraError}</p>
+            <p className="text-xs text-slate-300">
+              You can enter serial numbers manually or connect a USB/Bluetooth barcode scanner.
+            </p>
+          </div>
+        ) : (
+          <>
+            <video
+              ref={videoRef}
+              playsInline
+              muted
+              className="w-full h-full object-cover"
+            />
+
+            {/* Viewfinder Target Box Overlay */}
+            <div className="absolute inset-0 pointer-events-none flex items-center justify-center">
+              <div className="w-4/5 h-1/2 border-2 border-dashed border-admin-accent/80 rounded-lg relative overflow-hidden">
+                <div className="absolute left-0 right-0 h-0.5 bg-admin-accent animate-[scan_1.6s_ease-in-out_infinite]" />
+              </div>
+            </div>
+
+            {lastScanned && (
+              <div className="absolute bottom-3 left-4 right-4 bg-admin-bg-surface border border-admin-accent px-3 py-1.5 rounded-md text-center shadow-card">
+                <span className="text-[11px] font-semibold text-admin-text-muted uppercase tracking-wider block">
+                  Last detected
+                </span>
+                <span className="text-xs font-mono font-bold text-admin-accent-text truncate block">
+                  {lastScanned}
+                </span>
+              </div>
+            )}
+          </>
+        )}
       </div>
-    </div>
+    </Modal>
   );
 }

@@ -1,8 +1,9 @@
 import { useState } from 'react';
 import { supabase } from '@/lib/supabase';
 import { Job, User } from '@repairshop/shared';
-import { X, Check } from 'lucide-react';
+import { Check } from 'lucide-react';
 import { Button } from '../common/Button';
+import { Modal } from '../common/Modal';
 
 export default function ReassignTechnicianModal({ 
   job, 
@@ -77,78 +78,76 @@ export default function ReassignTechnicianModal({
   };
 
   return (
-    <div className="fixed inset-0 bg-admin-bg-dark/80 backdrop-blur-sm z-50 flex justify-center items-end sm:items-center p-0 sm:p-4 animate-fade-in">
-      <div className="bg-admin-bg-surface sm:rounded-xl rounded-t-2xl shadow-modal w-full max-w-md overflow-hidden flex flex-col max-h-[90vh]">
-        <div className="px-6 py-4 border-b border-admin-border flex justify-between items-center bg-admin-bg-subtle shrink-0">
-          <h3 className="font-bold text-admin-text-primary">Assign Technicians</h3>
-          <button onClick={onClose} className="text-admin-text-muted hover:text-admin-text-primary">
-            <X size={20} />
-          </button>
-        </div>
-        
-        <div className="p-6 overflow-y-auto">
-          <p className="text-sm text-admin-text-muted mb-4">
-            Assigning to Job <strong>{job.job_code}</strong> ({job.device_type || (job as any).device_type_id || 'Device'})
-          </p>
-          
-          {error && (
-            <div className="mb-4 p-3 bg-admin-urgent-bg text-admin-urgent-fg rounded border border-admin-urgent-fg/20 text-sm">
-              {error}
-            </div>
-          )}
-
-          <label className="block text-sm font-medium text-admin-text-secondary mb-3">Select Technicians</label>
-          <div className="space-y-2">
-            {technicians.map(t => {
-              const isSelected = selectedTechs.includes(t.id);
-              const isLocked = isCompleted && initialTechs.includes(t.id);
-              
-              return (
-                <div 
-                  key={t.id}
-                  onClick={() => !isLocked && toggleTech(t.id)}
-                  className={`flex items-center justify-between p-3 border rounded-lg transition-colors ${
-                    isLocked 
-                      ? 'bg-admin-bg-subtle border-admin-border opacity-70 cursor-not-allowed'
-                      : isSelected 
-                        ? 'bg-admin-primary/10 border-admin-primary/30 cursor-pointer' 
-                        : 'bg-admin-bg-surface border-admin-border hover:border-admin-border-hover cursor-pointer'
-                  }`}
-                >
-                  <div>
-                    <div className="font-medium text-admin-text-primary">{t.name}</div>
-                    {isLocked && <div className="text-xs text-admin-text-muted mt-1">Locked (Job Completed)</div>}
-                  </div>
-                  {isSelected && (
-                    <div className="h-5 w-5 rounded-full bg-admin-primary flex items-center justify-center">
-                      <Check size={12} color="white" />
-                    </div>
-                  )}
-                </div>
-              );
-            })}
-            
-            {technicians.length === 0 && (
-              <div className="text-sm text-admin-text-muted py-4 text-center border border-dashed border-admin-border rounded-lg">
-                No active technicians found.
-              </div>
-            )}
-          </div>
-        </div>
-
-        <div className="px-6 py-4 pb-[calc(1rem+env(safe-area-inset-bottom))] sm:pb-4 border-t border-admin-border bg-admin-bg-subtle flex justify-end gap-3 shrink-0">
-          <Button variant="outline" onClick={onClose} disabled={loading} className="min-h-[44px]">
+    <Modal
+      isOpen={true}
+      onClose={onClose}
+      title="Assign Technicians"
+      size="md"
+      footer={
+        <>
+          <Button variant="outline" onClick={onClose} disabled={loading}>
             Cancel
           </Button>
-          <Button 
+          <Button
             onClick={handleSave}
             disabled={loading}
             isLoading={loading}
           >
             Save Assignments
           </Button>
+        </>
+      }
+    >
+      <p className="text-sm text-admin-text-secondary mb-4">
+        Assigning to Job <strong className="font-mono text-admin-text-primary">{job.job_code}</strong> ({job.device_type || (job as any).device_type_id || 'Device'})
+      </p>
+
+      {error && (
+        <div role="alert" className="mb-4 p-3 bg-admin-urgent-bg text-admin-urgent-fg rounded-md border border-admin-urgent-border text-sm">
+          {error}
         </div>
+      )}
+
+      <div className="block text-sm font-medium text-admin-text-primary mb-3">Select Technicians</div>
+      <div className="space-y-2">
+        {technicians.map(t => {
+          const isSelected = selectedTechs.includes(t.id);
+          const isLocked = isCompleted && initialTechs.includes(t.id);
+
+          return (
+            <button
+              key={t.id}
+              type="button"
+              disabled={isLocked}
+              aria-pressed={isSelected}
+              onClick={() => !isLocked && toggleTech(t.id)}
+              className={`w-full text-left min-h-[44px] flex items-center justify-between p-3 border rounded-md transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-admin-accent ${
+                isLocked
+                  ? 'bg-admin-bg-subtle border-admin-border opacity-70 cursor-not-allowed'
+                  : isSelected
+                    ? 'bg-admin-accent-subtle border-admin-accent cursor-pointer'
+                    : 'bg-admin-bg-surface border-admin-border hover:border-admin-border-control cursor-pointer'
+              }`}
+            >
+              <div>
+                <div className="font-medium text-admin-text-primary">{t.name}</div>
+                {isLocked && <div className="text-xs text-admin-text-muted mt-1">Locked (Job Completed)</div>}
+              </div>
+              {isSelected && (
+                <div className="h-5 w-5 rounded-full bg-admin-accent flex items-center justify-center shrink-0">
+                  <Check size={12} color="white" />
+                </div>
+              )}
+            </button>
+          );
+        })}
+
+        {technicians.length === 0 && (
+          <div className="text-sm text-admin-text-muted py-4 text-center border border-dashed border-admin-border rounded-md">
+            No active technicians found.
+          </div>
+        )}
       </div>
-    </div>
+    </Modal>
   );
 }

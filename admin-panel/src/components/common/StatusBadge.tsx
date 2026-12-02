@@ -1,21 +1,17 @@
 import React from 'react';
 import { Badge } from './Badge';
-import { useAppConfig } from "@/context/AppConfigContext";
+import { getStatusBadgeConfig } from '@repairshop/shared';
 
 export interface StatusBadgeProps {
   status: string;
+  dot?: boolean;
 }
 
-export function StatusBadge({ status }: StatusBadgeProps) {
-  const { getJobStatusColor } = useAppConfig();
-  const color = getJobStatusColor(status);
-  
+export function StatusBadge({ status, dot = true }: StatusBadgeProps) {
+  const { label, variant } = getStatusBadgeConfig(status);
   return (
-    <Badge 
-      style={{ backgroundColor: `${color}20`, color: color, borderColor: `${color}40` }}
-      className="border"
-    >
-      {status}
+    <Badge variant={variant} dot={dot}>
+      {label}
     </Badge>
   );
 }

@@ -18,7 +18,7 @@ export function Tabs({ items, activeId, onChange, className }: TabsProps) {
   return (
     <div
       className={cn(
-        'bg-admin-bg-surface px-3 py-2.5 rounded-t-xl border-b border-admin-border w-full max-w-full min-w-0',
+        'bg-admin-bg-surface px-3 py-2.5 rounded-t-lg border-b border-admin-border w-full max-w-full min-w-0',
         className
       )}
     >
@@ -28,7 +28,7 @@ export function Tabs({ items, activeId, onChange, className }: TabsProps) {
           aria-label="Select tab"
           value={activeId}
           onChange={(e) => onChange(e.target.value)}
-          className="w-full h-10 rounded-lg border border-admin-border bg-admin-bg-base px-3 text-sm font-medium text-admin-text-primary focus:outline-none focus:ring-2 focus:ring-admin-accent"
+          className="w-full min-h-[44px] rounded-md border border-admin-border-control bg-admin-bg-surface px-3 text-sm font-medium text-admin-text-primary focus:outline-none focus-visible:ring-2 focus-visible:ring-admin-accent focus-visible:border-admin-accent"
         >
           {items.map((item) => (
             <option key={item.id} value={item.id}>

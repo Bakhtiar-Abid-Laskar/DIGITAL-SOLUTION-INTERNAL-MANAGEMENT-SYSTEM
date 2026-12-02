@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import Image from 'next/image';
 import { supabase } from '@/lib/supabase';
 import { 
@@ -12,10 +12,11 @@ import {
   formatCurrency 
 } from '@repairshop/shared';
 import { 
-  X, Building2, Package, Calendar, Phone, FileText, ExternalLink, 
+  Building2, Package, Calendar, Phone, FileText, ExternalLink, 
   Image as ImageIcon, User, Tag, CheckCircle, Clock, AlertCircle
 } from 'lucide-react';
 import { Button } from '../common/Button';
+import { Modal } from '../common/Modal';
 import { formatDate } from '@/utils/formatDate';
 
 interface PurchaseDetailModalProps {
@@ -27,17 +28,8 @@ export default function PurchaseDetailModal({
   purchase,
   onClose,
 }: PurchaseDetailModalProps) {
-  const modalRef = useRef<HTMLDivElement>(null);
   const [orderDetails, setOrderDetails] = useState<PurchaseOrderDetails | null>(null);
   const [loading, setLoading] = useState(false);
-
-  useEffect(() => {
-    const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onClose();
-    };
-    document.addEventListener('keydown', handleKeyDown);
-    return () => document.removeEventListener('keydown', handleKeyDown);
-  }, [onClose]);
 
   useEffect(() => {
     if (!purchase?.purchase_id) return;
@@ -77,42 +69,30 @@ export default function PurchaseDetailModal({
   const hasMultiItems = orderDetails && orderDetails.items && orderDetails.items.length > 0;
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-admin-bg-dark/80 backdrop-blur-sm animate-fade-in">
-      <div 
-        ref={modalRef}
-        className="bg-admin-bg-surface border border-admin-border rounded-2xl shadow-2xl max-w-3xl w-full animate-scale-in flex flex-col max-h-[90vh] overflow-hidden"
-      >
-        {/* Header */}
-        <div className="flex justify-between items-center px-6 py-4 border-b border-admin-border bg-admin-bg-surface">
-          <div>
-            <div className="flex items-center gap-2">
-              <span className="text-xs font-mono font-bold px-2 py-0.5 rounded bg-admin-brand/10 text-admin-brand border border-admin-brand/20">
-                {purchase.purchase_code}
-              </span>
-              <h2 className="text-lg font-bold text-admin-text-primary">
-                Purchase Order Details
-              </h2>
-            </div>
-            <p className="text-xs text-admin-text-muted mt-0.5 flex items-center gap-2">
-              <span>Date: {formatDate(purchase.purchase_date)}</span>
-              <span>• Logged by: {orderDetails?.logged_by_name || purchase.logged_by_name || 'Admin'}</span>
-            </p>
-          </div>
-
-          <button 
-            onClick={onClose}
-            className="p-1.5 text-admin-text-muted hover:text-admin-text-primary rounded-lg hover:bg-admin-bg-hover transition-colors"
-          >
-            <X size={18} />
-          </button>
+    <Modal
+      isOpen={true}
+      onClose={onClose}
+      size="3xl"
+      title={
+        <div className="flex items-center gap-2">
+          <span className="text-xs font-mono font-semibold px-2 py-0.5 rounded bg-admin-accent-subtle text-admin-accent-text border border-admin-border">
+            {purchase.purchase_code}
+          </span>
+          <span>Purchase Order Details</span>
         </div>
-
-        {/* Modal Body */}
-        <div className="p-6 overflow-y-auto flex-1 space-y-5">
-          {/* Supplier & Invoice Summary Grid */}
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-            {/* Supplier Card */}
-            <div className="p-4 bg-admin-bg-elevated/40 border border-admin-border rounded-xl space-y-2">
+      }
+      description={`Date: ${formatDate(purchase.purchase_date)} • Logged by: ${orderDetails?.logged_by_name || purchase.logged_by_name || 'Admin'}`}
+      footer={
+        <Button type="button" variant="outline" onClick={onClose}>
+          Close
+        </Button>
+      }
+    >
+      <div className="space-y-5">
+        {/* Supplier & Invoice Summary Grid */}
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+          {/* Supplier Card */}
+          <div className="p-4 bg-admin-bg-subtle border border-admin-border rounded-lg space-y-2">
               <div className="text-xs font-bold text-admin-brand uppercase tracking-wider flex items-center gap-1.5">
                 <Building2 size={14} /> Supplier Information
               </div>
@@ -299,19 +279,11 @@ export default function PurchaseDetailModal({
               </div>
             </div>
           ) : (
-            <div className="p-4 border border-dashed border-admin-border rounded-xl text-center text-xs text-admin-text-muted">
+            <div className="p-4 border border-dashed border-admin-border rounded-lg text-center text-xs text-admin-text-muted">
               No invoice document was attached for this purchase.
             </div>
           )}
-        </div>
-
-        {/* Footer */}
-        <div className="flex justify-end items-center px-6 py-4 border-t border-admin-border bg-admin-bg-surface">
-          <Button type="button" variant="secondary" onClick={onClose}>
-            Close
-          </Button>
-        </div>
       </div>
-    </div>
+    </Modal>
   );
 }

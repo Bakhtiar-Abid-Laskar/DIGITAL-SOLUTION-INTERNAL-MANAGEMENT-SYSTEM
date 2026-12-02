@@ -2,6 +2,8 @@
 
 import React from "react";
 import { Printer, CheckCircle2 } from "lucide-react";
+import { Modal } from "./Modal";
+import { cn } from "../../lib/utils";
 
 export interface PrintProgressState {
   isOpen: boolean;
@@ -22,72 +24,65 @@ export function PrintProgressModal({ state, onClose }: PrintProgressModalProps) 
   const isComplete = percent >= 100 || state.isComplete;
 
   return (
-    <div 
-      className="fixed inset-0 z-[9999] flex items-center justify-center p-4" 
-      style={{ background: 'rgba(0, 0, 0, 0.72)', backdropFilter: 'blur(6px)' }}
-    >
-      <div 
-        className="rounded-2xl shadow-2xl w-full max-w-sm p-6 space-y-4 animate-scale-in"
-        style={{ 
-          background: 'var(--admin-surface, #1e2030)', 
-          border: '1px solid rgba(255, 255, 255, 0.1)' 
-        }}
-      >
-        {/* Header with Icon */}
-        <div className="flex items-center gap-3.5">
-          <div 
-            className="w-10 h-10 rounded-xl flex items-center justify-center shrink-0 shadow-inner"
-            style={{ 
-              background: isComplete ? 'rgba(34, 197, 94, 0.15)' : 'rgba(99, 102, 241, 0.15)',
-              border: isComplete ? '1px solid rgba(34, 197, 94, 0.3)' : '1px solid rgba(99, 102, 241, 0.3)'
-            }}
+    <Modal
+      isOpen={state.isOpen}
+      onClose={onClose || (() => {})}
+      size="sm"
+      closeOnOutsideClick={Boolean(isComplete && onClose)}
+      hideCloseButton={!onClose}
+      title={
+        <div className="flex items-center gap-3">
+          <div
+            className={cn(
+              "w-9 h-9 rounded-md flex items-center justify-center shrink-0 border",
+              isComplete
+                ? "bg-admin-completed-bg border-admin-success-border text-admin-completed-fg"
+                : "bg-admin-accent-dim border-admin-accent/20 text-admin-accent"
+            )}
           >
             {isComplete ? (
-              <CheckCircle2 size={20} className="text-emerald-400" />
+              <CheckCircle2 size={18} aria-hidden="true" />
             ) : (
-              <Printer size={20} className="text-indigo-400 animate-pulse" />
+              <Printer size={18} aria-hidden="true" />
             )}
           </div>
-          <div className="flex-1 min-w-0">
-            <h3 className="font-semibold text-white text-base tracking-tight">
-              {isComplete ? 'Invoice Ready' : 'Generating Invoice'}
+          <div className="min-w-0">
+            <h3 className="text-base font-bold text-admin-text-primary tracking-tight">
+              {isComplete ? "Document ready" : "Generating document"}
             </h3>
-            <p className="text-xs text-white/50 truncate mt-0.5">
-              {isComplete ? 'Opening print preview...' : 'Please wait while the document is prepared.'}
+            <p className="text-xs text-admin-text-secondary mt-0.5 truncate">
+              {isComplete ? "Opening print preview." : "Preparing printable PDF layout."}
             </p>
           </div>
         </div>
+      }
+    >
+      <div className="space-y-2.5" role="status" aria-live="polite">
+        <div className="flex justify-between items-center text-xs">
+          <span className="font-medium text-admin-text-secondary truncate mr-2">
+            {state.message || "Processing document..."}
+          </span>
+          <span className="font-bold text-admin-text-primary tabular-nums shrink-0">
+            {percent}%
+          </span>
+        </div>
 
-        {/* Dynamic Progress Bar & Percent Indicator */}
-        <div className="space-y-2 pt-1">
-          <div className="flex justify-between items-center text-xs">
-            <span className="font-medium text-white/70 truncate mr-2">
-              {state.message || 'Processing document...'}
-            </span>
-            <span className="font-bold text-white text-xs font-mono tracking-tight shrink-0">
-              {percent}%
-            </span>
-          </div>
-
-          <div 
-            className="h-2 rounded-full overflow-hidden p-0.5"
-            style={{ background: 'rgba(255, 255, 255, 0.08)', border: '1px solid rgba(255, 255, 255, 0.05)' }}
-          >
-            <div
-              className="h-full rounded-full transition-all duration-300 ease-out"
-              style={{
-                width: `${percent}%`,
-                background: isComplete 
-                  ? 'linear-gradient(90deg, #10b981, #22c55e)' 
-                  : 'linear-gradient(90deg, #6366f1, #8b5cf6)',
-                boxShadow: isComplete 
-                  ? '0 0 12px rgba(34, 197, 94, 0.4)' 
-                  : '0 0 12px rgba(99, 102, 241, 0.4)'
-              }}
-            />
-          </div>
+        <div
+          className="h-2 rounded-full bg-admin-bg-subtle border border-admin-border-subtle overflow-hidden"
+          role="progressbar"
+          aria-valuenow={percent}
+          aria-valuemin={0}
+          aria-valuemax={100}
+        >
+          <div
+            className={cn(
+              "h-full rounded-full transition-all duration-200 ease-[cubic-bezier(0.2,0,0,1)]",
+              isComplete ? "bg-admin-success" : "bg-admin-accent"
+            )}
+            style={{ width: `${percent}%` }}
+          />
         </div>
       </div>
-    </div>
+    </Modal>
   );
 }

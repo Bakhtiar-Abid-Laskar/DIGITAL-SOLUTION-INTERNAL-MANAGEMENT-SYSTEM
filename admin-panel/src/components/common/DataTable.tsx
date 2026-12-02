@@ -46,8 +46,20 @@ function getHideBelowClass(hideBelow?: 'lg' | 'xl'): string {
 
 function getAlignClass(align: 'left' | 'center' | 'right' = 'left'): string {
   if (align === 'center') return 'text-center';
-  if (align === 'right') return 'text-right';
+  if (align === 'right') return 'text-right tabular-nums';
   return 'text-left';
+}
+
+function handleInteractiveRowKeyDown(e: React.KeyboardEvent, onClick: () => void) {
+  if (e.key === 'Enter' || e.key === ' ') {
+    // Avoid hijacking Space/Enter pressed inside nested buttons/links/inputs
+    const target = e.target as HTMLElement;
+    if (target !== e.currentTarget && target.closest('button, a, input, select, textarea')) {
+      return;
+    }
+    e.preventDefault();
+    onClick();
+  }
 }
 
 export function DataTable<T = Record<string, unknown>>({
@@ -85,9 +97,8 @@ export function DataTable<T = Record<string, unknown>>({
 
   return (
     <Card
-      noAccentLine
       className={cn(
-        'w-full max-w-full min-w-0 flex flex-col border border-admin-border bg-admin-bg-surface rounded-lg shadow-xs overflow-hidden',
+        'w-full max-w-full min-w-0 flex flex-col border border-admin-border bg-admin-bg-surface rounded-lg overflow-hidden',
         className
       )}
       {...props}
@@ -99,7 +110,7 @@ export function DataTable<T = Record<string, unknown>>({
           {/* Desktop / Tablet Fixed Table (>= md) */}
           <div className="hidden md:block w-full min-w-0">
             <table className={cn('w-full table-fixed text-left text-sm', tableClassName)}>
-              <thead className="bg-admin-bg-subtle text-admin-text-secondary border-b border-admin-border text-xs uppercase tracking-wider font-semibold">
+              <thead className="table-sticky-header bg-admin-bg-subtle text-admin-text-secondary border-b border-admin-border-subtle text-xs uppercase tracking-[0.04em] font-semibold">
                 <tr>
                   {columns.map((col) => (
                     <th
@@ -118,17 +129,21 @@ export function DataTable<T = Record<string, unknown>>({
                   ))}
                 </tr>
               </thead>
-              <tbody className="divide-y divide-admin-border bg-admin-bg-surface">
+              <tbody className="divide-y divide-admin-border-subtle bg-admin-bg-surface">
                 {data.map((row, index) => {
                   const key = keyExtractor ? keyExtractor(row, index) : String(index);
+                  const clickHandler = onRowClick ? () => onRowClick(row, index) : undefined;
                   return (
                     <tr
                       key={key}
-                      onClick={onRowClick ? () => onRowClick(row, index) : undefined}
+                      onClick={clickHandler}
+                      tabIndex={clickHandler ? 0 : undefined}
+                      role={clickHandler ? 'button' : undefined}
+                      onKeyDown={clickHandler ? (e) => handleInteractiveRowKeyDown(e, clickHandler) : undefined}
                       className={cn(
                         'transition-colors duration-150',
-                        onRowClick
-                          ? 'hover:bg-admin-bg-hover cursor-pointer'
+                        clickHandler
+                          ? 'hover:bg-admin-bg-subtle cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-admin-accent'
                           : 'hover:bg-admin-bg-subtle/60',
                         rowClassName ? rowClassName(row, index) : undefined
                       )}
@@ -154,17 +169,29 @@ export function DataTable<T = Record<string, unknown>>({
           </div>
 
           {/* Mobile Stacked Cards (< md) */}
-          <div className="md:hidden divide-y divide-admin-border bg-admin-bg-surface min-w-0">
+          <div className="md:hidden divide-y divide-admin-border-subtle bg-admin-bg-surface min-w-0">
             {data.map((row, index) => {
               const key = keyExtractor ? keyExtractor(row, index) : String(index);
+              const clickHandler = onRowClick ? () => onRowClick(row, index) : undefined;
+              const interactiveProps = clickHandler
+                ? {
+                    onClick: clickHandler,
+                    tabIndex: 0,
+                    role: 'button' as const,
+                    onKeyDown: (e: React.KeyboardEvent) => handleInteractiveRowKeyDown(e, clickHandler),
+                  }
+                : {};
+
               if (renderMobileCard) {
                 return (
                   <div
                     key={key}
-                    onClick={onRowClick ? () => onRowClick(row, index) : undefined}
+                    {...interactiveProps}
                     className={cn(
-                      'p-3.5 transition-colors min-w-0',
-                      onRowClick ? 'hover:bg-admin-bg-hover cursor-pointer' : '',
+                      'p-4 transition-colors min-w-0',
+                      clickHandler
+                        ? 'hover:bg-admin-bg-subtle cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-admin-accent'
+                        : '',
                       rowClassName ? rowClassName(row, index) : undefined
                     )}
                   >
@@ -176,10 +203,12 @@ export function DataTable<T = Record<string, unknown>>({
               return (
                 <div
                   key={key}
-                  onClick={onRowClick ? () => onRowClick(row, index) : undefined}
+                  {...interactiveProps}
                   className={cn(
-                    'p-3.5 space-y-2 min-w-0',
-                    onRowClick ? 'hover:bg-admin-bg-hover cursor-pointer' : '',
+                    'p-4 space-y-2 min-w-0',
+                    clickHandler
+                      ? 'hover:bg-admin-bg-subtle cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-admin-accent'
+                      : '',
                     rowClassName ? rowClassName(row, index) : undefined
                   )}
                 >
@@ -220,7 +249,7 @@ export function TableHead({
   return (
     <thead
       className={cn(
-        'bg-admin-bg-subtle text-admin-text-secondary border-b border-admin-border text-xs uppercase tracking-wider font-semibold',
+        'table-sticky-header bg-admin-bg-subtle text-admin-text-secondary border-b border-admin-border-subtle text-xs uppercase tracking-[0.04em] font-semibold',
         className
       )}
       {...props}
@@ -236,7 +265,7 @@ export function TableBody({
   ...props
 }: React.HTMLAttributes<HTMLTableSectionElement>) {
   return (
-    <tbody className={cn('divide-y divide-admin-border bg-admin-bg-surface', className)} {...props}>
+    <tbody className={cn('divide-y divide-admin-border-subtle bg-admin-bg-surface', className)} {...props}>
       {children}
     </tbody>
   );
@@ -246,13 +275,24 @@ export const TableRow = React.memo(function TableRow({
   children,
   className,
   isClickable = false,
+  onClick,
   ...props
 }: React.HTMLAttributes<HTMLTableRowElement> & { isClickable?: boolean }) {
   return (
     <tr
+      onClick={onClick}
+      tabIndex={isClickable || onClick ? 0 : undefined}
+      role={isClickable || onClick ? 'button' : undefined}
+      onKeyDown={
+        onClick
+          ? (e) => handleInteractiveRowKeyDown(e, () => onClick(e as unknown as React.MouseEvent<HTMLTableRowElement>))
+          : undefined
+      }
       className={cn(
         'transition-colors duration-150',
-        isClickable ? 'hover:bg-admin-bg-hover cursor-pointer' : 'hover:bg-admin-bg-subtle/60',
+        isClickable || onClick
+          ? 'hover:bg-admin-bg-subtle cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-admin-accent'
+          : 'hover:bg-admin-bg-subtle/60',
         className
       )}
       {...props}

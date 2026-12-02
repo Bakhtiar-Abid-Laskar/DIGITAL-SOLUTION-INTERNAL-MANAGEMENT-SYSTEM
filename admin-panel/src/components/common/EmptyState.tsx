@@ -12,32 +12,27 @@ interface EmptyStateProps {
   asCard?: boolean;
 }
 
-export function EmptyState({ 
-  icon = <Inbox className="w-12 h-12 text-admin-text-muted" />, 
-  heading, 
-  subtext, 
+export function EmptyState({
+  icon = <Inbox className="w-10 h-10 text-admin-text-muted" aria-hidden="true" />,
+  heading,
+  subtext,
   action,
   className,
-  asCard = true
+  asCard = true,
 }: EmptyStateProps) {
-  
   const content = (
-    <div className={cn("flex flex-col items-center justify-center py-12 text-center", className)}>
-      <div className="mb-4">
-        {icon}
-      </div>
-      <h3 className="text-lg font-medium text-admin-text-primary mb-1">{heading}</h3>
-      {subtext && <p className="text-sm text-admin-text-secondary max-w-sm mb-6">{subtext}</p>}
+    <div className={cn('flex flex-col items-center justify-center py-12 px-4 text-center', className)}>
+      <div className="mb-3">{icon}</div>
+      <h3 className="text-base font-semibold text-admin-text-primary mb-1">{heading}</h3>
+      {subtext && <p className="text-sm text-admin-text-secondary max-w-sm mb-5">{subtext}</p>}
       {action && <div>{action}</div>}
     </div>
   );
 
   if (asCard) {
     return (
-      <Card noAccentLine>
-        <CardContent>
-          {content}
-        </CardContent>
+      <Card>
+        <CardContent>{content}</CardContent>
       </Card>
     );
   }

@@ -2,6 +2,7 @@
 
 import React, { createContext, useContext, useEffect, useState } from "react";
 import { supabase } from "@/lib/supabase";
+import { GRAVITAS_TOKENS } from "@repairshop/shared";
 
 export interface UIConfigItem {
   id: string;
@@ -95,29 +96,32 @@ export function AppConfigProvider({ children }: { children: React.ReactNode }) {
   const getJobStatusColor = React.useCallback((statusId: string) => {
     const dbColor = config.jobStatuses.find(s => s.id === statusId)?.color_hex;
     if (dbColor) return dbColor;
+    const c = GRAVITAS_TOKENS.color;
     switch (statusId) {
-      case 'Received': return '#3B82F6';
-      case 'In Progress': return '#8B5CF6';
+      case 'Received':
+      case 'Assigned':
+      case 'Other': return c.status.neutral.text;
+      case 'In Progress':
+      case 'Delivered': return c.status.info.text;
       case 'Waiting for Materials':
-      case 'Delay for Customer Response': return '#F59E0B';
-      case 'Completed': return '#10B981';
+      case 'Delay for Customer Response': return c.status.warning.text;
+      case 'Completed': return c.status.success.text;
       case 'Not Repairable':
-      case 'Cancelled': return '#EF4444';
-      case 'Delivered': return '#0369A1';
-      default: return '#9CA3AF';
+      case 'Cancelled': return c.status.danger.text;
+      default: return c.text.muted;
     }
   }, [config.jobStatuses]);
 
   const getPriorityColor = React.useCallback((priorityId: string) => {
-    return config.priorities.find(p => p.id === priorityId)?.color_hex || '#9CA3AF';
+    return config.priorities.find(p => p.id === priorityId)?.color_hex || GRAVITAS_TOKENS.color.text.muted;
   }, [config.priorities]);
 
   const getServiceLocationColor = React.useCallback((locationId: string) => {
-    return config.serviceLocations.find(l => l.id === locationId)?.color_hex || '#9CA3AF';
+    return config.serviceLocations.find(l => l.id === locationId)?.color_hex || GRAVITAS_TOKENS.color.text.muted;
   }, [config.serviceLocations]);
 
   const getRoleColor = React.useCallback((roleId: string) => {
-    return config.roles.find(r => r.id === roleId)?.color_hex || '#9CA3AF';
+    return config.roles.find(r => r.id === roleId)?.color_hex || GRAVITAS_TOKENS.color.text.muted;
   }, [config.roles]);
 
   const value = React.useMemo(() => ({

@@ -1,7 +1,6 @@
 import React from 'react';
 import { Text, StyleSheet, Pressable, ActivityIndicator, ViewStyle, StyleProp } from 'react-native';
-import Animated, { useSharedValue, useAnimatedStyle, withSpring } from 'react-native-reanimated';
-import { colors, radius, spacing, typography, SPRING } from '../../tokens';
+import { colors, radius, spacing, typography } from '../../tokens';
 
 interface ButtonProps {
   label: string;
@@ -13,8 +12,6 @@ interface ButtonProps {
   testID?: string;
 }
 
-const AnimatedPressable = Animated.createAnimatedComponent(Pressable);
-
 export default function Button({
   label,
   onPress,
@@ -24,33 +21,19 @@ export default function Button({
   style,
   testID,
 }: ButtonProps) {
-  const scale = useSharedValue(1);
-
-  const animatedStyle = useAnimatedStyle(() => ({
-    transform: [{ scale: scale.value }],
-  }));
-
-  const handlePressIn = () => {
-    if (!disabled && !loading) {
-      scale.value = withSpring(0.96, SPRING);
-    }
-  };
-
-  const handlePressOut = () => {
-    scale.value = withSpring(1, SPRING);
-  };
-
   const getVariantStyles = () => {
     switch (variant) {
       case 'secondary':
         return {
           button: styles.secondaryButton,
+          pressed: styles.secondaryPressed,
           text: styles.secondaryText,
           indicatorColor: colors.textPrimary,
         };
       case 'destructive':
         return {
           button: styles.destructiveButton,
+          pressed: styles.destructivePressed,
           text: styles.destructiveText,
           indicatorColor: colors.textInverse,
         };
@@ -58,6 +41,7 @@ export default function Button({
       default:
         return {
           button: styles.primaryButton,
+          pressed: styles.primaryPressed,
           text: styles.primaryText,
           indicatorColor: colors.textInverse,
         };
@@ -65,15 +49,21 @@ export default function Button({
   };
 
   const vStyles = getVariantStyles();
+  const isDisabled = disabled || loading;
 
   return (
-    <AnimatedPressable
+    <Pressable
       onPress={onPress}
-      onPressIn={handlePressIn}
-      onPressOut={handlePressOut}
-      disabled={disabled || loading}
-      style={[styles.baseButton, vStyles.button, disabled && styles.disabled, animatedStyle, style]}
+      disabled={isDisabled}
+      style={({ pressed }) => [
+        styles.baseButton,
+        vStyles.button,
+        pressed && !isDisabled && vStyles.pressed,
+        disabled && styles.disabled,
+        style,
+      ]}
       accessibilityRole="button"
+      accessibilityState={{ disabled: isDisabled, busy: loading }}
       testID={testID}
     >
       {loading ? (
@@ -81,13 +71,13 @@ export default function Button({
       ) : (
         <Text style={[styles.baseText, vStyles.text]}>{label}</Text>
       )}
-    </AnimatedPressable>
+    </Pressable>
   );
 }
 
 const styles = StyleSheet.create({
   baseButton: {
-    height: 52,
+    minHeight: 48,
     borderRadius: radius.md,
     justifyContent: 'center',
     alignItems: 'center',
@@ -97,13 +87,22 @@ const styles = StyleSheet.create({
   primaryButton: {
     backgroundColor: colors.primary,
   },
+  primaryPressed: {
+    backgroundColor: colors.accentDark,
+  },
   secondaryButton: {
-    backgroundColor: 'transparent',
-    borderWidth: 1.5,
-    borderColor: colors.border,
+    backgroundColor: colors.surface,
+    borderWidth: 1,
+    borderColor: colors.borderControl,
+  },
+  secondaryPressed: {
+    backgroundColor: colors.surfaceSubtle,
   },
   destructiveButton: {
     backgroundColor: colors.error,
+  },
+  destructivePressed: {
+    opacity: 0.88,
   },
   disabled: {
     opacity: 0.5,

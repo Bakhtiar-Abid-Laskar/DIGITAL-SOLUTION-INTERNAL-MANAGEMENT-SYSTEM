@@ -14,6 +14,7 @@ export interface ModalProps {
   size?: 'sm' | 'md' | 'lg' | 'xl' | '2xl' | '3xl' | '4xl' | '5xl' | 'full';
   className?: string;
   closeOnOutsideClick?: boolean;
+  hideCloseButton?: boolean;
 }
 
 const sizeClasses = {
@@ -25,7 +26,7 @@ const sizeClasses = {
   '3xl': 'max-w-5xl',
   '4xl': 'max-w-6xl',
   '5xl': 'max-w-7xl',
-  full: 'max-w-[95vw]'
+  full: 'max-w-[95vw]',
 };
 
 export function Modal({
@@ -38,10 +39,13 @@ export function Modal({
   size = 'md',
   className,
   closeOnOutsideClick = true,
+  hideCloseButton = false,
 }: ModalProps) {
   const modalRef = useRef<HTMLDivElement>(null);
   const onCloseRef = useRef(onClose);
   const hasFocusedRef = useRef(false);
+  const returnFocusRef = useRef<HTMLElement | null>(null);
+  const titleId = React.useId();
 
   useEffect(() => {
     onCloseRef.current = onClose;
@@ -50,16 +54,25 @@ export function Modal({
   useEffect(() => {
     if (!isOpen) {
       hasFocusedRef.current = false;
+      if (returnFocusRef.current && typeof returnFocusRef.current.focus === 'function') {
+        returnFocusRef.current.focus();
+        returnFocusRef.current = null;
+      }
       return;
+    }
+
+    if (!returnFocusRef.current && document.activeElement instanceof HTMLElement) {
+      returnFocusRef.current = document.activeElement;
     }
 
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
+        e.stopPropagation();
         onCloseRef.current();
       }
       if (e.key === 'Tab' && modalRef.current) {
         const focusableElements = modalRef.current.querySelectorAll<HTMLElement>(
-          'button, [href], input, select, textarea, [tabindex]:not([tabindex="-1"])'
+          'button:not(:disabled), [href], input:not(:disabled), select:not(:disabled), textarea:not(:disabled), [tabindex]:not([tabindex="-1"])'
         );
         if (focusableElements.length === 0) return;
 
@@ -67,12 +80,12 @@ export function Modal({
         const lastElement = focusableElements[focusableElements.length - 1];
 
         if (e.shiftKey) {
-          if (document.activeElement === firstElement) {
+          if (document.activeElement === firstElement || !modalRef.current.contains(document.activeElement)) {
             lastElement?.focus();
             e.preventDefault();
           }
         } else {
-          if (document.activeElement === lastElement) {
+          if (document.activeElement === lastElement || !modalRef.current.contains(document.activeElement)) {
             firstElement?.focus();
             e.preventDefault();
           }
@@ -82,22 +95,22 @@ export function Modal({
 
     document.addEventListener('keydown', handleKeyDown);
 
-    // Initial focus on opening ONLY (never steal focus while user is typing or if already focused inside modal)
     if (!hasFocusedRef.current) {
       hasFocusedRef.current = true;
       if (!modalRef.current?.contains(document.activeElement)) {
-        // Look for explicit autofocus first, or first form input/textarea/select, before falling back to close button
         const autoFocusEl = modalRef.current?.querySelector<HTMLElement>(
-          '[autofocus], input:not([type="hidden"]), select, textarea'
+          '[autofocus], input:not([type="hidden"]):not(:disabled), select:not(:disabled), textarea:not(:disabled)'
         );
         if (autoFocusEl) {
           autoFocusEl.focus();
         } else {
           const focusable = modalRef.current?.querySelectorAll<HTMLElement>(
-            'button, [href], input, select, textarea, [tabindex]:not([tabindex="-1"])'
+            'button:not(:disabled), [href], input:not(:disabled), select:not(:disabled), textarea:not(:disabled), [tabindex]:not([tabindex="-1"])'
           );
           if (focusable && focusable.length > 0) {
             focusable[0].focus();
+          } else {
+            modalRef.current?.focus();
           }
         }
       }
@@ -111,8 +124,8 @@ export function Modal({
   if (!isOpen) return null;
 
   return (
-    <div 
-      className="fixed inset-0 z-50 flex items-end sm:items-center justify-center p-0 sm:p-4 bg-admin-bg-dark/80 backdrop-blur-sm animate-fade-in"
+    <div
+      className="fixed inset-0 z-50 flex items-end sm:items-center justify-center p-0 sm:p-4 bg-admin-bg-dark/50 animate-fade-in"
       onClick={(e) => {
         if (closeOnOutsideClick && e.target === e.currentTarget) {
           onClose();
@@ -123,40 +136,47 @@ export function Modal({
         ref={modalRef}
         role="dialog"
         aria-modal="true"
+        aria-labelledby={title ? titleId : undefined}
+        tabIndex={-1}
         className={cn(
-          "bg-admin-bg-surface border border-admin-border sm:rounded-xl rounded-t-2xl shadow-modal w-full overflow-hidden flex flex-col max-h-[90vh] animate-scale-in relative",
+          'bg-admin-bg-surface border border-admin-border sm:rounded-lg rounded-t-[16px] shadow-modal w-full overflow-hidden flex flex-col max-h-[90vh] animate-scale-in relative focus:outline-none',
           sizeClasses[size],
           className
         )}
       >
         {(title || description) && (
-          <div className="p-5 border-b border-admin-border flex items-start justify-between gap-4 bg-admin-bg-subtle/50">
-            <div>
+          <div className="px-5 py-4 border-b border-admin-border-subtle flex items-start justify-between gap-4 bg-admin-bg-surface">
+            <div className="min-w-0">
               {typeof title === 'string' ? (
-                <h3 className="text-lg font-bold text-admin-text-primary tracking-tight">{title}</h3>
+                <h3 id={titleId} className="text-lg font-bold text-admin-text-primary tracking-tight">
+                  {title}
+                </h3>
               ) : (
-                title
+                <div id={titleId}>{title}</div>
               )}
               {description && (
                 <p className="text-xs text-admin-text-secondary mt-1">{description}</p>
               )}
             </div>
-            <button
-              onClick={onClose}
-              className="text-admin-text-muted hover:text-admin-text-primary p-1.5 rounded-lg hover:bg-admin-bg-hover transition-colors"
-              aria-label="Close modal"
-            >
-              <X size={18} />
-            </button>
+            {!hideCloseButton && (
+              <button
+                type="button"
+                onClick={onClose}
+                className="min-h-[44px] min-w-[44px] sm:min-h-[36px] sm:min-w-[36px] -mr-2 -mt-1 inline-flex items-center justify-center text-admin-text-muted hover:text-admin-text-primary rounded-md hover:bg-admin-bg-subtle transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-admin-accent"
+                aria-label="Close modal"
+              >
+                <X size={18} aria-hidden="true" />
+              </button>
+            )}
           </div>
         )}
 
-        <div className="p-6 overflow-y-auto flex-1 custom-scrollbar">
+        <div className="p-5 overflow-y-auto flex-1 custom-scrollbar">
           {children}
         </div>
 
         {footer && (
-          <div className="p-4 border-t border-admin-border bg-admin-bg-subtle/50 flex items-center justify-end gap-3">
+          <div className="px-5 py-3.5 border-t border-admin-border-subtle bg-admin-bg-subtle flex items-center justify-end gap-2">
             {footer}
           </div>
         )}

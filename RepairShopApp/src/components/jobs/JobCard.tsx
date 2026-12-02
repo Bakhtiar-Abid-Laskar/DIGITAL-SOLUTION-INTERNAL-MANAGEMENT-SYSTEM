@@ -1,13 +1,8 @@
 import React from 'react';
 import { View, Text, StyleSheet, Pressable } from 'react-native';
-import Animated, {
-  useSharedValue,
-  useAnimatedStyle,
-  withSpring,
-  FadeInDown,
-} from 'react-native-reanimated';
+import Animated, { FadeInDown } from 'react-native-reanimated';
 import { Job } from '../../types/job';
-import { colors, radius, shadow, spacing, typography, SPRING, getStatusCard, getPriorityCard } from '../../tokens';
+import { ANIM, colors, radius, spacing, typography, getStatusCard } from '../../tokens';
 import StatusBadge from './StatusBadge';
 import { CheckCircle2 } from 'lucide-react-native';
 
@@ -21,8 +16,6 @@ interface JobCardProps {
   onMarkDelivered?: (job: Job) => void;
   delivering?: boolean;
 }
-
-const AnimatedPressable = Animated.createAnimatedComponent(Pressable);
 
 const getTimeAgo = (dateStr: string) => {
   const diff = Date.now() - new Date(dateStr).getTime();
@@ -44,39 +37,24 @@ const JobCard = React.memo(function JobCard({
   onMarkDelivered,
   delivering = false,
 }: JobCardProps) {
-  const { fill, ink } = getStatusCard(job.status);
-  const { ink: priorityColor, fill: priorityBg } = getPriorityCard(job.priority);
-  const scale = useSharedValue(1);
-
-  const animatedStyle = useAnimatedStyle(() => ({
-    transform: [{ scale: scale.value }],
-    borderLeftColor: ink, // Left border is always the status color
-  }), [scale, ink]);
-
-  const handlePressIn = () => {
-    scale.value = withSpring(0.97, SPRING);
-  };
-
-  const handlePressOut = () => {
-    scale.value = withSpring(1, SPRING);
-  };
-
-
+  const { ink } = getStatusCard(job.status);
 
   const isUrgent = job.priority === 'Urgent';
   const cardBorderColor = isUrgent ? colors.statusUrgentFg : colors.border;
   const cardBorderWidth = isUrgent ? 1.5 : 1;
 
   const card = (
-    <AnimatedPressable
-      style={[
-        styles.card, 
-        animatedStyle, 
-        { borderColor: cardBorderColor, borderWidth: cardBorderWidth }
+    <Pressable
+      style={({ pressed }) => [
+        styles.card,
+        {
+          borderLeftColor: ink,
+          borderColor: cardBorderColor,
+          borderWidth: cardBorderWidth,
+        },
+        pressed && { backgroundColor: colors.surfaceSubtle },
       ]}
       onPress={() => onPress(job.id)}
-      onPressIn={handlePressIn}
-      onPressOut={handlePressOut}
       accessible={true}
       accessibilityRole="button"
       accessibilityLabel={`Job ${job.job_code}. Priority: ${job.priority}. Status: ${job.status}.`}
@@ -127,19 +105,19 @@ const JobCard = React.memo(function JobCard({
           accessibilityRole="button"
           accessibilityLabel={`Mark ${job.job_code} as Delivered`}
         >
-          <CheckCircle2 size={14} color="#FFFFFF" />
+          <CheckCircle2 size={14} color={colors.textInverse} />
           <Text style={styles.deliverBtnText}>
             {delivering ? 'Marking Delivered...' : 'Mark as Delivered'}
           </Text>
         </Pressable>
       )}
-    </AnimatedPressable>
+    </Pressable>
   );
 
   if (suppressEnter) return card;
 
   return (
-    <Animated.View entering={FadeInDown.delay(index * 50).duration(250)}>
+    <Animated.View entering={FadeInDown.delay(Math.min(index, 6) * 35).duration(ANIM.duration_standard)}>
       {card}
     </Animated.View>
   );
@@ -213,6 +191,7 @@ const styles = StyleSheet.create({
     marginTop: spacing.md,
     backgroundColor: colors.success,
     borderRadius: radius.sm,
+    minHeight: 44,
     paddingVertical: spacing.sm,
     paddingHorizontal: spacing.md,
     flexDirection: 'row',
@@ -223,7 +202,7 @@ const styles = StyleSheet.create({
   deliverBtnText: {
     ...typography.caption,
     fontWeight: '700',
-    color: '#FFFFFF',
+    color: colors.textInverse,
   },
 });
 

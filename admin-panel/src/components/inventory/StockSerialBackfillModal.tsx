@@ -9,6 +9,7 @@ import {
 } from 'lucide-react';
 import { Button } from '../common/Button';
 import { Input } from '../common/Input';
+import { Modal } from '../common/Modal';
 import { CameraBarcodeScannerModal } from '../common/CameraBarcodeScannerModal';
 import { useHardwareBarcodeScanner } from '@/hooks/useHardwareBarcodeScanner';
 
@@ -174,36 +175,42 @@ export default function StockSerialBackfillModal({
   const untrackedCount = Math.max(0, totalStock - availableCount - newSerials.length);
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-admin-bg-dark/80 backdrop-blur-sm animate-fade-in">
-      <div className="bg-admin-bg-surface border border-admin-border rounded-2xl shadow-2xl max-w-2xl w-full animate-scale-in flex flex-col max-h-[90vh] overflow-hidden">
-        {/* Header */}
-        <div className="flex justify-between items-center px-6 py-4 border-b border-admin-border bg-admin-bg-surface">
+    <>
+      <Modal
+        isOpen={true}
+        onClose={onClose}
+        size="2xl"
+        title={
           <div className="flex items-center gap-2.5">
-            <div className="w-8 h-8 rounded-lg bg-admin-brand/10 text-admin-brand flex items-center justify-center">
-              <Tag size={18} />
+            <div className="w-8 h-8 rounded-md bg-admin-accent-subtle text-admin-accent-text flex items-center justify-center">
+              <Tag size={16} />
             </div>
-            <div>
-              <h2 className="text-base font-bold text-admin-text-primary">
-                Manage Tracked Serials
-              </h2>
-              <p className="text-xs text-admin-text-muted">
-                {item.products?.name} {item.products?.sku ? `(${item.products.sku})` : ''}
-              </p>
-            </div>
+            <span>Manage Tracked Serials</span>
           </div>
+        }
+        description={`${item.products?.name || ''}${item.products?.sku ? ` (${item.products.sku})` : ''}`}
+        footer={
+          <div className="flex justify-between items-center w-full">
+            <Button type="button" variant="outline" onClick={onClose}>
+              Close
+            </Button>
 
-          <button
-            onClick={onClose}
-            className="p-1.5 text-admin-text-muted hover:text-admin-text-primary rounded-lg hover:bg-admin-bg-hover transition-colors"
-          >
-            <X size={18} />
-          </button>
-        </div>
-
-        {/* Modal Body */}
-        <div className="p-6 overflow-y-auto flex-1 space-y-5">
+            <Button
+              type="button"
+              variant="primary"
+              isLoading={saving}
+              disabled={newSerials.length === 0}
+              leftIcon={<CheckCircle2 size={16} />}
+              onClick={handleSaveSerials}
+            >
+              Save {newSerials.length} Serial{newSerials.length !== 1 ? 's' : ''} to Inventory
+            </Button>
+          </div>
+        }
+      >
+        <div className="space-y-5">
           {error && (
-            <div className="p-3 bg-admin-urgent-bg/10 border border-admin-urgent-border/30 rounded-xl flex items-center gap-2.5 text-admin-urgent-fg text-sm">
+            <div role="alert" className="p-3 bg-admin-urgent-bg border border-admin-urgent-border rounded-md flex items-center gap-2.5 text-admin-urgent-fg text-sm">
               <AlertTriangle size={16} className="shrink-0" />
               <span>{error}</span>
             </div>
@@ -368,31 +375,13 @@ export default function StockSerialBackfillModal({
                 ))}
               </div>
             ) : (
-              <div className="p-4 text-center text-xs text-admin-text-muted border border-dashed border-admin-border rounded-xl">
+              <div className="p-4 text-center text-xs text-admin-text-muted border border-dashed border-admin-border rounded-md">
                 No serial numbers have been registered for this item yet.
               </div>
             )}
           </div>
         </div>
-
-        {/* Footer */}
-        <div className="flex justify-between items-center px-6 py-4 border-t border-admin-border bg-admin-bg-surface">
-          <Button type="button" variant="secondary" onClick={onClose}>
-            Close
-          </Button>
-
-          <Button
-            type="button"
-            variant="primary"
-            isLoading={saving}
-            disabled={newSerials.length === 0}
-            leftIcon={<CheckCircle2 size={16} />}
-            onClick={handleSaveSerials}
-          >
-            Save {newSerials.length} Serial{newSerials.length !== 1 ? 's' : ''} to Inventory
-          </Button>
-        </div>
-      </div>
+      </Modal>
 
       <CameraBarcodeScannerModal
         isOpen={isCameraOpen}
@@ -401,6 +390,6 @@ export default function StockSerialBackfillModal({
         continuous={true}
         onScan={handleAddSerial}
       />
-    </div>
+    </>
   );
 }

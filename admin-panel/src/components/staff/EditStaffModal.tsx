@@ -1,8 +1,10 @@
 "use client";
 
 import { useState, useEffect } from "react";
-import { X } from "lucide-react";
 import { Button } from "@/components/common/Button";
+import { Input } from "@/components/common/Input";
+import { Select } from "@/components/common/Select";
+import { Modal } from "@/components/common/Modal";
 import { supabase } from "@/lib/supabase";
 import { User } from "@repairshop/shared";
 import { useToast } from "@/components/common/ToastProvider";
@@ -65,82 +67,58 @@ export function EditStaffModal({ isOpen, user, onClose, onSuccess }: EditStaffMo
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50 backdrop-blur-xs">
-      <div className="bg-admin-bg-surface border border-admin-border rounded-xl shadow-xl w-full max-w-md overflow-hidden animate-in fade-in zoom-in-95 duration-200">
-        <div className="flex items-center justify-between px-6 py-4 border-b border-admin-border">
-          <div>
-            <h2 className="text-lg font-bold text-admin-text-primary">Edit Staff Member</h2>
-            <p className="text-xs text-admin-text-muted mt-0.5">{user.email}</p>
+    <Modal
+      isOpen={isOpen}
+      onClose={onClose}
+      title="Edit Staff Member"
+      description={user.email}
+      size="md"
+      footer={
+        <>
+          <Button type="button" variant="outline" onClick={onClose} disabled={loading}>
+            Cancel
+          </Button>
+          <Button type="submit" form="edit-staff-form" variant="primary" isLoading={loading}>
+            Save Changes
+          </Button>
+        </>
+      }
+    >
+      <form id="edit-staff-form" onSubmit={handleSubmit} className="space-y-4">
+        {error && (
+          <div role="alert" className="p-3 bg-admin-urgent-bg border border-admin-urgent-border rounded-md text-sm text-admin-urgent-fg">
+            {error}
           </div>
-          <button
-            onClick={onClose}
-            className="text-admin-text-muted hover:text-admin-text-primary p-1 rounded-lg transition-colors cursor-pointer"
-            aria-label="Close"
-          >
-            <X size={18} />
-          </button>
-        </div>
+        )}
 
-        <form onSubmit={handleSubmit} className="p-6 space-y-4">
-          {error && (
-            <div className="p-3 bg-admin-urgent-bg border border-admin-urgent-fg/30 rounded-lg text-sm text-admin-urgent-fg">
-              {error}
-            </div>
-          )}
+        <Input
+          label="Full Name *"
+          type="text"
+          value={name}
+          onChange={(e) => setName(e.target.value)}
+          placeholder="e.g. John Doe"
+          required
+        />
 
-          <div>
-            <label className="block text-xs font-semibold uppercase tracking-wider text-admin-text-secondary mb-1.5">
-              Full Name *
-            </label>
-            <input
-              type="text"
-              value={name}
-              onChange={(e) => setName(e.target.value)}
-              className="w-full px-3 py-2 bg-admin-bg-subtle border border-admin-border rounded-lg text-sm text-admin-text-primary focus:outline-hidden focus:border-admin-accent transition-colors"
-              placeholder="e.g. John Doe"
-              required
-            />
-          </div>
+        <Input
+          label="Phone Number"
+          type="tel"
+          value={phone}
+          onChange={(e) => setPhone(e.target.value)}
+          placeholder="e.g. 9876543210"
+        />
 
-          <div>
-            <label className="block text-xs font-semibold uppercase tracking-wider text-admin-text-secondary mb-1.5">
-              Phone Number
-            </label>
-            <input
-              type="tel"
-              value={phone}
-              onChange={(e) => setPhone(e.target.value)}
-              className="w-full px-3 py-2 bg-admin-bg-subtle border border-admin-border rounded-lg text-sm text-admin-text-primary focus:outline-hidden focus:border-admin-accent transition-colors"
-              placeholder="e.g. 9876543210"
-            />
-          </div>
-
-          <div>
-            <label className="block text-xs font-semibold uppercase tracking-wider text-admin-text-secondary mb-1.5">
-              Role *
-            </label>
-            <select
-              value={role}
-              onChange={(e) => setRole(e.target.value as any)}
-              className="w-full px-3 py-2 bg-admin-bg-subtle border border-admin-border rounded-lg text-sm text-admin-text-primary focus:outline-hidden focus:border-admin-accent transition-colors"
-            >
-              <option value="technician">Technician</option>
-              <option value="receptionist">Receptionist</option>
-              <option value="admin">Administrator</option>
-            </select>
-          </div>
-
-          <div className="flex justify-end gap-3 pt-3 border-t border-admin-border">
-            <Button type="button" variant="outline" onClick={onClose} disabled={loading}>
-              Cancel
-            </Button>
-            <Button type="submit" variant="primary" isLoading={loading}>
-              Save Changes
-            </Button>
-          </div>
-        </form>
-      </div>
-    </div>
+        <Select
+          label="Role *"
+          value={role}
+          onChange={(e) => setRole(e.target.value as any)}
+        >
+          <option value="technician">Technician</option>
+          <option value="receptionist">Receptionist</option>
+          <option value="admin">Administrator</option>
+        </Select>
+      </form>
+    </Modal>
   );
 }
 

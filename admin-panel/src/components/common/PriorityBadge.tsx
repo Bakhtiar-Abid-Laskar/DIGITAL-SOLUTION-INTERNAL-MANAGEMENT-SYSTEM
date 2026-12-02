@@ -1,21 +1,16 @@
 import React from 'react';
 import { Badge } from './Badge';
-import { useAppConfig } from "@/context/AppConfigContext";
+import { getPriorityBadgeConfig } from '@repairshop/shared';
 
 interface PriorityBadgeProps {
   priority: string;
 }
 
 export function PriorityBadge({ priority }: PriorityBadgeProps) {
-  const { getPriorityColor } = useAppConfig();
-  const color = getPriorityColor(priority);
-  
+  const { label, variant } = getPriorityBadgeConfig(priority);
   return (
-    <Badge 
-      style={{ backgroundColor: `${color}20`, color: color, borderColor: `${color}40` }}
-      className="border"
-    >
-      {priority}
+    <Badge variant={variant} dot={variant === 'danger'}>
+      {label}
     </Badge>
   );
 }

@@ -6,27 +6,26 @@ export interface BadgeConfig {
 }
 
 export function getStatusBadgeConfig(status: string): BadgeConfig {
-  let variant: BadgeVariant = 'default';
-  
+  let variant: BadgeVariant = 'neutral';
+
   switch (status) {
     case 'Received':
-      variant = 'default';
+    case 'Assigned':
+    case 'Other':
+      variant = 'neutral';
       break;
     case 'In Progress':
+    case 'Delivered':
       variant = 'accent';
       break;
     case 'Waiting for Materials':
+    case 'Delay for Customer Response':
       variant = 'warning';
       break;
     case 'Completed':
       variant = 'success';
       break;
     case 'Not Repairable':
-      variant = 'danger';
-      break;
-    case 'Delivered':
-      variant = 'neutral';
-      break;
     case 'Cancelled':
       variant = 'danger';
       break;
@@ -36,20 +35,22 @@ export function getStatusBadgeConfig(status: string): BadgeConfig {
 }
 
 export function getPriorityBadgeConfig(priority: string): BadgeConfig {
-  let variant: BadgeVariant = 'default';
-  
+  let variant: BadgeVariant = 'neutral';
+
   switch (priority) {
-    case 'High':
+    case 'Urgent':
       variant = 'danger';
       break;
+    case 'High':
     case 'Medium':
       variant = 'warning';
       break;
     case 'Low':
       variant = 'success';
       break;
+    case 'Normal':
     default:
-      variant = 'default';
+      variant = 'neutral';
       break;
   }
 

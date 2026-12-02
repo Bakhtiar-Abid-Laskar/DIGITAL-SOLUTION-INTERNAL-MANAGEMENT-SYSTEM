@@ -26,18 +26,21 @@ export function ToastProvider({ children }: { children: React.ReactNode }) {
   const [toasts, setToasts] = useState<ToastData[]>([]);
 
   const showToast = useCallback((message: string, type: ToastType = 'info', options?: ToastOptions) => {
-    const id = Math.random().toString(36).substr(2, 9);
-    setToasts(prev => [...prev, { 
-      id, 
-      message, 
-      type, 
-      title: options?.title, 
-      action: options?.action 
-    }]);
+    const id = Math.random().toString(36).slice(2, 11);
+    setToasts((prev) => [
+      ...prev,
+      {
+        id,
+        message,
+        type,
+        title: options?.title,
+        action: options?.action,
+      },
+    ]);
   }, []);
 
   const removeToast = useCallback((id: string) => {
-    setToasts(prev => prev.filter(toast => toast.id !== id));
+    setToasts((prev) => prev.filter((toast) => toast.id !== id));
   }, []);
 
   const contextValue = React.useMemo(() => ({ showToast }), [showToast]);
@@ -45,8 +48,13 @@ export function ToastProvider({ children }: { children: React.ReactNode }) {
   return (
     <ToastContext.Provider value={contextValue}>
       {children}
-      <div className="fixed bottom-6 right-6 z-50 flex flex-col gap-3 pointer-events-none max-w-sm sm:max-w-md w-full px-4 sm:px-0">
-        {toasts.map(toast => (
+      <div
+        role="region"
+        aria-label="Notifications"
+        aria-live="polite"
+        className="fixed bottom-6 right-6 z-50 flex flex-col gap-2.5 pointer-events-none max-w-sm sm:max-w-md w-full px-4 sm:px-0"
+      >
+        {toasts.map((toast) => (
           <Toast
             key={toast.id}
             id={toast.id}
@@ -69,4 +77,3 @@ export function useToast() {
   }
   return context;
 }
-
