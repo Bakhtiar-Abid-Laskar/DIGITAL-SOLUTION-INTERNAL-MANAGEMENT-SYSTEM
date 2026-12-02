@@ -1,6 +1,6 @@
 import React from 'react';
 import { View, Text, StyleSheet } from 'react-native';
-import { Minus, Flame, Zap } from 'lucide-react';
+import { Minus, Flame, Zap } from 'lucide-react-native';
 import { JobPriority } from '../../types/job';
 import { radius, typography, getPriorityCard } from '../../tokens';
 

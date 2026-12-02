@@ -31,6 +31,9 @@ const IGNORE_EXACT_SUFFIXES = [
   path.normalize('admin-panel/src/lib/invoiceClient.ts'),
   path.normalize('RepairShopApp/src/lib/invoiceService.ts'),
   path.normalize('RepairShopApp/src/utils/jobCardPrinter.ts'),
+  // Restored branded login & recovery pages exempted per Section 1 (non-generic navy/blue gradient showcase):
+  path.normalize('admin-panel/src/app/login/page.tsx'),
+  path.normalize('admin-panel/src/app/reset-password/page.tsx'),
 ];
 
 const HEX_RE = /(?<!&)#(?:[0-9a-fA-F]{3,8})\b/g;

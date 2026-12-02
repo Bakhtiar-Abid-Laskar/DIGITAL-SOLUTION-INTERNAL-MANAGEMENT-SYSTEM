@@ -1,13 +1,13 @@
 'use client';
 
 import React, { useState, useEffect } from 'react';
+import { useRouter } from 'next/navigation';
 import { Lock, Eye, EyeOff, CheckCircle2, AlertCircle, Loader2, ArrowLeft, Smartphone, ShieldCheck } from 'lucide-react';
 import { supabase } from '@/lib/supabase';
 import Link from 'next/link';
-import { Button } from '@/components/common/Button';
-import { Input } from '@/components/common/Input';
 
 export default function ResetPasswordPage() {
+  const router = useRouter();
 
   const [password, setPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
@@ -157,138 +157,139 @@ export default function ResetPasswordPage() {
   };
 
   return (
-    <div className="min-h-screen w-full bg-admin-bg-base flex items-center justify-center p-4 sm:p-6 font-sans text-admin-text-primary">
-      <div className="w-full max-w-[400px] bg-admin-bg-surface border border-admin-border rounded-xl p-6 sm:p-8 shadow-card">
+    <div className="min-h-screen w-full bg-[#0F172A] flex items-center justify-center p-4 relative overflow-hidden font-sans">
+      {/* Background ambient lighting */}
+      <div className="absolute -top-40 -left-40 w-96 h-96 bg-[#1E56CC]/20 rounded-full blur-3xl pointer-events-none" />
+      <div className="absolute -bottom-40 -right-40 w-96 h-96 bg-[#14337A]/30 rounded-full blur-3xl pointer-events-none" />
+
+      <div className="w-full max-w-md bg-[#16233F] border border-[#24355A] rounded-3xl p-6 sm:p-8 shadow-2xl relative z-10">
         <div className="text-center mb-6">
-          <div className="w-11 h-11 bg-admin-accent-subtle text-admin-accent-text border border-admin-border rounded-lg flex items-center justify-center mx-auto mb-3">
-            <Lock className="w-5 h-5" />
+          <div className="w-14 h-14 bg-gradient-to-tr from-[#14337A] to-[#1E70E0] rounded-2xl flex items-center justify-center mx-auto mb-4 shadow-lg shadow-[#1E70E0]/20 border border-white/10">
+            <Lock className="w-7 h-7 text-white" />
           </div>
-          <h1 className="text-xl font-bold text-admin-text-primary tracking-tight">Set new password</h1>
-          <p className="text-sm text-admin-text-secondary mt-1">
+          <h1 className="text-2xl font-bold text-white tracking-tight">Set New Password</h1>
+          <p className="text-sm text-[#CBD5E1] mt-2">
             Create a secure password for your Digital Solution account.
           </p>
         </div>
 
         {sessionChecking ? (
           <div className="flex flex-col items-center justify-center py-10 gap-3">
-            <Loader2 className="w-7 h-7 text-admin-accent animate-spin" />
-            <p className="text-xs text-admin-text-secondary">Verifying reset token...</p>
+            <Loader2 className="w-8 h-8 text-[#1E70E0] animate-spin" />
+            <p className="text-xs text-[#CBD5E1]">Verifying security tokens...</p>
           </div>
         ) : success ? (
-          <div className="space-y-5 text-center py-2">
-            <div className="w-12 h-12 bg-admin-completed-bg text-admin-completed-text rounded-full flex items-center justify-center mx-auto border border-admin-completed-border">
-              <CheckCircle2 className="w-6 h-6" />
+          <div className="space-y-6 text-center py-4">
+            <div className="w-16 h-16 bg-[#10B981]/15 text-[#34D399] rounded-full flex items-center justify-center mx-auto border border-[#10B981]/30">
+              <CheckCircle2 className="w-8 h-8" aria-hidden="true" />
             </div>
             <div className="space-y-1.5">
-              <h2 className="text-lg font-semibold text-admin-text-primary">Password updated</h2>
-              <p className="text-sm text-admin-text-secondary">
-                Your password has been changed. You can now sign in to the admin panel and mobile app.
+              <h2 className="text-lg font-semibold text-white">Password Updated Successfully!</h2>
+              <p className="text-sm text-[#CBD5E1]">
+                Your password has been changed. You can now sign in to both the Web Admin Panel and the Digital Solution Mobile App.
               </p>
             </div>
-            <div className="space-y-2.5 pt-2">
+            <div className="space-y-3 pt-2">
               <Link
                 href="/login"
-                className="w-full min-h-[44px] inline-flex items-center justify-center gap-2 bg-admin-accent hover:bg-admin-accent-hover text-white font-medium py-2.5 px-4 rounded-md text-sm transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-admin-accent"
+                className="w-full min-h-[44px] inline-flex items-center justify-center gap-2 bg-gradient-to-r from-[#14337A] via-[#1A4BB5] to-[#1E70E0] hover:from-[#102963] hover:to-[#195ec2] text-white font-bold py-3.5 px-4 rounded-xl text-sm transition-all shadow-lg shadow-[#1E70E0]/25 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white"
               >
-                Sign in to Web Admin
+                Sign In to Web Admin
               </Link>
               {mobileAppUrl && (
                 <a
                   href="repairshop://"
-                  className="w-full min-h-[44px] inline-flex items-center justify-center gap-2 bg-admin-bg-surface hover:bg-admin-bg-subtle text-admin-accent-text font-medium py-2.5 px-4 rounded-md text-xs transition-colors border border-admin-border-control"
+                  className="w-full min-h-[44px] inline-flex items-center justify-center gap-2 bg-[#1E293B] hover:bg-[#283548] text-[#93C5FD] font-semibold py-3 px-4 rounded-xl text-xs transition-all border border-[#3B82F6]/30 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#93C5FD]"
                 >
-                  <Smartphone className="w-4 h-4" />
+                  <Smartphone className="w-4 h-4" aria-hidden="true" />
                   Open Mobile App
                 </a>
               )}
             </div>
           </div>
         ) : !isRecoveryReady && error ? (
-          <div className="space-y-5 text-center py-2">
-            <div className="w-12 h-12 bg-admin-urgent-bg text-admin-urgent-fg rounded-full flex items-center justify-center mx-auto border border-admin-urgent-border">
-              <AlertCircle className="w-6 h-6" />
+          <div className="space-y-6 text-center py-4">
+            <div className="w-16 h-16 bg-[#EF4444]/15 text-[#FCA5A5] rounded-full flex items-center justify-center mx-auto border border-[#EF4444]/30">
+              <AlertCircle className="w-8 h-8" aria-hidden="true" />
             </div>
             <div className="space-y-2">
-              <h2 className="text-lg font-semibold text-admin-text-primary">Link expired or invalid</h2>
-              <p className="text-sm text-admin-text-secondary leading-relaxed">{error}</p>
+              <h2 className="text-lg font-semibold text-white">Link Expired or Invalid</h2>
+              <p className="text-sm text-[#CBD5E1] leading-relaxed">{error}</p>
             </div>
-            <div className="space-y-2.5 pt-2">
+            <div className="space-y-3 pt-2">
               <Link
                 href="/login"
-                className="w-full min-h-[44px] inline-flex items-center justify-center gap-2 bg-admin-accent hover:bg-admin-accent-hover text-white font-medium py-2.5 px-4 rounded-md text-sm transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-admin-accent"
+                className="w-full min-h-[44px] inline-flex items-center justify-center gap-2 bg-gradient-to-r from-[#14337A] to-[#1E56CC] hover:opacity-95 text-white font-semibold py-3 px-4 rounded-xl text-sm transition-all shadow-md shadow-[#1E56CC]/20 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white"
               >
-                Request a new reset link
+                Request a New Reset Link
               </Link>
               <Link
                 href="/login"
-                className="w-full min-h-[44px] inline-flex items-center justify-center gap-1.5 text-xs text-admin-text-secondary hover:text-admin-text-primary transition-colors py-1"
+                className="w-full min-h-[44px] inline-flex items-center justify-center gap-1.5 text-xs text-[#CBD5E1] hover:text-white transition-colors py-1 rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white"
               >
-                <ArrowLeft className="w-3.5 h-3.5" />
-                Return to Sign in
+                <ArrowLeft className="w-3.5 h-3.5" aria-hidden="true" />
+                Return to Login
               </Link>
             </div>
           </div>
         ) : (
-          <form onSubmit={handleResetPassword} className="space-y-4">
+          <form onSubmit={handleResetPassword} className="space-y-5">
             {error && (
-              <div
-                role="alert"
-                className="p-3 rounded-md bg-admin-urgent-bg border border-admin-urgent-border flex items-start gap-2 text-xs sm:text-sm text-admin-urgent-fg"
-              >
-                <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
+              <div role="alert" className="p-3.5 rounded-xl bg-[#EF4444]/10 border border-[#EF4444]/30 flex items-start gap-2.5 text-xs text-[#FCA5A5]">
+                <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" aria-hidden="true" />
                 <span>{error}</span>
               </div>
             )}
 
             {/* Mobile App shortcut bridge */}
             {mobileAppUrl && (
-              <div className="p-3 rounded-md bg-admin-bg-subtle border border-admin-border flex items-center justify-between text-xs text-admin-text-secondary">
+              <div className="p-3 rounded-xl bg-[#1E293B]/80 border border-[#334155] flex items-center justify-between text-xs text-[#CBD5E1]">
                 <span className="flex items-center gap-1.5">
-                  <Smartphone className="w-3.5 h-3.5 text-admin-accent-text" />
+                  <Smartphone className="w-3.5 h-3.5 text-[#38BDF8]" aria-hidden="true" />
                   Using the phone app?
                 </span>
                 <a
                   href={mobileAppUrl}
-                  className="text-admin-accent-text hover:underline font-semibold"
+                  className="min-h-[44px] inline-flex items-center text-[#38BDF8] hover:underline font-semibold"
                 >
-                  Open in App
+                  Open in App &rarr;
                 </a>
               </div>
             )}
 
-            <div className="space-y-1.5">
-              <label htmlFor="reset-password" className="block text-xs font-semibold text-admin-text-primary">
-                New password
+            <div>
+              <label htmlFor="reset-new-password" className="block text-xs font-semibold text-[#CBD5E1] uppercase tracking-wider mb-2">
+                New Password
               </label>
               <div className="relative">
-                <Input
-                  id="reset-password"
+                <input
+                  id="reset-new-password"
                   type={showPassword ? 'text' : 'password'}
                   required
                   minLength={6}
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
                   placeholder="At least 6 characters"
-                  className="pr-11 min-h-[44px]"
+                  className="w-full bg-[#0F172A] border border-[#334155] focus:border-[#1E70E0] rounded-xl px-4 py-3 text-sm text-white placeholder-[#94A3B8] outline-none transition-all pr-13"
                 />
                 <button
                   type="button"
                   onClick={() => setShowPassword(!showPassword)}
-                  className="absolute right-0.5 top-1/2 -translate-y-1/2 min-w-[44px] min-h-[44px] flex items-center justify-center text-admin-text-secondary hover:text-admin-text-primary rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-admin-accent cursor-pointer"
-                  aria-label={showPassword ? 'Hide new password' : 'Show new password'}
+                  aria-label={showPassword ? 'Hide password' : 'Show password'}
                   aria-pressed={showPassword}
+                  className="absolute right-1 top-1/2 -translate-y-1/2 min-h-[44px] min-w-[44px] flex items-center justify-center rounded-lg text-[#CBD5E1] hover:text-white transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1E70E0]"
                 >
-                  {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                  {showPassword ? <EyeOff className="w-4 h-4" aria-hidden="true" /> : <Eye className="w-4 h-4" aria-hidden="true" />}
                 </button>
               </div>
             </div>
 
-            <div className="space-y-1.5">
-              <label htmlFor="reset-confirm-password" className="block text-xs font-semibold text-admin-text-primary">
-                Confirm new password
+            <div>
+              <label htmlFor="reset-confirm-password" className="block text-xs font-semibold text-[#CBD5E1] uppercase tracking-wider mb-2">
+                Confirm New Password
               </label>
               <div className="relative">
-                <Input
+                <input
                   id="reset-confirm-password"
                   type={showConfirmPassword ? 'text' : 'password'}
                   required
@@ -296,37 +297,45 @@ export default function ResetPasswordPage() {
                   value={confirmPassword}
                   onChange={(e) => setConfirmPassword(e.target.value)}
                   placeholder="Re-enter your new password"
-                  className="pr-11 min-h-[44px]"
+                  className="w-full bg-[#0F172A] border border-[#334155] focus:border-[#1E70E0] rounded-xl px-4 py-3 text-sm text-white placeholder-[#94A3B8] outline-none transition-all pr-13"
                 />
                 <button
                   type="button"
                   onClick={() => setShowConfirmPassword(!showConfirmPassword)}
-                  className="absolute right-0.5 top-1/2 -translate-y-1/2 min-w-[44px] min-h-[44px] flex items-center justify-center text-admin-text-secondary hover:text-admin-text-primary rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-admin-accent cursor-pointer"
-                  aria-label={showConfirmPassword ? 'Hide confirmation password' : 'Show confirmation password'}
+                  aria-label={showConfirmPassword ? 'Hide confirm password' : 'Show confirm password'}
                   aria-pressed={showConfirmPassword}
+                  className="absolute right-1 top-1/2 -translate-y-1/2 min-h-[44px] min-w-[44px] flex items-center justify-center rounded-lg text-[#CBD5E1] hover:text-white transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1E70E0]"
                 >
-                  {showConfirmPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                  {showConfirmPassword ? <EyeOff className="w-4 h-4" aria-hidden="true" /> : <Eye className="w-4 h-4" aria-hidden="true" />}
                 </button>
               </div>
             </div>
 
-            <Button
+            <button
               type="submit"
-              size="lg"
-              isLoading={loading}
-              leftIcon={!loading ? <ShieldCheck className="w-4 h-4" /> : undefined}
-              className="w-full min-h-[44px]"
+              disabled={loading}
+              className="w-full min-h-[44px] mt-2 bg-gradient-to-r from-[#14337A] via-[#1A4BB5] to-[#1E70E0] hover:from-[#102963] hover:to-[#195ec2] active:scale-[0.99] text-white font-bold py-3.5 rounded-xl text-sm shadow-lg shadow-[#1E70E0]/25 transition-all flex items-center justify-center gap-2 disabled:opacity-60 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white"
             >
-              {loading ? 'Updating password...' : 'Save new password'}
-            </Button>
+              {loading ? (
+                <>
+                  <Loader2 className="w-4 h-4 animate-spin" />
+                  <span>Updating Password...</span>
+                </>
+              ) : (
+                <>
+                  <ShieldCheck className="w-4 h-4" aria-hidden="true" />
+                  <span>Save New Password</span>
+                </>
+              )}
+            </button>
 
-            <div className="text-center pt-1">
+            <div className="text-center pt-2">
               <Link
                 href="/login"
-                className="min-h-[44px] text-xs text-admin-text-secondary hover:text-admin-text-primary transition-colors inline-flex items-center gap-1.5"
+                className="min-h-[44px] text-xs text-[#CBD5E1] hover:text-white transition-colors inline-flex items-center gap-1.5 px-2 rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white"
               >
-                <ArrowLeft className="w-3.5 h-3.5" />
-                Back to Sign in
+                <ArrowLeft className="w-3.5 h-3.5" aria-hidden="true" />
+                Back to Login
               </Link>
             </div>
           </form>

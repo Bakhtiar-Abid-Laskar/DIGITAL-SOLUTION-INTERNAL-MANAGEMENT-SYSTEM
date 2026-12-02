@@ -7,6 +7,7 @@ import {
   KeyboardAvoidingView,
   Platform,
   ScrollView,
+  ActivityIndicator,
 } from 'react-native';
 import { AppPressable } from '../../components/common/AppPressable';
 import { Lock, Eye, EyeOff, CheckCircle2, AlertCircle, ArrowLeft } from 'lucide-react-native';
@@ -135,10 +136,9 @@ export default function ResetPasswordScreen() {
                   <AppPressable
                     onPress={() => setShowPassword(!showPassword)}
                     style={styles.eyeButton}
-                    hitSlop={6}
                     accessibilityRole="button"
-                    accessibilityLabel={showPassword ? 'Hide new password' : 'Show new password'}
-                    accessibilityState={{ checked: showPassword }}
+                    accessibilityLabel={showPassword ? 'Hide password' : 'Show password'}
+                    accessibilityState={{ selected: showPassword }}
                   >
                     {showPassword ? (
                       <EyeOff size={18} color={colors.textSecondary} />
@@ -164,10 +164,9 @@ export default function ResetPasswordScreen() {
                   <AppPressable
                     onPress={() => setShowConfirmPassword(!showConfirmPassword)}
                     style={styles.eyeButton}
-                    hitSlop={6}
                     accessibilityRole="button"
                     accessibilityLabel={showConfirmPassword ? 'Hide confirm password' : 'Show confirm password'}
-                    accessibilityState={{ checked: showConfirmPassword }}
+                    accessibilityState={{ selected: showConfirmPassword }}
                   >
                     {showConfirmPassword ? (
                       <EyeOff size={18} color={colors.textSecondary} />
@@ -224,12 +223,10 @@ const styles = StyleSheet.create({
     marginBottom: spacing.xxl,
   },
   iconContainer: {
-    width: 48,
-    height: 48,
-    borderRadius: radius.md,
-    backgroundColor: colors.accentSubtle,
-    borderWidth: 1,
-    borderColor: colors.border,
+    width: 56,
+    height: 56,
+    borderRadius: radius.lg,
+    backgroundColor: colors.statusReceivedBg,
     alignItems: 'center',
     justifyContent: 'center',
     marginBottom: spacing.md,
@@ -251,15 +248,15 @@ const styles = StyleSheet.create({
   errorBanner: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: colors.errorBg,
+    backgroundColor: colors.statusUrgentBg,
     padding: spacing.md,
     borderRadius: radius.md,
     borderWidth: 1,
-    borderColor: colors.errorBorder,
+    borderColor: colors.accentRed,
   },
   errorText: {
     ...typography.caption,
-    color: colors.error,
+    color: colors.accentRed,
     flex: 1,
   },
   inputGroup: {
@@ -273,25 +270,22 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     borderWidth: 1,
-    borderColor: colors.borderControl,
+    borderColor: colors.border,
     borderRadius: radius.md,
-    backgroundColor: colors.surface,
-    paddingLeft: spacing.md,
-    paddingRight: spacing.xs,
-    minHeight: 48,
+    backgroundColor: colors.backgroundAlt,
+    paddingHorizontal: spacing.md,
   },
   textInput: {
     flex: 1,
     ...typography.body,
     color: colors.textPrimary,
-    paddingVertical: spacing.sm,
+    paddingVertical: spacing.md,
   },
   eyeButton: {
     minWidth: 44,
     minHeight: 44,
     alignItems: 'center',
     justifyContent: 'center',
-    borderRadius: radius.sm,
   },
   submitButton: {
     marginTop: spacing.sm,
