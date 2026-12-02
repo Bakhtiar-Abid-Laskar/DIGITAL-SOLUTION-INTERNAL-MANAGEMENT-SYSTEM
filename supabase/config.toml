@@ -15,3 +15,8 @@ enabled = true
 verify_jwt = false
 entrypoint = "./functions/onsite-completion-pin/index.ts"
 
+[functions.customer-feedback]
+enabled = true
+verify_jwt = false
+entrypoint = "./functions/customer-feedback/index.ts"
+

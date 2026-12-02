@@ -1,43 +1,66 @@
 'use client';
+
 import { useEffect, useState, useCallback } from 'react';
 import { useAuth } from '@/context/AuthContext';
 import { PageHeader } from '@/components/common/PageHeader';
 import { supabase } from '@/lib/supabase';
 import { GeofenceSettings } from '@repairshop/shared';
-import { AlertTriangle, ExternalLink, Lock } from 'lucide-react';
+import {
+  AlertTriangle,
+  Check,
+  Copy,
+  ExternalLink,
+  Lock,
+  MapPin,
+  Radar,
+} from 'lucide-react';
 import { EmptyState } from '@/components/common/EmptyState';
+import { Badge } from '@/components/common/Badge';
+import { Button } from '@/components/common/Button';
 import dynamic from 'next/dynamic';
 import { useToast } from '@/components/common/ToastProvider';
+import { cn } from '@/lib/utils';
 
-// Dynamically import the map so it only runs on the client to prevent SSR window reference errors
-const GeofenceMap = dynamic(() => import('@/components/settings/GeofenceMap'), { 
+const GeofenceMap = dynamic(() => import('@/components/settings/GeofenceMap'), {
   ssr: false,
-  loading: () => <div className="h-[500px] w-full bg-admin-bg-subtle rounded-xl animate-pulse flex items-center justify-center text-admin-text-muted border border-admin-border">Loading Map...</div>
+  loading: () => (
+    <div className="h-[540px] w-full bg-admin-bg-surface rounded-xl animate-pulse flex items-center justify-center text-admin-text-muted border border-admin-border">
+      Loading Interactive Map...
+    </div>
+  ),
 });
+
+const RADIUS_PRESETS = [
+  { value: 50, label: '50m', hint: 'Strict' },
+  { value: 100, label: '100m', hint: 'Tight' },
+  { value: 150, label: '150m', hint: 'Balanced' },
+  { value: 300, label: '300m', hint: 'Wide' },
+  { value: 500, label: '500m', hint: 'Lenient' },
+];
 
 export default function GeofenceSettingsPage() {
   const { role, isLoading: authLoading } = useAuth();
   const [setting, setSetting] = useState<GeofenceSettings | null>(null);
   const [loading, setLoading] = useState(true);
-  const [radius, setRadius] = useState(40);
+  const [radius, setRadius] = useState(50);
   const [savingRadius, setSavingRadius] = useState(false);
+  const [copiedCoords, setCopiedCoords] = useState(false);
   const { showToast } = useToast();
 
   const fetchSetting = useCallback(async () => {
     if (role !== 'admin') return;
     try {
-
       const { data, error } = await supabase
         .from('geofence_settings')
         .select('*')
         .limit(1)
         .maybeSingle();
-      
+
       if (error) throw error;
       if (data) {
         const centerLat = Number(data.center_lat ?? (data as any).lat ?? 0);
         const centerLng = Number(data.center_lng ?? (data as any).lng ?? 0);
-        const radiusMeters = Number(data.radius_meters ?? (data as any).radius ?? 40);
+        const radiusMeters = Number(data.radius_meters ?? (data as any).radius ?? 50);
 
         const mappedSetting: GeofenceSettings = {
           id: data.id,
@@ -49,7 +72,7 @@ export default function GeofenceSettingsPage() {
           radius: radiusMeters,
           is_active: data.is_active ?? true,
           updated_at: data.updated_at || new Date().toISOString(),
-          created_at: (data as any).created_at || new Date().toISOString()
+          created_at: (data as any).created_at || new Date().toISOString(),
         };
         setSetting(mappedSetting);
         setRadius(radiusMeters);
@@ -64,21 +87,20 @@ export default function GeofenceSettingsPage() {
 
   useEffect(() => {
     if (role === 'admin') {
-      fetchSetting();
+      void fetchSetting();
     }
   }, [role, fetchSetting]);
 
   const handleSave = async (lat: number, lng: number) => {
-
     try {
-      const payload = { 
-        center_lat: lat, 
-        center_lng: lng, 
+      const payload = {
+        center_lat: lat,
+        center_lng: lng,
         radius_meters: radius,
         is_active: true,
-        updated_at: new Date().toISOString()
+        updated_at: new Date().toISOString(),
       };
-      
+
       if (setting?.id) {
         const { error } = await supabase
           .from('geofence_settings')
@@ -86,12 +108,10 @@ export default function GeofenceSettingsPage() {
           .eq('id', setting.id);
         if (error) throw error;
       } else {
-        const { error } = await supabase
-          .from('geofence_settings')
-          .insert(payload);
+        const { error } = await supabase.from('geofence_settings').insert(payload);
         if (error) throw error;
       }
-      showToast('Geofence updated successfully!', 'success');
+      showToast('Geofence location and radius saved!', 'success');
       await fetchSetting();
     } catch (e: any) {
       console.error('Error saving geofence:', e);
@@ -99,20 +119,19 @@ export default function GeofenceSettingsPage() {
     }
   };
 
-  // Save ONLY the radius without changing lat/lng
   const handleSaveRadiusOnly = async () => {
     if (!setting?.id) return;
     setSavingRadius(true);
     try {
       const { error } = await supabase
         .from('geofence_settings')
-        .update({ 
+        .update({
           radius_meters: radius,
-          updated_at: new Date().toISOString()
+          updated_at: new Date().toISOString(),
         })
         .eq('id', setting.id);
       if (error) throw error;
-      showToast(`Radius updated to ${radius}m successfully!`, 'success');
+      showToast(`Check-in radius updated to ${radius}m!`, 'success');
       await fetchSetting();
     } catch (e: any) {
       console.error('Error saving geofence radius:', e);
@@ -124,14 +143,27 @@ export default function GeofenceSettingsPage() {
 
   const savedLat = setting ? (setting.center_lat ?? setting.lat ?? 0) : 0;
   const savedLng = setting ? (setting.center_lng ?? setting.lng ?? 0) : 0;
-  const savedRadius = setting ? (setting.radius_meters ?? setting.radius ?? 40) : 40;
+  const savedRadius = setting ? (setting.radius_meters ?? setting.radius ?? 50) : 50;
+  const isRadiusDirty = Boolean(setting?.id && radius !== savedRadius);
 
-  if (authLoading) return <div className="h-[500px] w-full bg-admin-bg-subtle rounded-xl animate-pulse" />;
+  const handleCopySavedCoords = () => {
+    const text = `${savedLat.toFixed(6)}, ${savedLng.toFixed(6)}`;
+    void navigator.clipboard.writeText(text);
+    setCopiedCoords(true);
+    showToast('Coordinates copied to clipboard', 'info');
+    setTimeout(() => setCopiedCoords(false), 1800);
+  };
+
+  if (authLoading) {
+    return (
+      <div className="h-[520px] w-full bg-admin-bg-surface border border-admin-border rounded-xl animate-pulse" />
+    );
+  }
 
   if (role !== 'admin') {
     return (
-      <div className="h-full flex items-center justify-center">
-        <EmptyState 
+      <div className="py-16 flex items-center justify-center">
+        <EmptyState
           icon={<Lock className="w-12 h-12 text-admin-urgent-fg" />}
           heading="Access Denied"
           subtext="Geofence configuration is restricted to administrators only."
@@ -141,82 +173,193 @@ export default function GeofenceSettingsPage() {
   }
 
   return (
-    <div className="space-y-6 max-w-5xl">
+    <div className="space-y-5 w-full pb-10">
       <PageHeader
         title="Geofence Settings"
-        description="Set the shop location for attendance check-ins. Staff must be within the radius to be marked 'at location'."
+        description="Define the shop GPS center and allowed attendance radius. Staff inside this zone are marked 'At Location'."
       />
 
-      {/* ── Currently Saved Info Card ─────────────────────────────────────── */}
-      {setting ? (
-        <div className="flex flex-wrap gap-4 p-4 bg-admin-bg border border-admin-border rounded-xl text-sm">
-          <div>
-            <p className="text-xs text-admin-text-secondary uppercase tracking-wide font-medium mb-1">Saved Location</p>
-            <p className="text-admin-text-primary font-mono font-semibold">
-              {savedLat.toFixed(6)}, {savedLng.toFixed(6)}
-            </p>
-          </div>
-          <div>
-            <p className="text-xs text-admin-text-secondary uppercase tracking-wide font-medium mb-1">Saved Radius</p>
-            <p className="text-admin-text-primary font-semibold">{savedRadius} m</p>
-          </div>
-          <div className="flex items-center">
-            <a
-              href={`https://www.google.com/maps/search/?api=1&query=${savedLat},${savedLng}`}
-              target="_blank"
-              rel="noreferrer"
-              className="text-admin-accent text-xs underline underline-offset-2 hover:opacity-80 transition-opacity inline-flex items-center gap-1"
-            >
-              Verify on Google Maps <ExternalLink size={12} />
-            </a>
-          </div>
+      {!setting && !loading && (
+        <div className="p-4 bg-amber-50 border border-amber-200 rounded-xl text-sm text-amber-900 flex items-center gap-2.5">
+          <AlertTriangle size={18} className="text-amber-600 shrink-0" />
+          <span>
+            No geofence location has been configured yet. Search an address, use your current GPS, or click on the map and save.
+          </span>
         </div>
-      ) : !loading ? (
-        <div className="p-4 bg-amber-500/10 border border-amber-500/30 rounded-xl text-sm text-amber-400 flex items-center gap-2">
-          <AlertTriangle size={16} className="shrink-0" />
-          <span>No geofence has been saved yet. Set a location below and click Save.</span>
-        </div>
-      ) : null}
+      )}
 
-      {/* ── Radius Control ────────────────────────────────────────────────── */}
-      <div className="flex flex-wrap items-center gap-4 p-4 bg-admin-bg border border-admin-border rounded-xl">
-        <div className="flex-1">
-          <label className="text-xs font-medium text-admin-text-secondary uppercase tracking-wide block mb-1">
-            Check-in Radius
-          </label>
-          <div className="flex flex-wrap items-center gap-3">
-            <input
-              type="range"
-              min={50}
-              max={2000}
-              step={25}
-              value={radius}
-              onChange={e => setRadius(Number(e.target.value))}
-              className="w-full sm:w-48 accent-admin-accent"
-            />
-            <span className="text-admin-text-primary font-semibold w-20">{radius} m</span>
+      {/* 2-Column Workspace: Controls Left (4 cols), Interactive Map Right (8 cols) */}
+      <div className="grid grid-cols-1 xl:grid-cols-12 gap-5 items-start">
+        {/* Left Sidebar Controls */}
+        <div className="xl:col-span-4 space-y-4">
+          {/* Card 1: Currently Saved Geofence */}
+          <div className="bg-admin-bg-surface border border-admin-border rounded-xl p-5 shadow-subtle space-y-4">
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex items-center gap-2">
+                <div className="w-8 h-8 rounded-lg bg-admin-accent-dim text-admin-accent-text flex items-center justify-center shrink-0">
+                  <MapPin size={16} />
+                </div>
+                <div>
+                  <h2 className="text-sm font-bold text-admin-text-primary">Saved Shop Zone</h2>
+                  <p className="text-xs text-admin-text-muted">Live attendance boundary</p>
+                </div>
+              </div>
+              <Badge variant={setting ? 'success' : 'warning'}>
+                {setting ? 'Active' : 'Unset'}
+              </Badge>
+            </div>
+
+            {setting ? (
+              <>
+                <div className="grid grid-cols-2 gap-3 pt-1">
+                  <div className="p-3 rounded-lg bg-admin-bg-subtle border border-admin-border min-w-0">
+                    <p className="text-[11px] font-semibold uppercase tracking-wider text-admin-text-muted">
+                      Coordinates
+                    </p>
+                    <p className="text-xs font-mono font-semibold text-admin-text-primary mt-1 truncate">
+                      {savedLat.toFixed(6)}
+                    </p>
+                    <p className="text-xs font-mono font-semibold text-admin-text-primary truncate">
+                      {savedLng.toFixed(6)}
+                    </p>
+                  </div>
+
+                  <div className="p-3 rounded-lg bg-admin-bg-subtle border border-admin-border">
+                    <p className="text-[11px] font-semibold uppercase tracking-wider text-admin-text-muted">
+                      Saved Radius
+                    </p>
+                    <p className="text-xl font-bold text-admin-text-primary mt-1 tabular-nums">
+                      {savedRadius}
+                      <span className="text-xs font-medium text-admin-text-secondary ml-1">m</span>
+                    </p>
+                  </div>
+                </div>
+
+                <div className="flex flex-wrap items-center gap-2 pt-1">
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    onClick={handleCopySavedCoords}
+                    leftIcon={copiedCoords ? <Check size={13} /> : <Copy size={13} />}
+                    className="flex-1"
+                  >
+                    {copiedCoords ? 'Copied' : 'Copy Coords'}
+                  </Button>
+                  <a
+                    href={`https://www.google.com/maps/search/?api=1&query=${savedLat},${savedLng}`}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="inline-flex items-center justify-center gap-1.5 h-8 px-3 text-xs font-medium rounded-lg border border-admin-border bg-admin-bg-surface hover:bg-admin-bg-subtle text-admin-accent-text transition-colors flex-1 whitespace-nowrap"
+                  >
+                    Google Maps <ExternalLink size={12} />
+                  </a>
+                </div>
+              </>
+            ) : (
+              <p className="text-xs text-admin-text-secondary py-2">
+                Waiting for initial coordinates to be saved.
+              </p>
+            )}
           </div>
-          <p className="text-xs text-admin-text-muted mt-1">
-            50m = very strict · 150m = practical · 500m+ = lenient
-          </p>
+
+          {/* Card 2: Check-in Radius Slider + Presets */}
+          <div className="bg-admin-bg-surface border border-admin-border rounded-xl p-5 shadow-subtle space-y-4">
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex items-center gap-2">
+                <div className="w-8 h-8 rounded-lg bg-indigo-50 text-admin-accent-text border border-indigo-200/70 flex items-center justify-center shrink-0">
+                  <Radar size={16} />
+                </div>
+                <div>
+                  <h2 className="text-sm font-bold text-admin-text-primary">Check-in Radius</h2>
+                  <p className="text-xs text-admin-text-muted">Adjust purple ring on map</p>
+                </div>
+              </div>
+              <span className="px-2.5 py-1 rounded-lg bg-admin-accent-dim text-admin-accent-text text-sm font-bold tabular-nums">
+                {radius} m
+              </span>
+            </div>
+
+            <div className="space-y-2.5">
+              <input
+                type="range"
+                aria-label="Check-in radius in meters"
+                min={50}
+                max={2000}
+                step={25}
+                value={radius}
+                onChange={(e) => setRadius(Number(e.target.value))}
+                className="w-full accent-admin-accent cursor-pointer"
+              />
+              <div className="flex justify-between text-[11px] text-admin-text-muted font-medium">
+                <span>50 m (Strict)</span>
+                <span>1,000 m</span>
+                <span>2,000 m</span>
+              </div>
+            </div>
+
+            <div>
+              <p className="text-[11px] font-semibold uppercase tracking-wider text-admin-text-muted mb-2">
+                Quick Presets
+              </p>
+              <div className="grid grid-cols-5 gap-1.5">
+                {RADIUS_PRESETS.map((preset) => {
+                  const selected = radius === preset.value;
+                  return (
+                    <button
+                      key={preset.value}
+                      type="button"
+                      onClick={() => setRadius(preset.value)}
+                      className={cn(
+                        'py-1.5 px-1 rounded-lg border text-center transition-colors cursor-pointer',
+                        selected
+                          ? 'bg-admin-accent text-white border-admin-accent shadow-xs'
+                          : 'bg-admin-bg-subtle text-admin-text-secondary border-admin-border hover:text-admin-text-primary hover:bg-admin-bg-hover/60'
+                      )}
+                    >
+                      <div className="text-xs font-bold leading-tight">{preset.label}</div>
+                      <div
+                        className={cn(
+                          'text-[10px] leading-tight mt-0.5',
+                          selected ? 'text-white/85' : 'text-admin-text-muted'
+                        )}
+                      >
+                        {preset.hint}
+                      </div>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+
+            {setting?.id && (
+              <div className="pt-2 border-t border-admin-border flex items-center justify-between gap-3">
+                <span className="text-xs text-admin-text-muted">
+                  {isRadiusDirty ? 'Unsaved radius change' : 'Synced with server'}
+                </span>
+                <Button
+                  type="button"
+                  size="sm"
+                  variant={isRadiusDirty ? 'primary' : 'secondary'}
+                  onClick={handleSaveRadiusOnly}
+                  isLoading={savingRadius}
+                  disabled={savingRadius || !isRadiusDirty}
+                >
+                  {savingRadius ? 'Saving...' : isRadiusDirty ? 'Save Radius' : 'Radius Saved'}
+                </Button>
+              </div>
+            )}
+          </div>
         </div>
-        {setting?.id && (
-          <button
-            onClick={handleSaveRadiusOnly}
-            disabled={savingRadius || radius === setting.radius}
-            className="px-4 py-2 bg-admin-accent text-white rounded-lg text-sm font-medium disabled:opacity-50 transition-opacity whitespace-nowrap"
-          >
-            {savingRadius ? 'Saving…' : radius === setting?.radius ? 'Radius Saved' : 'Save Radius Only'}
-          </button>
-        )}
-      </div>
-      
-      <div className="bg-admin-bg-subtle/50 p-6 rounded-2xl border border-admin-border">
-        {loading ? (
-          <div className="h-[500px] w-full bg-admin-bg rounded-xl animate-pulse" />
-        ) : (
-          <GeofenceMap initialSetting={setting} onSave={handleSave} radius={radius} />
-        )}
+
+        {/* Right Workspace: Map Picker */}
+        <div className="xl:col-span-8 min-w-0">
+          {loading ? (
+            <div className="h-[580px] w-full bg-admin-bg-surface border border-admin-border rounded-xl animate-pulse" />
+          ) : (
+            <GeofenceMap initialSetting={setting} onSave={handleSave} radius={radius} />
+          )}
+        </div>
       </div>
     </div>
   );

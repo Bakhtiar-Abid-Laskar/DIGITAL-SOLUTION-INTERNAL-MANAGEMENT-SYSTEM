@@ -72,6 +72,8 @@ export default function CustomerFeedbackPage() {
 
   const [loading, setLoading] = useState(true);
   const [invalidMessage, setInvalidMessage] = useState<string | null>(null);
+  const [transientError, setTransientError] = useState<string | null>(null);
+  const [retrySeed, setRetrySeed] = useState(0);
   const [context, setContext] = useState<FeedbackContextPayload | null>(null);
 
   const [techRatings, setTechRatings] = useState<Record<string, number>>({});
@@ -90,9 +92,16 @@ export default function CustomerFeedbackPage() {
       if (!token) {
         if (active) {
           setInvalidMessage(NEUTRAL_INVALID_TEXT);
+          setTransientError(null);
           setLoading(false);
         }
         return;
+      }
+
+      if (active) {
+        setLoading(true);
+        setInvalidMessage(null);
+        setTransientError(null);
       }
 
       try {
@@ -105,9 +114,15 @@ export default function CustomerFeedbackPage() {
         if (!active) return;
 
         if (!res.ok || !data) {
-          setInvalidMessage(
-            res.status === 429 && data?.error ? String(data.error) : NEUTRAL_INVALID_TEXT
-          );
+          if (res.status === 404 || res.status === 410) {
+            setInvalidMessage(NEUTRAL_INVALID_TEXT);
+          } else {
+            setTransientError(
+              data?.error
+                ? String(data.error)
+                : 'Unable to load the feedback form right now. Please try again.'
+            );
+          }
           setLoading(false);
           return;
         }
@@ -122,7 +137,7 @@ export default function CustomerFeedbackPage() {
         setLoading(false);
       } catch {
         if (active) {
-          setInvalidMessage(NEUTRAL_INVALID_TEXT);
+          setTransientError('Network error while loading the feedback form. Please try again.');
           setLoading(false);
         }
       }
@@ -132,7 +147,7 @@ export default function CustomerFeedbackPage() {
     return () => {
       active = false;
     };
-  }, [token]);
+  }, [token, retrySeed]);
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
@@ -205,6 +220,24 @@ export default function CustomerFeedbackPage() {
         <div className="h-4 w-64 rounded bg-slate-100" />
         <div className="h-16 w-full rounded-xl bg-slate-100" />
         <div className="h-16 w-full rounded-xl bg-slate-100" />
+      </div>
+    );
+  }
+
+  if (transientError) {
+    return (
+      <div className="rounded-2xl border border-amber-200 bg-white p-8 text-center shadow-xs space-y-4">
+        <div className="space-y-1.5">
+          <h1 className="text-lg font-bold text-slate-900">Unable to load feedback form</h1>
+          <p className="text-sm text-slate-600">{transientError}</p>
+        </div>
+        <button
+          type="button"
+          onClick={() => setRetrySeed((n) => n + 1)}
+          className="inline-flex items-center justify-center rounded-xl bg-blue-600 px-5 py-2.5 text-sm font-semibold text-white hover:bg-blue-700 transition-colors"
+        >
+          Try Again
+        </button>
       </div>
     );
   }

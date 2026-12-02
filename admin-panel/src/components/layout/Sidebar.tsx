@@ -38,7 +38,7 @@ const NAV_ITEMS = [
   { label: 'Reports', href: '/reports', icon: BarChart3 },
   { label: 'Salary', href: '/salary', icon: Wallet },
   { label: 'Expenditure', href: '/expenditure', icon: FileText },
-  { label: 'Settings', href: '/settings/geofence', icon: Settings },
+  { label: 'Settings', href: '/settings', icon: Settings },
 ];
 
 interface SidebarProps {

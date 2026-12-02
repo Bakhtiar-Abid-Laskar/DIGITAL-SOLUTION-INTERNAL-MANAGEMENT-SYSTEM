@@ -62,6 +62,55 @@ function getServerAdminClient(): ServerSupabaseHandle | null {
   };
 }
 
+function getEdgeProxyConfig(): { supabaseUrl: string; anonKey: string } | null {
+  const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL?.trim().replace(/\/+$/, '') || '';
+  const anonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY?.trim() || '';
+  if (!supabaseUrl || !anonKey) return null;
+  return { supabaseUrl, anonKey };
+}
+
+async function proxyToFeedbackEdgeFunction(
+  req: NextRequest,
+  options: { method: 'GET' | 'POST'; tokenQuery?: string; body?: unknown }
+) {
+  const edgeCfg = getEdgeProxyConfig();
+  if (!edgeCfg) {
+    return NextResponse.json(
+      { error: 'Feedback service is temporarily unavailable.' },
+      { status: 500, headers: { 'Cache-Control': 'no-store' } }
+    );
+  }
+
+  const targetUrl =
+    options.method === 'GET'
+      ? `${edgeCfg.supabaseUrl}/functions/v1/customer-feedback?token=${encodeURIComponent(options.tokenQuery || '')}`
+      : `${edgeCfg.supabaseUrl}/functions/v1/customer-feedback`;
+
+  const clientIp = extractClientIp(req.headers);
+  const edgeRes = await fetch(targetUrl, {
+    method: options.method,
+    headers: {
+      apikey: edgeCfg.anonKey,
+      'Content-Type': 'application/json',
+      ...(clientIp !== 'unknown' ? { 'x-forwarded-for': clientIp } : {}),
+    },
+    ...(options.method === 'POST' ? { body: JSON.stringify(options.body) } : {}),
+    cache: 'no-store',
+  });
+
+  const payload = await edgeRes.json().catch(() => ({
+    error: edgeRes.ok ? undefined : INVALID_FEEDBACK_LINK_MESSAGE,
+  }));
+
+  return NextResponse.json(payload, {
+    status: edgeRes.status,
+    headers: {
+      'Cache-Control': 'no-store, no-cache, must-revalidate',
+      Pragma: 'no-cache',
+    },
+  });
+}
+
 function neutralInvalidResponse(status = 404) {
   return NextResponse.json(
     { error: INVALID_FEEDBACK_LINK_MESSAGE },
@@ -231,12 +280,14 @@ async function dispatchLowRatingAdminAlert(params: {
 }
 
 export async function GET(req: NextRequest) {
+  const rawToken = req.nextUrl.searchParams.get('token');
+  if (!isValidFeedbackTokenFormat(rawToken)) {
+    return neutralInvalidResponse(404);
+  }
+
   const admin = getServerAdminClient();
   if (!admin) {
-    return NextResponse.json(
-      { error: 'Feedback service is temporarily unavailable.' },
-      { status: 500 }
-    );
+    return proxyToFeedbackEdgeFunction(req, { method: 'GET', tokenQuery: rawToken });
   }
 
   const clientIp = extractClientIp(req.headers);
@@ -247,11 +298,6 @@ export async function GET(req: NextRequest) {
       { error: 'Too many requests. Please wait a few minutes and try again.' },
       { status: 429, headers: { 'Cache-Control': 'no-store' } }
     );
-  }
-
-  const rawToken = req.nextUrl.searchParams.get('token');
-  if (!isValidFeedbackTokenFormat(rawToken)) {
-    return neutralInvalidResponse(404);
   }
 
   const found = await findValidRequestByToken(admin.client, rawToken);
@@ -304,14 +350,6 @@ export async function GET(req: NextRequest) {
 }
 
 export async function POST(req: NextRequest) {
-  const admin = getServerAdminClient();
-  if (!admin) {
-    return NextResponse.json(
-      { error: 'Feedback service is temporarily unavailable.' },
-      { status: 500 }
-    );
-  }
-
   const csrfCheck = validateSameOriginCsrf({
     requestHost: req.headers.get('x-forwarded-host') || req.headers.get('host'),
     originHeader: req.headers.get('origin'),
@@ -340,6 +378,11 @@ export async function POST(req: NextRequest) {
       { error: validated.error },
       { status: validated.status, headers: { 'Cache-Control': 'no-store' } }
     );
+  }
+
+  const admin = getServerAdminClient();
+  if (!admin) {
+    return proxyToFeedbackEdgeFunction(req, { method: 'POST', body: rawBody });
   }
 
   const clientIp = extractClientIp(req.headers);

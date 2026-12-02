@@ -27,7 +27,9 @@ import { Input } from '@/components/common/Input';
 import { Badge } from '@/components/common/Badge';
 import { EmptyState } from '@/components/common/EmptyState';
 import { ConfirmationModal } from '@/components/common/ConfirmationModal';
+import { DataTable, DataTableColumn } from '@/components/common/DataTable';
 import { useToast } from '@/components/common/ToastProvider';
+import { cn } from '@/lib/utils';
 
 type GatewaySessionStatus =
   | 'DISCONNECTED'
@@ -609,62 +611,178 @@ export default function WhatsAppSettingsPage() {
     label: string,
     description: string,
     key: keyof WhatsAppSettingsState
-  ) => (
-    <label className="flex items-center justify-between cursor-pointer py-3 border-b border-admin-border last:border-0">
-      <div className="pr-4">
-        <p className="text-sm font-medium text-admin-text-primary">{label}</p>
-        <p className="text-xs text-admin-text-secondary mt-0.5">{description}</p>
+  ) => {
+    const enabled = Boolean(settings[key]);
+    return (
+      <div className="flex items-center justify-between gap-4 py-3.5 first:pt-1 last:pb-1">
+        <div className="min-w-0">
+          <p className="text-sm font-semibold text-admin-text-primary">{label}</p>
+          <p className="text-xs text-admin-text-secondary mt-0.5 leading-relaxed">{description}</p>
+        </div>
+        <button
+          type="button"
+          role="switch"
+          aria-checked={enabled}
+          aria-label={label}
+          disabled={loadingSettings}
+          onClick={() => void toggleSetting(key)}
+          className={cn(
+            'relative inline-flex h-6 w-11 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-admin-accent focus-visible:ring-offset-2 disabled:opacity-50',
+            enabled ? 'bg-admin-accent' : 'bg-admin-border-strong'
+          )}
+        >
+          <span
+            className={cn(
+              'pointer-events-none inline-block h-5 w-5 transform rounded-full bg-white shadow-xs transition duration-200',
+              enabled ? 'translate-x-5' : 'translate-x-0'
+            )}
+          />
+        </button>
       </div>
-      <input
-        type="checkbox"
-        checked={Boolean(settings[key])}
-        onChange={() => void toggleSetting(key)}
-        disabled={loadingSettings}
-        className="w-4 h-4 text-admin-accent rounded border-admin-border focus:ring-admin-accent"
-      />
-    </label>
-  );
+    );
+  };
+
+  const outboxColumns: DataTableColumn<OutboxLogRow>[] = [
+    {
+      key: 'customer',
+      header: 'Customer',
+      width: 'w-[24%]',
+      cell: (row) => (
+        <div className="min-w-0">
+          <div
+            className="font-semibold text-admin-text-primary truncate"
+            title={row.customer_name || 'Customer'}
+          >
+            {row.customer_name || 'Customer'}
+          </div>
+          <div className="font-mono text-xs text-admin-text-secondary truncate">
+            {row.to_number}
+          </div>
+        </div>
+      ),
+    },
+    {
+      key: 'event',
+      header: 'Event',
+      width: 'w-[18%]',
+      cell: (row) => {
+        const displayKind = row.kind || row.event_type || 'MESSAGE';
+        return (
+          <span className="font-medium text-admin-text-primary truncate block" title={displayKind}>
+            {displayKind}
+          </span>
+        );
+      },
+    },
+    {
+      key: 'status',
+      header: 'Status',
+      width: 'w-[13%]',
+      cell: (row) => (
+        <Badge variant={OUTBOX_STATUS_BADGE[row.status] || 'default'}>{row.status}</Badge>
+      ),
+    },
+    {
+      key: 'tries',
+      header: 'Tries',
+      width: 'w-[9%]',
+      hideBelow: 'lg',
+      cell: (row) => (
+        <span className="font-mono text-admin-text-secondary">
+          {row.attempts ?? 0}/{row.max_attempts ?? 5}
+        </span>
+      ),
+    },
+    {
+      key: 'time',
+      header: 'Time',
+      width: 'w-[16%]',
+      hideBelow: 'xl',
+      cell: (row) => {
+        const timeIso = row.sent_at || row.scheduled_at || row.created_at;
+        return (
+          <span className="text-admin-text-secondary truncate block">
+            {timeIso
+              ? new Date(timeIso).toLocaleString('en-IN', {
+                  dateStyle: 'short',
+                  timeStyle: 'short',
+                })
+              : '—'}
+          </span>
+        );
+      },
+    },
+    {
+      key: 'actions',
+      header: 'Details / Actions',
+      width: 'w-[20%]',
+      cell: (row) => {
+        const errMsg = row.last_error || row.error_detail;
+        return (
+          <div className="flex flex-wrap items-center gap-1.5 min-w-0">
+            {row.storage_bucket && row.storage_path && (
+              <Button size="sm" variant="outline" onClick={() => void handleOpenStoredPdf(row)}>
+                <FileText className="h-3 w-3 mr-1" />
+                {row.attachment_name || 'PDF'}
+              </Button>
+            )}
+            {row.status === 'failed' && (
+              <Button
+                size="sm"
+                variant="outline"
+                onClick={() => void handleRetryFailed([row.id])}
+                isLoading={retryingIds.has(row.id)}
+              >
+                <RotateCcw className="h-3 w-3 mr-1" />
+                Retry
+              </Button>
+            )}
+            {errMsg && (
+              <span className="text-xs text-red-600 truncate max-w-full" title={errMsg}>
+                {errMsg}
+              </span>
+            )}
+          </div>
+        );
+      },
+    },
+  ];
 
   return (
-    <div className="space-y-6 h-full flex flex-col pb-12">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <PageHeader
-          title="WhatsApp Gateway & Notifications"
-          description="Link your shop WhatsApp phone via QR code or pairing code and monitor customer outbox delivery."
-        />
-        <Button variant="outline" onClick={() => (window.location.href = '/settings')}>
-          Back to Settings
-        </Button>
-      </div>
+    <div className="space-y-6 w-full pb-12">
+      <PageHeader
+        title="WhatsApp Gateway & Notifications"
+        description="Link your shop WhatsApp phone via QR or pairing code, configure automated customer alerts, and monitor outbox delivery."
+      />
 
       {gatewayConfigError && (
-        <div className="rounded-lg border border-amber-500/40 bg-amber-500/10 p-4 flex items-start gap-3 text-sm text-amber-200">
-          <AlertCircle className="h-5 w-5 text-amber-400 shrink-0 mt-0.5" />
+        <div className="rounded-xl border border-amber-200 bg-amber-50 p-4 flex items-start gap-3 text-sm text-amber-900">
+          <AlertCircle className="h-5 w-5 text-amber-600 shrink-0 mt-0.5" />
           <div>
             <p className="font-semibold">Gateway Status Notice</p>
-            <p className="text-xs opacity-90 mt-0.5">{gatewayConfigError}</p>
+            <p className="text-xs text-amber-800 mt-0.5">{gatewayConfigError}</p>
           </div>
         </div>
       )}
 
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+      <div className="grid grid-cols-1 xl:grid-cols-12 gap-6 items-start">
         {/* LEFT COLUMN: Gateway Connection + Google Review + Test */}
-        <div className="space-y-6 flex flex-col">
+        <div className="xl:col-span-5 space-y-6 flex flex-col min-w-0">
           {/* 1. Baileys Gateway Link Card */}
-          <Card>
+          <Card className="rounded-xl shadow-subtle">
             <CardHeader>
-              <CardTitle className="flex flex-wrap items-center justify-between gap-2">
+              <CardTitle className="flex flex-wrap items-center justify-between gap-2 text-base">
                 <span className="flex items-center gap-2">
                   {gatewayState.status === 'CONNECTED' ? (
-                    <Wifi className="text-emerald-400" size={20} />
+                    <Wifi className="text-emerald-600" size={18} />
                   ) : (
-                    <WifiOff className="text-amber-400" size={20} />
+                    <WifiOff className="text-amber-600" size={18} />
                   )}
                   Shop WhatsApp Session
                 </span>
                 <div className="flex items-center gap-2">
                   {socketLive && (
-                    <span className="text-[11px] font-medium text-emerald-400 px-2 py-0.5 rounded-full border border-emerald-500/30 bg-emerald-500/10">
+                    <span className="text-[11px] font-semibold text-emerald-700 px-2 py-0.5 rounded-full border border-emerald-200 bg-emerald-50">
                       Live Socket
                     </span>
                   )}
@@ -679,16 +797,16 @@ export default function WhatsAppSettingsPage() {
                 </div>
               ) : gatewayState.status === 'CONNECTED' ? (
                 <div className="space-y-4">
-                  <div className="rounded-lg border border-emerald-500/30 bg-emerald-500/10 p-4 flex items-center justify-between gap-3">
-                    <div className="flex items-center gap-3">
-                      <CheckCircle2 className="h-6 w-6 text-emerald-400 shrink-0" />
-                      <div>
-                        <p className="text-sm font-semibold text-admin-text-primary">
-                          WhatsApp Linked & Active
+                  <div className="rounded-xl border border-emerald-200 bg-emerald-50 p-4 flex items-center justify-between gap-3">
+                    <div className="flex items-center gap-3 min-w-0">
+                      <CheckCircle2 className="h-6 w-6 text-emerald-600 shrink-0" />
+                      <div className="min-w-0">
+                        <p className="text-sm font-semibold text-emerald-950">
+                          WhatsApp Linked &amp; Active
                         </p>
-                        <p className="text-xs text-admin-text-secondary mt-0.5">
+                        <p className="text-xs text-emerald-800 mt-0.5 truncate">
                           Connected Number:{' '}
-                          <span className="font-mono font-medium text-admin-text-primary">
+                          <span className="font-mono font-semibold text-emerald-950">
                             {gatewayState.phoneNumber ? `+${gatewayState.phoneNumber}` : 'Linked'}
                           </span>
                         </p>
@@ -726,14 +844,13 @@ export default function WhatsAppSettingsPage() {
                 </div>
               ) : (
                 <div className="space-y-4">
-                  {/* Method selector */}
-                  <div className="flex gap-2 border-b border-admin-border pb-3">
+                  <div className="flex flex-wrap gap-2 border-b border-admin-border pb-3">
                     <button
                       type="button"
                       onClick={() => setLinkMode('qr')}
-                      className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-medium cursor-pointer transition-colors ${
+                      className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium cursor-pointer transition-colors ${
                         linkMode === 'qr'
-                          ? 'bg-admin-accent text-white'
+                          ? 'bg-admin-accent text-white shadow-xs'
                           : 'bg-admin-bg-subtle text-admin-text-secondary hover:text-admin-text-primary'
                       }`}
                     >
@@ -743,9 +860,9 @@ export default function WhatsAppSettingsPage() {
                     <button
                       type="button"
                       onClick={() => setLinkMode('pair')}
-                      className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-medium cursor-pointer transition-colors ${
+                      className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium cursor-pointer transition-colors ${
                         linkMode === 'pair'
-                          ? 'bg-admin-accent text-white'
+                          ? 'bg-admin-accent text-white shadow-xs'
                           : 'bg-admin-bg-subtle text-admin-text-secondary hover:text-admin-text-primary'
                       }`}
                     >
@@ -755,7 +872,7 @@ export default function WhatsAppSettingsPage() {
                   </div>
 
                   {gatewayState.lastError && (
-                    <div className="rounded border border-red-500/30 bg-red-500/10 p-3 text-xs text-red-300">
+                    <div className="rounded-lg border border-red-200 bg-red-50 p-3 text-xs text-red-800">
                       <strong>Last Error:</strong> {gatewayState.lastError}
                     </div>
                   )}
@@ -763,16 +880,16 @@ export default function WhatsAppSettingsPage() {
                   {linkMode === 'qr' ? (
                     <div className="space-y-4">
                       {gatewayState.qrDataUrl ? (
-                        <div className="flex flex-col items-center gap-3 p-4 rounded-lg border border-admin-border bg-admin-bg-subtle/40">
-                          <div className="bg-white p-3 rounded-xl shadow-sm">
+                        <div className="flex flex-col items-center gap-3 p-4 rounded-xl border border-admin-border bg-admin-bg-subtle">
+                          <div className="bg-white p-3 rounded-xl border border-admin-border shadow-xs">
                             {/* eslint-disable-next-line @next/next/no-img-element */}
                             <img
                               src={gatewayState.qrDataUrl}
                               alt="WhatsApp Link QR Code"
-                              className="w-56 h-56 object-contain"
+                              className="w-52 h-52 object-contain"
                             />
                           </div>
-                          <p className="text-xs text-admin-text-secondary text-center max-w-xs">
+                          <p className="text-xs text-admin-text-secondary text-center max-w-xs leading-relaxed">
                             Open <strong>WhatsApp</strong> on your shop phone &rarr;{' '}
                             <strong>Linked Devices</strong> &rarr; <strong>Link a Device</strong>{' '}
                             and scan this QR code.
@@ -819,17 +936,19 @@ export default function WhatsAppSettingsPage() {
                           placeholder="e.g. 9876543210"
                           value={pairPhone}
                           onChange={(e) => setPairPhone(e.target.value)}
+                          className="h-10"
                         />
                         <Button
                           onClick={() => void handleRequestPairCode()}
                           isLoading={gatewayActionBusy}
+                          className="shrink-0"
                         >
                           Get Code
                         </Button>
                       </div>
 
                       {gatewayState.pairingCode && (
-                        <div className="rounded-lg border border-admin-accent/40 bg-admin-accent/10 p-4 flex items-center justify-between gap-3">
+                        <div className="rounded-xl border border-indigo-200 bg-admin-accent-dim p-4 flex items-center justify-between gap-3">
                           <div>
                             <p className="text-[11px] uppercase tracking-wider text-admin-text-secondary font-semibold">
                               Enter this code in WhatsApp &rarr; Link with phone number
@@ -859,11 +978,11 @@ export default function WhatsAppSettingsPage() {
           </Card>
 
           {/* 2. Google Review Link */}
-          <Card>
+          <Card className="rounded-xl shadow-subtle">
             <CardHeader>
-              <CardTitle className="flex items-center justify-between">
+              <CardTitle className="flex items-center justify-between gap-2 text-base">
                 <span className="flex items-center gap-2">
-                  <MessageCircle className="text-admin-accent" size={20} />
+                  <MessageCircle className="text-admin-accent" size={18} />
                   Google Review Link
                 </span>
                 <Button
@@ -871,7 +990,7 @@ export default function WhatsAppSettingsPage() {
                   isLoading={savingSettings}
                   size="sm"
                 >
-                  Save Settings
+                  Save URL
                 </Button>
               </CardTitle>
             </CardHeader>
@@ -881,7 +1000,7 @@ export default function WhatsAppSettingsPage() {
                 daytime hours 7 AM–10 PM IST) or upon a <strong>Counter Sale</strong>.
               </p>
               <div>
-                <label className="block text-xs font-semibold uppercase tracking-wider text-admin-text-secondary mb-1">
+                <label className="block text-[11px] font-semibold uppercase tracking-wider text-admin-text-secondary mb-1.5">
                   Google Form / Review URL
                 </label>
                 <div className="flex gap-2">
@@ -892,12 +1011,14 @@ export default function WhatsAppSettingsPage() {
                     onChange={(e) =>
                       setSettings((prev) => ({ ...prev, google_review_url: e.target.value }))
                     }
+                    className="h-10"
                   />
                   {settings.google_review_url && (
                     <Button
                       variant="outline"
-                      size="sm"
+                      size="md"
                       onClick={() => window.open(settings.google_review_url, '_blank')}
+                      className="shrink-0"
                     >
                       Test Link
                     </Button>
@@ -908,15 +1029,15 @@ export default function WhatsAppSettingsPage() {
           </Card>
 
           {/* 3. Test Delivery Card */}
-          <Card>
+          <Card className="rounded-xl shadow-subtle">
             <CardHeader>
-              <CardTitle className="flex items-center gap-2">
-                <Send className="text-admin-accent" size={20} />
+              <CardTitle className="flex items-center gap-2 text-base">
+                <Send className="text-admin-accent" size={18} />
                 Test Outbox Delivery
               </CardTitle>
             </CardHeader>
             <CardContent className="space-y-3">
-              <p className="text-xs text-admin-text-secondary">
+              <p className="text-xs text-admin-text-secondary leading-relaxed">
                 Queues a test message into <code>whatsapp_messages</code> so the Baileys worker
                 dispatches it immediately.
               </p>
@@ -926,11 +1047,13 @@ export default function WhatsAppSettingsPage() {
                   placeholder="10-digit mobile e.g. 9876543210"
                   value={testPhone}
                   onChange={(e) => setTestPhone(e.target.value)}
+                  className="h-10"
                 />
                 <Button
                   onClick={() => void handleSendTest()}
                   isLoading={sendingTest}
                   disabled={!testPhone.trim()}
+                  className="shrink-0"
                 >
                   Send Test
                 </Button>
@@ -940,70 +1063,91 @@ export default function WhatsAppSettingsPage() {
         </div>
 
         {/* RIGHT COLUMN: Master Switch & Customer Lifecycle Toggles */}
-        <Card className="flex-1">
-          <CardHeader>
-            <CardTitle className="flex items-center justify-between">
-              <span className="flex items-center gap-2">
-                <Smartphone className="text-admin-accent" size={20} />
-                Customer Notification Triggers
-              </span>
-              <label className="flex items-center gap-2 text-xs font-medium cursor-pointer">
-                <input
-                  type="checkbox"
-                  checked={settings.is_active}
-                  onChange={() => void toggleSetting('is_active')}
-                  disabled={loadingSettings}
-                  className="w-4 h-4 text-admin-accent rounded"
-                />
-                <span>{settings.is_active ? 'Enabled' : 'Paused'}</span>
-              </label>
-            </CardTitle>
-          </CardHeader>
-          <CardContent className="divide-y divide-admin-border">
-            {renderToggle(
-              'Job Intake Confirmation',
-              'Sent immediately when a new repair is registered (job code, device, issue).',
-              'notify_job_created'
-            )}
-            {renderToggle(
-              'Job Status Updates',
-              'Sent when technician begins diagnostics (In Progress) or waits for parts.',
-              'notify_job_status_changed'
-            )}
-            {renderToggle(
-              'Ready for Pickup Alert',
-              'Sent when repair is marked Completed.',
-              'notify_job_completed'
-            )}
-            {renderToggle(
-              'Google Form Review Request',
-              'Sent when device is Delivered (scheduled for 7 AM IST if triggered after 10 PM).',
-              'notify_review_link'
-            )}
-            {renderToggle(
-              'New Counter Sale Receipt',
-              'Sent immediately upon completing a direct POS counter sale.',
-              'notify_sale_created'
-            )}
-            {renderToggle(
-              'Invoice PDF Delivery',
-              'Renders real A4 Invoice PDF and sends directly via WhatsApp when bill is paid or triggered manually.',
-              'notify_invoice_pdf'
-            )}
-            {renderToggle(
-              'Pending Payment Reminders',
-              'Enables outstanding balance reminders (respects 10 PM–7 AM IST quiet hours).',
-              'notify_payment_pending'
-            )}
-          </CardContent>
-        </Card>
+        <div className="xl:col-span-7 min-w-0">
+          <Card className="rounded-xl shadow-subtle">
+            <CardHeader>
+              <CardTitle className="flex flex-wrap items-center justify-between gap-3 text-base">
+                <span className="flex items-center gap-2">
+                  <Smartphone className="text-admin-accent" size={18} />
+                  Customer Notification Triggers
+                </span>
+                <div className="flex items-center gap-2.5">
+                  <Badge variant={settings.is_active ? 'success' : 'neutral'}>
+                    {settings.is_active ? 'All Triggers Active' : 'Paused'}
+                  </Badge>
+                  <button
+                    type="button"
+                    role="switch"
+                    aria-checked={settings.is_active}
+                    aria-label="Master WhatsApp Notifications Switch"
+                    disabled={loadingSettings}
+                    onClick={() => void toggleSetting('is_active')}
+                    className={cn(
+                      'relative inline-flex h-6 w-11 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-admin-accent focus-visible:ring-offset-2 disabled:opacity-50',
+                      settings.is_active ? 'bg-emerald-600' : 'bg-admin-border-strong'
+                    )}
+                  >
+                    <span
+                      className={cn(
+                        'pointer-events-none inline-block h-5 w-5 transform rounded-full bg-white shadow-xs transition duration-200',
+                        settings.is_active ? 'translate-x-5' : 'translate-x-0'
+                      )}
+                    />
+                  </button>
+                </div>
+              </CardTitle>
+            </CardHeader>
+            <CardContent className="divide-y divide-admin-border">
+              {renderToggle(
+                'Job Intake Confirmation',
+                'Sent immediately when a new repair is registered (job code, device, issue).',
+                'notify_job_created'
+              )}
+              {renderToggle(
+                'Job Status Updates',
+                'Sent when technician begins diagnostics (In Progress) or waits for parts.',
+                'notify_job_status_changed'
+              )}
+              {renderToggle(
+                'Ready for Pickup Alert',
+                'Sent when repair is marked Completed.',
+                'notify_job_completed'
+              )}
+              {renderToggle(
+                'Google Form Review Request',
+                'Sent when device is Delivered (scheduled for 7 AM IST if triggered after 10 PM).',
+                'notify_review_link'
+              )}
+              {renderToggle(
+                'New Counter Sale Receipt',
+                'Sent immediately upon completing a direct POS counter sale.',
+                'notify_sale_created'
+              )}
+              {renderToggle(
+                'Invoice PDF Delivery',
+                'Renders real A4 Invoice PDF and sends directly via WhatsApp when bill is paid or triggered manually.',
+                'notify_invoice_pdf'
+              )}
+              {renderToggle(
+                'Pending Payment Reminders',
+                'Enables outstanding balance reminders (respects 10 PM–7 AM IST quiet hours).',
+                'notify_payment_pending'
+              )}
+            </CardContent>
+          </Card>
+        </div>
       </div>
 
       {/* 4. Outbox Queue & Delivery Log */}
-      <Card>
+      <Card className="rounded-xl shadow-subtle">
         <CardHeader>
           <div className="flex flex-wrap items-center justify-between gap-3">
-            <CardTitle>WhatsApp Outbox &amp; Delivery Log</CardTitle>
+            <div>
+              <CardTitle className="text-base">WhatsApp Outbox &amp; Delivery Log</CardTitle>
+              <p className="text-xs text-admin-text-secondary mt-0.5">
+                Showing up to 40 most recent customer messages
+              </p>
+            </div>
             <div className="flex flex-wrap items-center gap-2">
               {failedCount > 0 && (
                 <Button
@@ -1034,9 +1178,9 @@ export default function WhatsAppSettingsPage() {
                 key={st}
                 type="button"
                 onClick={() => setOutboxFilter(st)}
-                className={`px-2.5 py-1 rounded text-xs font-medium capitalize cursor-pointer transition-colors ${
+                className={`px-3 py-1 rounded-lg text-xs font-medium capitalize cursor-pointer transition-colors ${
                   outboxFilter === st
-                    ? 'bg-admin-accent text-white'
+                    ? 'bg-admin-accent text-white shadow-xs'
                     : 'bg-admin-bg-subtle text-admin-text-secondary hover:text-admin-text-primary'
                 }`}
               >
@@ -1045,98 +1189,20 @@ export default function WhatsAppSettingsPage() {
             ))}
           </div>
         </CardHeader>
-        <CardContent>
-          {outboxRows.length === 0 ? (
-            <div className="py-10 text-center text-sm text-admin-text-secondary">
-              {loadingOutbox ? 'Loading outbox messages...' : 'No WhatsApp messages in this filter.'}
-            </div>
-          ) : (
-            <div className="w-full min-w-0">
-              <table className="w-full table-fixed text-left border-collapse text-xs">
-                <thead>
-                  <tr className="border-b border-admin-border text-admin-text-secondary uppercase tracking-wider text-[11px]">
-                    <th className="py-2.5 px-2.5 w-[22%]">Customer</th>
-                    <th className="py-2.5 px-2.5 w-[18%]">Event</th>
-                    <th className="py-2.5 px-2.5 w-[12%]">Status</th>
-                    <th className="py-2.5 px-2.5 w-[10%] hidden lg:table-cell">Tries</th>
-                    <th className="py-2.5 px-2.5 w-[16%] hidden xl:table-cell">Time</th>
-                    <th className="py-2.5 px-2.5 w-[22%]">Actions</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-admin-border">
-                  {outboxRows.map((row) => {
-                    const displayKind = row.kind || row.event_type || 'MESSAGE';
-                    const badgeVar = OUTBOX_STATUS_BADGE[row.status] || 'default';
-                    const errMsg = row.last_error || row.error_detail;
-                    const timeIso = row.sent_at || row.scheduled_at || row.created_at;
-
-                    return (
-                      <tr key={row.id} className="hover:bg-admin-bg-subtle/30">
-                        <td className="py-2.5 px-2.5 min-w-0">
-                          <div className="font-medium text-admin-text-primary truncate" title={row.customer_name || 'Customer'}>
-                            {row.customer_name || 'Customer'}
-                          </div>
-                          <div className="font-mono text-[11px] text-admin-text-secondary truncate">
-                            {row.to_number}
-                          </div>
-                        </td>
-                        <td className="py-2.5 px-2.5 font-medium text-admin-text-primary truncate" title={displayKind}>
-                          {displayKind}
-                        </td>
-                        <td className="py-2.5 px-2.5">
-                          <Badge variant={badgeVar}>{row.status}</Badge>
-                        </td>
-                        <td className="py-2.5 px-2.5 font-mono text-admin-text-secondary hidden lg:table-cell">
-                          {row.attempts ?? 0}/{row.max_attempts ?? 5}
-                        </td>
-                        <td className="py-2.5 px-2.5 text-admin-text-secondary hidden xl:table-cell truncate">
-                          {timeIso
-                            ? new Date(timeIso).toLocaleString('en-IN', {
-                                dateStyle: 'short',
-                                timeStyle: 'short',
-                              })
-                            : '—'}
-                        </td>
-                        <td className="py-2.5 px-2.5 min-w-0">
-                          <div className="flex flex-wrap items-center gap-2">
-                            {row.storage_bucket && row.storage_path && (
-                              <Button
-                                size="sm"
-                                variant="outline"
-                                onClick={() => void handleOpenStoredPdf(row)}
-                              >
-                                <FileText className="h-3 w-3 mr-1" />
-                                {row.attachment_name || 'PDF'}
-                              </Button>
-                            )}
-                            {row.status === 'failed' && (
-                              <Button
-                                size="sm"
-                                variant="outline"
-                                onClick={() => void handleRetryFailed([row.id])}
-                                isLoading={retryingIds.has(row.id)}
-                              >
-                                <RotateCcw className="h-3 w-3 mr-1" />
-                                Retry
-                              </Button>
-                            )}
-                            {errMsg && (
-                              <span
-                                className="text-red-400 max-w-xs truncate"
-                                title={errMsg}
-                              >
-                                {errMsg}
-                              </span>
-                            )}
-                          </div>
-                        </td>
-                      </tr>
-                    );
-                  })}
-                </tbody>
-              </table>
-            </div>
-          )}
+        <CardContent className="p-0">
+          <DataTable
+            data={outboxRows}
+            columns={outboxColumns}
+            keyExtractor={(row) => row.id}
+            isLoading={loadingOutbox}
+            isEmpty={!loadingOutbox && outboxRows.length === 0}
+            emptyState={
+              <div className="py-10 text-center text-sm text-admin-text-secondary">
+                No WhatsApp messages in this filter.
+              </div>
+            }
+            className="border-0 shadow-none rounded-none"
+          />
         </CardContent>
       </Card>
 
