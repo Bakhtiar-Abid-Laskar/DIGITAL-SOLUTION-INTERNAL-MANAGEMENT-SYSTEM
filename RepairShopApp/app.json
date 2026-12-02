@@ -3,7 +3,7 @@
     "name": "Digital Solution",
     "slug": "digitalsolution",
     "scheme": "repairshop",
-    "version": "1.0.5",
+    "version": "1.0.6",
     "jsEngine": "hermes",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
@@ -31,7 +31,7 @@
       ],
       "package": "com.repairshop.app",
       "googleServicesFile": "./google-services.json",
-      "versionCode": 6
+      "versionCode": 7
     },
     "web": {
       "favicon": "./assets/favicon.png",
