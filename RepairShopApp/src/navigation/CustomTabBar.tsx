@@ -1,5 +1,5 @@
 import React from 'react';
-import { View, Text, StyleSheet, Platform } from 'react-native';
+import { View, Text, StyleSheet } from 'react-native';
 import { AppPressable } from '../components/common/AppPressable';
 import { BottomTabBarProps } from '@react-navigation/bottom-tabs';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -18,7 +18,6 @@ import {
   DollarSign,
 } from 'lucide-react-native';
 import { colors, FLAT_TAB_HEIGHT, shadow } from '../tokens';
-import { useAuth } from '../context/AuthContext';
 
 // ---------------------------------------------------------------------------
 // Icon map — route name → Lucide icon
@@ -49,18 +48,15 @@ const TAB_BAR_HEIGHT = FLAT_TAB_HEIGHT; // internal sizing constant
 
 export default function CustomTabBar({ state, descriptors, navigation }: BottomTabBarProps) {
   const insets = useSafeAreaInsets();
-  const { role } = useAuth();
 
-  // Role-specific accent color for the active tab
-  let activeColor = colors.primary;
-  if (role === 'technician') activeColor = colors.accentGreen;
-  else if (role === 'admin')  activeColor = colors.accentBlue;
+  // Single unified Gravitas brand accent for active state
+  const activeColor = colors.primary;
 
   // Safe-area bottom padding baked directly into the bar
   const safeBottom = insets.bottom;
 
   return (
-    <View style={[styles.bar, { paddingBottom: safeBottom }]}>
+    <View style={[styles.bar, { paddingBottom: safeBottom, minHeight: FLAT_TAB_HEIGHT + safeBottom }]}>
       {state.routes.map((route, index) => {
         const { options } = descriptors[route.key];
         const label =
@@ -140,27 +136,15 @@ const styles = StyleSheet.create({
     backgroundColor: colors.surface,
     borderTopWidth: 1,
     borderTopColor: colors.border,
-    height: FLAT_TAB_HEIGHT,
-    // Platform-specific elevation so the bar sits cleanly above screen content
-    ...Platform.select({
-      ios: {
-        shadowColor: '#000',
-        shadowOffset: { width: 0, height: -2 },
-        shadowOpacity: 0.06,
-        shadowRadius: 8,
-      },
-      android: {
-        elevation: 8,
-      },
-    }),
   },
   tabItem: {
     flex: 1,
-    height: FLAT_TAB_HEIGHT,
+    minHeight: FLAT_TAB_HEIGHT,
     alignItems: 'center',
     justifyContent: 'center',
     gap: 3,
     paddingTop: 6,
+    paddingBottom: 4,
   },
   tabLabel: {
     fontSize: 10,
@@ -172,8 +156,6 @@ const styles = StyleSheet.create({
     flex: 1,
     alignItems: 'center',
     justifyContent: 'center',
-    // Raise just the button above the bar's top edge — does NOT overlap page content
-    // because the bar itself is position:relative at the bottom
     paddingBottom: 4,
   },
   fab: {
@@ -182,18 +164,7 @@ const styles = StyleSheet.create({
     borderRadius: 26,
     alignItems: 'center',
     justifyContent: 'center',
-    // Slight upward lift within the bar — sits at bar top edge only
     marginTop: -18,
-    ...Platform.select({
-      ios: {
-        shadowColor: '#000',
-        shadowOffset: { width: 0, height: 4 },
-        shadowOpacity: 0.2,
-        shadowRadius: 8,
-      },
-      android: {
-        elevation: 6,
-      },
-    }),
+    ...shadow.overlay,
   },
 });

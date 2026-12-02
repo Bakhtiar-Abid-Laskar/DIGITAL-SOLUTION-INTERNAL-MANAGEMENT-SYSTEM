@@ -256,11 +256,12 @@ export default function Topbar({ onMenuClick }: TopbarProps) {
   const unreadCount = notifications.filter(n => !n.isRead).length;
 
   return (
-    <header className="h-14 mt-3 mx-4 lg:mx-6 bg-admin-bg-surface border border-admin-border rounded-xl flex items-center justify-between px-3 sm:px-5 shrink-0 shadow-sm z-30 relative min-w-0">
+    <header className="h-14 bg-admin-bg-surface border-b border-admin-border flex items-center justify-between px-4 lg:px-6 shrink-0 z-30 relative min-w-0">
       <div className="flex items-center gap-2.5 flex-1 min-w-0 overflow-hidden">
-        <button 
+        <button
+          type="button"
           onClick={onMenuClick}
-          className="p-2 text-admin-text-secondary hover:text-admin-text-primary transition-colors md:hidden shrink-0 rounded-lg hover:bg-admin-bg-subtle min-w-[40px] min-h-[40px] flex items-center justify-center"
+          className="text-admin-text-secondary hover:text-admin-text-primary transition-colors md:hidden shrink-0 rounded-md hover:bg-admin-bg-subtle min-w-[44px] min-h-[44px] flex items-center justify-center focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-admin-accent cursor-pointer"
           aria-label="Open navigation menu"
         >
           <Menu size={20} />
@@ -269,25 +270,26 @@ export default function Topbar({ onMenuClick }: TopbarProps) {
           {generateBreadcrumbs()}
         </div>
       </div>
-      
-      <div className="flex items-center gap-2 sm:gap-4 shrink-0 pl-3">
-        
+
+      <div className="flex items-center gap-2 sm:gap-3 shrink-0 pl-3">
         <div className="relative" ref={notifRef}>
-          <button 
+          <button
+            type="button"
             onClick={() => setShowNotifications(!showNotifications)}
-            className="p-2 text-admin-text-secondary hover:text-admin-accent transition-colors relative focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-admin-accent rounded-lg hover:bg-admin-bg-subtle min-w-[44px] min-h-[44px] flex items-center justify-center"
+            className="text-admin-text-secondary hover:text-admin-accent-text transition-colors relative focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-admin-accent rounded-md hover:bg-admin-bg-subtle min-w-[44px] min-h-[44px] flex items-center justify-center cursor-pointer"
             aria-label="Notifications"
+            aria-expanded={showNotifications}
           >
             <Bell size={19} />
             {unreadCount > 0 && (
-              <span className="absolute top-1 right-1 min-w-[16px] h-[16px] px-1 bg-admin-danger rounded-full border-2 border-white text-[10px] font-bold text-white flex items-center justify-center shadow-xs">
+              <span className="absolute top-1.5 right-1.5 min-w-[16px] h-[16px] px-1 bg-admin-danger rounded-full text-[10px] font-bold text-white flex items-center justify-center tabular-nums">
                 {unreadCount > 9 ? '9+' : unreadCount}
               </span>
             )}
           </button>
           {showNotifications && (
-            <NotificationsDropdown 
-              onClose={() => setShowNotifications(false)} 
+            <NotificationsDropdown
+              onClose={() => setShowNotifications(false)}
               notifications={notifications}
               onMarkAllRead={handleMarkAllRead}
               onNotificationClick={handleNotificationClick}
@@ -295,39 +297,40 @@ export default function Topbar({ onMenuClick }: TopbarProps) {
           )}
         </div>
 
-        <div className="h-5 w-px bg-admin-border mx-1 sm:mx-2 hidden sm:block"></div>
+        <div className="h-5 w-px bg-admin-border mx-1 hidden sm:block" />
 
-        <div className="flex items-center gap-3">
+        <div className="flex items-center gap-2.5">
           <div className="text-right hidden sm:block">
             <p className="text-sm font-semibold text-admin-text-primary leading-tight">
               {profile?.name || 'Admin User'}
             </p>
-            <p className="text-xs text-admin-text-muted capitalize">
+            <p className="text-xs text-admin-text-secondary capitalize">
               {profile?.role || 'Admin'}
             </p>
           </div>
-          <div className="w-9 h-9 rounded-full bg-admin-accent-dim text-admin-accent flex items-center justify-center font-bold border border-admin-accent/20 text-sm">
+          <div className="w-8 h-8 rounded-full bg-admin-accent-subtle text-admin-accent-text flex items-center justify-center font-semibold border border-admin-border text-sm">
             {profile?.name ? profile.name.charAt(0).toUpperCase() : 'A'}
           </div>
         </div>
 
-        <div className="relative ml-1" ref={logoutRef}>
-          <Button 
-            variant="ghost" 
-            size="icon" 
-            onClick={() => setShowLogoutConfirm(!showLogoutConfirm)} 
-            aria-label="Logout" 
-            className="text-admin-text-secondary hover:text-admin-danger hover:bg-admin-danger-dim/30 focus-visible:ring-admin-danger rounded-lg min-w-[44px] min-h-[44px] flex items-center justify-center"
+        <div className="relative" ref={logoutRef}>
+          <Button
+            variant="ghost"
+            size="icon"
+            onClick={() => setShowLogoutConfirm(!showLogoutConfirm)}
+            aria-label="Logout"
+            aria-expanded={showLogoutConfirm}
+            className="text-admin-text-secondary hover:text-admin-urgent-fg hover:bg-admin-urgent-bg/40 focus-visible:ring-admin-danger rounded-md min-w-[44px] min-h-[44px] flex items-center justify-center"
           >
             <LogOut size={19} />
           </Button>
 
           {showLogoutConfirm && (
-            <div className="absolute top-full right-0 mt-2 w-56 bg-admin-bg-surface border border-admin-border rounded-xl shadow-modal animate-scale-in z-50 p-4 flex flex-col gap-3">
-              <p className="text-sm font-semibold text-admin-text-primary text-center">Log out of Digital Solution?</p>
+            <div className="absolute top-full right-0 mt-2 w-56 bg-admin-bg-surface border border-admin-border rounded-lg shadow-overlay z-50 p-4 flex flex-col gap-3">
+              <p className="text-sm font-semibold text-admin-text-primary text-center">Sign out of Digital Solution?</p>
               <div className="flex gap-2">
-                <Button variant="ghost" size="sm" onClick={() => setShowLogoutConfirm(false)} className="flex-1">Cancel</Button>
-                <Button variant="danger" size="sm" onClick={signOut} className="flex-1">Log out</Button>
+                <Button variant="outline" size="sm" onClick={() => setShowLogoutConfirm(false)} className="flex-1">Cancel</Button>
+                <Button variant="danger" size="sm" onClick={signOut} className="flex-1">Sign out</Button>
               </div>
             </div>
           )}

@@ -53,3 +53,14 @@ Base Reference: `ui-ux-discovery/01–09` & `ui-ux-discovery/design-tokens.json`
   - `node scripts/check-contrast.ts`: **18/18 PASS (`0` failures)**.
   - `admin-panel` `npx tsc --noEmit`: `exit 0`; `npx jest src/lib/publicRoutes.test.ts src/lib/tokensSync.test.ts`: **7/7 passed**.
   - `RepairShopApp` `npm run lint` (`eslint src && tsc --noEmit`): **0 errors** (`32` pre-existing exhaustive-deps warnings).
+
+### Phase E — Shell & Navigation (`Sidebar`, `Topbar`, `NotificationsDropdown`, `WhatsAppStatusBanner`, `AdminLayout`, `CustomTabBar`)
+- **Files Changed:** `admin-panel/src/components/layout/{Sidebar,Topbar,NotificationsDropdown,WhatsAppStatusBanner,AdminLayout}.tsx`, `RepairShopApp/src/navigation/CustomTabBar.tsx`
+- **Before / After:**
+  - Grouped Web sidebar links into 4 scannable sections (`Operations`, `Inventory & Catalog`, `Team`, `Finance & Admin`) while keeping receptionist route filtering intact, aligned brand header to `56px`, tightened `2px` active indicator bar with AA text/icon contrast, added `aria-current="page"`, removed blur backdrop, and enforced `44px` mobile close/touch targets.
+  - Docked Web `Topbar` cleanly at `56px` full-width with `1px` bottom border (removing floating margins/shadow), removed rounded-xl/blur/scale animations on `NotificationsDropdown`, removed pulsing unread indicator dot (`animate-pulse`) in favor of a calm static dot, and unified notification badge categories onto Gravitas AA status pairs.
+  - Fixed critical light-on-light contrast bug on `WhatsAppStatusBanner` (`text-amber-200`/`text-sky-200` on translucent light fills -> `#B45309` on `#FEF3C7` and `#0369A1` on `#E0F2FE`) with AA `#4F46E5` Reconnect CTA and `44px` mobile action targets.
+  - Unified `CustomTabBar` active color to single brand `#4F46E5`, fixed safe-area `minHeight: FLAT_TAB_HEIGHT + insets.bottom`, and replaced raw `#000` shadows with token elevation and `1px` top border.
+- **Verification:**
+  - `admin-panel` `npx tsc --noEmit`: `exit 0`.
+  - `RepairShopApp` `npm run lint` (`eslint src && tsc --noEmit`): `0` errors (`exit 0`).

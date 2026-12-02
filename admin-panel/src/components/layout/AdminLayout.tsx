@@ -25,7 +25,7 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
         </div>
         {/* Main area skeleton */}
         <div className="flex flex-col flex-1 min-w-0 max-w-full">
-          <div className="h-16 border-b border-admin-border bg-admin-bg-surface px-4 lg:px-6 flex items-center justify-between">
+          <div className="h-14 border-b border-admin-border bg-admin-bg-surface px-4 lg:px-6 flex items-center justify-between">
             <div className="h-6 w-32 bg-admin-bg-subtle rounded skeleton-pulse" />
             <div className="h-8 w-8 rounded-full bg-admin-bg-subtle skeleton-pulse" />
           </div>
@@ -33,10 +33,10 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
             <div className="h-8 w-48 bg-admin-bg-subtle rounded skeleton-pulse" />
             <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
               {Array.from({ length: 4 }).map((_, i) => (
-                <div key={i} className="h-24 bg-admin-bg-surface border border-admin-border rounded-xl skeleton-pulse" />
+                <div key={i} className="h-24 bg-admin-bg-surface border border-admin-border rounded-lg skeleton-pulse" />
               ))}
             </div>
-            <div className="h-64 bg-admin-bg-surface border border-admin-border rounded-xl skeleton-pulse" />
+            <div className="h-64 bg-admin-bg-surface border border-admin-border rounded-lg skeleton-pulse" />
           </div>
         </div>
       </div>

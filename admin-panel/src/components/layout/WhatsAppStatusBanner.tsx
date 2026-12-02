@@ -77,14 +77,14 @@ export function WhatsAppStatusBanner() {
   return (
     <div
       role="alert"
-      className={`border-b px-4 sm:px-6 py-2.5 flex items-center justify-between gap-3 text-xs sm:text-sm ${
+      className={`border-b px-4 sm:px-6 py-2 flex items-center justify-between gap-3 text-xs sm:text-sm ${
         isFailed
-          ? 'bg-amber-500/10 border-amber-500/30 text-amber-200'
-          : 'bg-sky-500/10 border-sky-500/30 text-sky-200'
+          ? 'bg-admin-waiting-bg border-admin-waiting-border text-admin-waiting-text'
+          : 'bg-admin-progress-bg border-admin-progress-border text-admin-progress-text'
       }`}
     >
       <div className="flex items-center gap-2.5 min-w-0">
-        <AlertTriangle className="h-4 w-4 shrink-0 text-amber-400" />
+        <AlertTriangle className="h-4 w-4 shrink-0" />
         <span className="truncate">
           <strong>WhatsApp {status}:</strong>{' '}
           {role === 'admin'
@@ -98,7 +98,7 @@ export function WhatsAppStatusBanner() {
         <button
           type="button"
           onClick={() => void checkStatus()}
-          className="inline-flex items-center gap-1 px-2 py-1 rounded border border-current/25 hover:bg-white/10 text-xs font-medium cursor-pointer"
+          className="inline-flex items-center gap-1.5 min-h-[44px] sm:min-h-[34px] px-2.5 rounded-md border border-current/30 bg-admin-bg-surface/80 hover:bg-admin-bg-surface text-xs font-medium cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-admin-accent"
           title="Recheck WhatsApp gateway status"
         >
           <RefreshCw className="h-3 w-3" />
@@ -107,7 +107,7 @@ export function WhatsAppStatusBanner() {
         {role === 'admin' && (
           <Link
             href="/settings/whatsapp"
-            className="inline-flex items-center px-2.5 py-1 rounded bg-amber-500 hover:bg-amber-400 text-slate-950 text-xs font-semibold transition-colors"
+            className="inline-flex items-center min-h-[44px] sm:min-h-[34px] px-3 rounded-md bg-admin-accent hover:bg-admin-accent-hover text-white text-xs font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-admin-accent"
           >
             Reconnect WhatsApp
           </Link>
@@ -115,10 +115,10 @@ export function WhatsAppStatusBanner() {
         <button
           type="button"
           onClick={() => setDismissed(true)}
-          className="p-1 rounded hover:bg-white/10 cursor-pointer"
+          className="min-w-[44px] min-h-[44px] sm:min-w-[34px] sm:min-h-[34px] flex items-center justify-center rounded-md hover:bg-black/5 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-admin-accent"
           aria-label="Dismiss WhatsApp status banner"
         >
-          <X className="h-3.5 w-3.5" />
+          <X className="h-4 w-4" />
         </button>
       </div>
     </div>

@@ -13,8 +13,7 @@ import {
   Banknote, 
   MapPin, 
   ExternalLink,
-  CheckCheck,
-  Sparkles
+  CheckCheck
 } from 'lucide-react';
 import { cn } from '../../lib/utils';
 import { Button } from '../common/Button';
@@ -48,72 +47,72 @@ const getNotificationBadge = (type: string, isImportant: boolean) => {
 
   if (isImportant || normalized === 'urgent') {
     return {
-      icon: <AlertTriangle size={15} className="text-rose-600 dark:text-rose-400" />,
-      bg: 'bg-rose-500/10 border-rose-500/20 text-rose-600 dark:bg-rose-500/20 dark:text-rose-300',
+      icon: <AlertTriangle size={15} className="text-admin-urgent-fg" />,
+      bg: 'bg-admin-urgent-bg border-admin-urgent-border text-admin-urgent-fg',
       label: 'Urgent'
     };
   }
 
   if (normalized.includes('job') || normalized === 'job_assigned' || normalized === 'job_status') {
     return {
-      icon: <Wrench size={15} className="text-blue-600 dark:text-blue-400" />,
-      bg: 'bg-blue-500/10 border-blue-500/20 text-blue-600 dark:bg-blue-500/20 dark:text-blue-300',
+      icon: <Wrench size={15} className="text-admin-progress-text" />,
+      bg: 'bg-admin-progress-bg border-admin-progress-border text-admin-progress-text',
       label: 'Repair Job'
     };
   }
 
   if (normalized.includes('inventory') || normalized.includes('stock') || normalized === 'low_stock') {
     return {
-      icon: <Package size={15} className="text-amber-600 dark:text-amber-400" />,
-      bg: 'bg-amber-500/10 border-amber-500/20 text-amber-600 dark:bg-amber-500/20 dark:text-amber-300',
+      icon: <Package size={15} className="text-admin-waiting-text" />,
+      bg: 'bg-admin-waiting-bg border-admin-waiting-border text-admin-waiting-text',
       label: 'Inventory'
     };
   }
 
   if (normalized.includes('late') || normalized.includes('attendance')) {
     return {
-      icon: <Clock size={15} className="text-purple-600 dark:text-purple-400" />,
-      bg: 'bg-purple-500/10 border-purple-500/20 text-purple-600 dark:bg-purple-500/20 dark:text-purple-300',
+      icon: <Clock size={15} className="text-admin-accent-text" />,
+      bg: 'bg-admin-accent-subtle border-admin-border text-admin-accent-text',
       label: 'Attendance'
     };
   }
 
   if (normalized.includes('leave')) {
     return {
-      icon: <Calendar size={15} className="text-cyan-600 dark:text-cyan-400" />,
-      bg: 'bg-cyan-500/10 border-cyan-500/20 text-cyan-600 dark:bg-cyan-500/20 dark:text-cyan-300',
+      icon: <Calendar size={15} className="text-admin-progress-text" />,
+      bg: 'bg-admin-progress-bg border-admin-progress-border text-admin-progress-text',
       label: 'Leave'
     };
   }
 
   if (normalized.includes('material')) {
     return {
-      icon: <Layers size={15} className="text-emerald-600 dark:text-emerald-400" />,
-      bg: 'bg-emerald-500/10 border-emerald-500/20 text-emerald-600 dark:bg-emerald-500/20 dark:text-emerald-300',
+      icon: <Layers size={15} className="text-admin-completed-text" />,
+      bg: 'bg-admin-completed-bg border-admin-completed-border text-admin-completed-text',
       label: 'Materials'
     };
   }
 
   if (normalized.includes('salary') || normalized.includes('finance') || normalized.includes('payment') || normalized.includes('advance')) {
     return {
-      icon: <Banknote size={15} className="text-teal-600 dark:text-teal-400" />,
-      bg: 'bg-teal-500/10 border-teal-500/20 text-teal-600 dark:bg-teal-500/20 dark:text-teal-300',
+      icon: <Banknote size={15} className="text-admin-completed-text" />,
+      bg: 'bg-admin-completed-bg border-admin-completed-border text-admin-completed-text',
       label: 'Finance'
     };
   }
 
   if (normalized.includes('onsite')) {
     return {
-      icon: <MapPin size={15} className="text-sky-600 dark:text-sky-400" />,
-      bg: 'bg-sky-500/10 border-sky-500/20 text-sky-600 dark:bg-sky-500/20 dark:text-sky-300',
+      icon: <MapPin size={15} className="text-admin-progress-text" />,
+      bg: 'bg-admin-progress-bg border-admin-progress-border text-admin-progress-text',
       label: 'Onsite'
     };
   }
 
   if (normalized.includes('staff')) {
     return {
-      icon: <User size={15} className="text-indigo-600 dark:text-indigo-400" />,
-      bg: 'bg-indigo-500/10 border-indigo-500/20 text-indigo-600 dark:bg-indigo-500/20 dark:text-indigo-300',
+      icon: <User size={15} className="text-admin-accent-text" />,
+      bg: 'bg-admin-accent-subtle border-admin-border text-admin-accent-text',
       label: 'Staff'
     };
   }
@@ -153,27 +152,28 @@ export function NotificationsDropdown({
   };
 
   return (
-    <div 
-      className="absolute top-full right-0 mt-2.5 w-[340px] sm:w-[420px] bg-admin-bg-surface border border-admin-border rounded-2xl shadow-modal animate-scale-in z-50 overflow-hidden flex flex-col backdrop-blur-xl"
+    <div
+      className="absolute top-full right-0 mt-2 w-[340px] sm:w-[420px] bg-admin-bg-surface border border-admin-border rounded-lg shadow-overlay z-50 overflow-hidden flex flex-col"
       role="dialog"
       aria-label="Notifications"
     >
       {/* Header */}
-      <div className="px-4 pt-3.5 pb-2 border-b border-admin-border bg-admin-bg-subtle/70">
+      <div className="px-4 pt-3.5 pb-2 border-b border-admin-border bg-admin-bg-subtle">
         <div className="flex items-center justify-between mb-3">
           <div className="flex items-center gap-2">
             <h3 className="font-semibold text-admin-text-primary text-base">Notifications</h3>
             {unreadCount > 0 && (
-              <span className="bg-admin-accent/10 text-admin-accent border border-admin-accent/20 px-2 py-0.5 rounded-full text-xs font-semibold">
+              <span className="bg-admin-accent-subtle text-admin-accent-text border border-admin-border px-2 py-0.5 rounded-full text-xs font-semibold tabular-nums">
                 {unreadCount} new
               </span>
             )}
           </div>
           {unreadCount > 0 && (
             <button
+              type="button"
               onClick={handleMarkAllRead}
               disabled={isMarking}
-              className="text-xs font-medium text-admin-accent hover:text-admin-accent-hover transition-colors inline-flex items-center gap-1 focus-visible:outline-none focus-visible:underline disabled:opacity-50"
+              className="text-xs font-medium text-admin-accent-text hover:underline transition-colors inline-flex items-center gap-1 min-h-[32px] px-2 rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-admin-accent disabled:opacity-50 cursor-pointer"
             >
               {isMarking ? <Loader2 size={12} className="animate-spin" /> : <CheckCheck size={13} />}
               <span>Mark all read</span>
@@ -184,29 +184,30 @@ export function NotificationsDropdown({
         {/* Tab Navigation */}
         <div className="flex items-center gap-2">
           {(['all', 'unread', 'important'] as TabType[]).map((tab) => {
-            const count = tab === 'all' 
-              ? notifications.length 
-              : tab === 'unread' 
-                ? unreadCount 
+            const count = tab === 'all'
+              ? notifications.length
+              : tab === 'unread'
+                ? unreadCount
                 : importantCount;
 
             return (
               <button
                 key={tab}
+                type="button"
                 onClick={() => setActiveTab(tab)}
                 className={cn(
-                  "px-3 py-1.5 text-xs font-medium rounded-lg transition-all capitalize flex items-center gap-1.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-admin-accent",
+                  "px-3 min-h-[36px] text-xs font-medium rounded-md transition-colors capitalize flex items-center gap-1.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-admin-accent cursor-pointer",
                   activeTab === tab
-                    ? "bg-admin-bg-surface text-admin-text-primary shadow-xs border border-admin-border font-semibold"
-                    : "text-admin-text-muted hover:text-admin-text-primary hover:bg-admin-bg-hover"
+                    ? "bg-admin-bg-surface text-admin-text-primary border border-admin-border font-semibold"
+                    : "text-admin-text-secondary hover:text-admin-text-primary hover:bg-admin-bg-hover"
                 )}
               >
                 <span>{tab}</span>
                 {count > 0 && (
                   <span className={cn(
-                    "px-1.5 py-0.2 rounded-full text-[10px]",
-                    activeTab === tab 
-                      ? "bg-admin-bg-subtle text-admin-text-secondary" 
+                    "px-1.5 py-0.5 rounded-full text-[10px] tabular-nums",
+                    activeTab === tab
+                      ? "bg-admin-bg-subtle text-admin-text-secondary"
                       : "bg-admin-bg-surface text-admin-text-muted border border-admin-border"
                   )}>
                     {count}
@@ -219,20 +220,20 @@ export function NotificationsDropdown({
       </div>
 
       {/* Notifications List */}
-      <div className="max-h-[380px] sm:max-h-[440px] overflow-y-auto divide-y divide-admin-border/50 p-1.5 scrollbar-thin">
+      <div className="max-h-[380px] sm:max-h-[440px] overflow-y-auto divide-y divide-admin-border p-1.5 scrollbar-thin">
         {filtered.length === 0 ? (
           <div className="py-12 px-4 text-center flex flex-col items-center justify-center">
-            <div className="w-12 h-12 rounded-2xl bg-admin-bg-subtle border border-admin-border flex items-center justify-center text-admin-text-muted mb-3 shadow-inner">
-              {activeTab === 'unread' ? <Sparkles size={22} className="text-admin-accent" /> : <Bell size={22} />}
+            <div className="w-11 h-11 rounded-lg bg-admin-bg-subtle border border-admin-border flex items-center justify-center text-admin-text-muted mb-3">
+              <Bell size={20} />
             </div>
             <p className="text-sm font-semibold text-admin-text-primary">
-              {activeTab === 'unread' 
-                ? "You're all caught up!" 
-                : activeTab === 'important' 
-                  ? "No urgent alerts" 
+              {activeTab === 'unread'
+                ? "All caught up"
+                : activeTab === 'important'
+                  ? "No urgent alerts"
                   : "No notifications yet"}
             </p>
-            <p className="text-xs text-admin-text-muted mt-1 max-w-[240px]">
+            <p className="text-xs text-admin-text-secondary mt-1 max-w-[240px]">
               {activeTab === 'unread'
                 ? "There are no unread notifications right now."
                 : "Activity and status updates will appear here in real time."}
@@ -243,8 +244,9 @@ export function NotificationsDropdown({
             const badge = getNotificationBadge(n.type, n.isImportant);
 
             return (
-              <button 
-                key={n.id} 
+              <button
+                key={n.id}
+                type="button"
                 onClick={() => {
                   onNotificationClick(n.id, n.linkUrl, n.jobId);
                   if (n.jobId || n.linkUrl) {
@@ -252,13 +254,13 @@ export function NotificationsDropdown({
                   }
                 }}
                 className={cn(
-                  "w-full text-left flex items-start gap-3 p-3 rounded-xl transition-all hover:bg-admin-bg-hover group relative cursor-pointer",
-                  !n.isRead && "bg-admin-accent/[0.04] dark:bg-admin-accent/[0.08]"
+                  "w-full text-left flex items-start gap-3 p-3 rounded-md transition-colors hover:bg-admin-bg-hover group relative cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-admin-accent",
+                  !n.isRead && "bg-admin-accent-subtle/40"
                 )}
               >
                 {/* Badge Icon */}
                 <div className={cn(
-                  "p-2 rounded-xl border shrink-0 mt-0.5 transition-transform group-hover:scale-105",
+                  "p-2 rounded-md border shrink-0 mt-0.5",
                   badge.bg
                 )}>
                   {badge.icon}
@@ -268,13 +270,13 @@ export function NotificationsDropdown({
                 <div className="flex-1 min-w-0">
                   <div className="flex items-center justify-between gap-2">
                     <p className={cn(
-                      "text-sm text-admin-text-primary leading-tight truncate",
+                      "text-sm leading-tight truncate",
                       !n.isRead ? "font-semibold text-admin-text-primary" : "font-medium text-admin-text-secondary"
                     )}>
                       {n.title}
                     </p>
-                    <span 
-                      className="text-[11px] text-admin-text-muted shrink-0 whitespace-nowrap"
+                    <span
+                      className="text-[11px] text-admin-text-muted shrink-0 whitespace-nowrap tabular-nums"
                       title={n.fullDateTime}
                     >
                       {n.formattedTime}
@@ -286,18 +288,18 @@ export function NotificationsDropdown({
                   </p>
 
                   {(n.jobId || n.linkUrl) && (
-                    <div className="mt-2 flex items-center gap-1 text-[11px] font-semibold text-admin-accent opacity-90 group-hover:opacity-100 transition-opacity">
+                    <div className="mt-1.5 flex items-center gap-1 text-[11px] font-semibold text-admin-accent-text">
                       <span>View details</span>
-                      <ExternalLink size={11} className="transition-transform group-hover:translate-x-0.5" />
+                      <ExternalLink size={11} />
                     </div>
                   )}
                 </div>
 
-                {/* Unread Glow Dot */}
+                {/* Static Unread Dot */}
                 {!n.isRead && (
                   <div className="shrink-0 pt-1.5">
-                    <span 
-                      className="w-2.5 h-2.5 rounded-full bg-admin-accent block ring-4 ring-admin-accent/20 animate-pulse" 
+                    <span
+                      className="w-2 h-2 rounded-full bg-admin-accent block"
                       aria-label="Unread notification"
                     />
                   </div>
@@ -309,16 +311,16 @@ export function NotificationsDropdown({
       </div>
 
       {/* Footer */}
-      <div className="p-2.5 border-t border-admin-border bg-admin-bg-subtle/50 flex items-center justify-between gap-2">
-        <span className="text-xs text-admin-text-muted px-2">
+      <div className="p-2.5 border-t border-admin-border bg-admin-bg-subtle flex items-center justify-between gap-2">
+        <span className="text-xs text-admin-text-secondary px-2 tabular-nums">
           {notifications.length} total notifications
         </span>
-        <Button 
-          variant="ghost" 
-          size="sm" 
-          onClick={handleMarkAllRead} 
+        <Button
+          variant="ghost"
+          size="sm"
+          onClick={handleMarkAllRead}
           disabled={isMarking || notifications.every(n => n.isRead)}
-          className="text-xs text-admin-text-secondary hover:text-admin-text-primary h-8"
+          className="text-xs"
         >
           {isMarking ? <Loader2 className="w-3.5 h-3.5 animate-spin mr-1.5" /> : <Check className="w-3.5 h-3.5 mr-1.5" />}
           Mark all read

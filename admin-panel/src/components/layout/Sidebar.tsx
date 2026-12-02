@@ -24,21 +24,41 @@ import { cn } from '../../lib/utils';
 import { useAuth } from '@/context/AuthContext';
 import { useEffect, useRef, useState } from 'react';
 
-const NAV_ITEMS = [
-  { label: 'Overview', href: '/', icon: LayoutDashboard },
-  { label: 'Jobs', href: '/jobs', icon: Briefcase },
-  { label: 'Customers', href: '/customers', icon: UserCheck },
-  { label: 'Job Types', href: '/job-types', icon: Tag },
-  { label: 'Sales', href: '/sales', icon: Receipt },
-  { label: 'Pending Payments', href: '/pending-payments', icon: CreditCard },
-  { label: 'Allotted Materials', href: '/materials', icon: Boxes },
-  { label: 'Staff', href: '/staff', icon: Users },
-  { label: 'Attendance', href: '/attendance', icon: CalendarDays },
-  { label: 'Inventory', href: '/inventory', icon: Package },
-  { label: 'Reports', href: '/reports', icon: BarChart3 },
-  { label: 'Salary', href: '/salary', icon: Wallet },
-  { label: 'Expenditure', href: '/expenditure', icon: FileText },
-  { label: 'Settings', href: '/settings', icon: Settings },
+const NAV_SECTIONS = [
+  {
+    title: 'Operations',
+    items: [
+      { label: 'Overview', href: '/', icon: LayoutDashboard },
+      { label: 'Jobs', href: '/jobs', icon: Briefcase },
+      { label: 'Customers', href: '/customers', icon: UserCheck },
+      { label: 'Sales', href: '/sales', icon: Receipt },
+      { label: 'Pending Payments', href: '/pending-payments', icon: CreditCard },
+    ],
+  },
+  {
+    title: 'Inventory & Catalog',
+    items: [
+      { label: 'Inventory', href: '/inventory', icon: Package },
+      { label: 'Allotted Materials', href: '/materials', icon: Boxes },
+      { label: 'Job Types', href: '/job-types', icon: Tag },
+    ],
+  },
+  {
+    title: 'Team',
+    items: [
+      { label: 'Staff', href: '/staff', icon: Users },
+      { label: 'Attendance', href: '/attendance', icon: CalendarDays },
+    ],
+  },
+  {
+    title: 'Finance & Admin',
+    items: [
+      { label: 'Reports', href: '/reports', icon: BarChart3 },
+      { label: 'Salary', href: '/salary', icon: Wallet },
+      { label: 'Expenditure', href: '/expenditure', icon: FileText },
+      { label: 'Settings', href: '/settings', icon: Settings },
+    ],
+  },
 ];
 
 interface SidebarProps {
@@ -113,13 +133,15 @@ export default function Sidebar({ isOpen, onClose }: SidebarProps) {
     };
   }, [isOpen, onClose]);
 
-  const filteredNavItems = NAV_ITEMS.filter((item) => {
-    if (profile?.role === 'receptionist') {
-      const adminOnlyPrefixes = ['/staff', '/reports', '/expenditure', '/settings'];
-      return !adminOnlyPrefixes.some((prefix) => item.href.startsWith(prefix));
-    }
-    return true;
-  });
+  const isReceptionist = profile?.role === 'receptionist';
+  const adminOnlyPrefixes = ['/staff', '/reports', '/expenditure', '/settings'];
+
+  const visibleSections = NAV_SECTIONS.map((section) => ({
+    ...section,
+    items: section.items.filter((item) =>
+      isReceptionist ? !adminOnlyPrefixes.some((prefix) => item.href.startsWith(prefix)) : true
+    ),
+  })).filter((section) => section.items.length > 0);
 
   return (
     <>
@@ -127,29 +149,29 @@ export default function Sidebar({ isOpen, onClose }: SidebarProps) {
       {isOpen && (
         <button
           aria-label="Close Sidebar Backdrop"
-          className="fixed inset-0 z-40 w-full h-full cursor-default bg-admin-bg-dark/80 backdrop-blur-sm md:hidden border-none"
+          className="fixed inset-0 z-40 w-full h-full cursor-default bg-admin-bg-dark/60 md:hidden border-none"
           onClick={onClose}
         />
       )}
 
-      {/* Sidebar Rail / Drawer: w-16 icon rail on md..lg (and 1280@125%=1024px), w-60 on xl+ unless collapsed */}
+      {/* Sidebar Rail / Drawer: w-16 icon rail on md..lg, w-60 on xl+ unless collapsed */}
       <aside
         ref={asideRef}
         role={isOpen ? 'dialog' : undefined}
         aria-modal={isOpen ? 'true' : undefined}
         aria-label="Navigation Sidebar"
         className={cn(
-          'fixed inset-y-0 left-0 z-50 bg-admin-sidebar-bg flex flex-col shrink-0 overflow-hidden border-r border-white/10 shadow-card transition-all duration-200 ease-in-out',
+          'fixed inset-y-0 left-0 z-50 bg-admin-sidebar-bg flex flex-col shrink-0 overflow-hidden border-r border-white/10 transition-[width,transform] duration-200 ease-out',
           'md:sticky md:top-0 md:h-screen md:translate-x-0',
           'w-60',
           desktopCollapsed ? 'md:w-16 xl:w-16' : 'md:w-16 xl:w-60',
           isOpen ? 'translate-x-0' : '-translate-x-full md:translate-x-0'
         )}
       >
-        {/* Brand Header */}
+        {/* Brand Header (matches 56px Topbar height) */}
         <div
           className={cn(
-            'h-16 flex items-center border-b border-white/10 shrink-0 px-3',
+            'h-14 flex items-center border-b border-white/10 shrink-0 px-3',
             desktopCollapsed ? 'justify-between xl:justify-center' : 'justify-between md:justify-center xl:justify-between'
           )}
         >
@@ -159,7 +181,7 @@ export default function Sidebar({ isOpen, onClose }: SidebarProps) {
               desktopCollapsed ? 'xl:hidden' : 'md:hidden xl:flex'
             )}
           >
-            <div className="w-8 h-8 rounded-lg bg-white/10 flex items-center justify-center shrink-0 overflow-hidden p-1 border border-white/10">
+            <div className="w-8 h-8 rounded-md bg-white/10 flex items-center justify-center shrink-0 overflow-hidden p-1 border border-white/10">
               <Image
                 src="/logo.webp"
                 alt="Digital Solution Logo"
@@ -168,7 +190,7 @@ export default function Sidebar({ isOpen, onClose }: SidebarProps) {
                 className="w-full h-full object-contain"
               />
             </div>
-            <span className="font-bold text-white tracking-wide text-sm truncate">
+            <span className="font-semibold text-white tracking-tight text-sm truncate">
               Digital Solution
             </span>
           </div>
@@ -176,7 +198,7 @@ export default function Sidebar({ isOpen, onClose }: SidebarProps) {
           {/* Rail logo icon when collapsed on md..lg */}
           <div
             className={cn(
-              'hidden w-8 h-8 rounded-lg bg-white/10 items-center justify-center shrink-0 overflow-hidden p-1 border border-white/10',
+              'hidden w-8 h-8 rounded-md bg-white/10 items-center justify-center shrink-0 overflow-hidden p-1 border border-white/10',
               desktopCollapsed ? 'md:flex xl:hidden' : 'md:flex xl:hidden'
             )}
           >
@@ -192,7 +214,7 @@ export default function Sidebar({ isOpen, onClose }: SidebarProps) {
           <button
             type="button"
             onClick={() => setDesktopCollapsed((prev) => !prev)}
-            className="hidden xl:inline-flex p-1.5 text-slate-300 hover:text-white rounded-lg hover:bg-white/10 transition-colors cursor-pointer shrink-0"
+            className="hidden xl:inline-flex min-w-[36px] min-h-[36px] items-center justify-center text-admin-sidebar-text hover:text-white rounded-md hover:bg-white/10 transition-colors cursor-pointer shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-admin-accent"
             title={desktopCollapsed ? 'Expand Sidebar' : 'Collapse Sidebar'}
             aria-label={desktopCollapsed ? 'Expand Sidebar' : 'Collapse Sidebar'}
           >
@@ -200,7 +222,8 @@ export default function Sidebar({ isOpen, onClose }: SidebarProps) {
           </button>
 
           <button
-            className="p-1.5 text-slate-300 hover:text-white md:hidden rounded-lg hover:bg-white/10 transition-colors"
+            type="button"
+            className="min-w-[44px] min-h-[44px] flex items-center justify-center text-admin-sidebar-text hover:text-white md:hidden rounded-md hover:bg-white/10 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-admin-accent"
             onClick={onClose}
             aria-label="Close Sidebar"
           >
@@ -209,60 +232,75 @@ export default function Sidebar({ isOpen, onClose }: SidebarProps) {
         </div>
 
         {/* Navigation Links */}
-        <nav className="flex-1 py-3 px-2 space-y-0.5 overflow-y-auto custom-scrollbar overscroll-contain">
-          {filteredNavItems.map((item) => {
-            const isActive =
-              pathname === item.href || (item.href !== '/' && pathname.startsWith(item.href));
-            const Icon = item.icon;
-
-            return (
-              <Link
-                key={item.href}
-                href={item.href}
-                title={item.label}
-                aria-label={item.label}
-                onClick={() => {
-                  if (typeof window !== 'undefined' && window.innerWidth < 768 && onClose) {
-                    onClose();
-                  }
-                }}
+        <nav className="flex-1 py-3 px-2 space-y-4 overflow-y-auto custom-scrollbar overscroll-contain">
+          {visibleSections.map((section) => (
+            <div key={section.title} className="space-y-0.5">
+              <div
                 className={cn(
-                  'flex items-center gap-3 px-2.5 py-2 rounded-lg transition-all duration-150 ease-in-out text-sm font-medium border-l-4',
-                  desktopCollapsed ? 'md:justify-center md:px-0 md:border-l-0' : 'md:justify-center md:px-0 md:border-l-0 xl:justify-start xl:px-2.5 xl:border-l-4',
-                  isActive
-                    ? 'bg-admin-sidebar-active-bg text-admin-sidebar-active border-admin-sidebar-accent-border shadow-sm'
-                    : 'text-slate-300 border-transparent hover:bg-white/10 hover:text-white'
+                  'px-2.5 pb-1 text-[11px] font-semibold uppercase tracking-wider text-slate-400',
+                  desktopCollapsed ? 'md:hidden' : 'md:hidden xl:block'
                 )}
               >
-                <Icon
-                  size={18}
-                  className={cn(
-                    'transition-colors duration-150 shrink-0',
-                    isActive ? 'text-admin-accent' : 'text-slate-400'
-                  )}
-                />
-                <span
-                  className={cn(
-                    'truncate',
-                    desktopCollapsed ? 'md:hidden' : 'md:hidden xl:inline'
-                  )}
-                >
-                  {item.label}
-                </span>
-              </Link>
-            );
-          })}
+                {section.title}
+              </div>
+              {section.items.map((item) => {
+                const isActive =
+                  pathname === item.href || (item.href !== '/' && pathname.startsWith(item.href));
+                const Icon = item.icon;
+
+                return (
+                  <Link
+                    key={item.href}
+                    href={item.href}
+                    title={item.label}
+                    aria-label={item.label}
+                    aria-current={isActive ? 'page' : undefined}
+                    onClick={() => {
+                      if (typeof window !== 'undefined' && window.innerWidth < 768 && onClose) {
+                        onClose();
+                      }
+                    }}
+                    className={cn(
+                      'flex items-center gap-3 min-h-[44px] xl:min-h-[38px] px-2.5 py-2 rounded-md transition-colors duration-150 text-sm font-medium border-l-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-admin-accent',
+                      desktopCollapsed
+                        ? 'md:justify-center md:px-0 md:border-l-0'
+                        : 'md:justify-center md:px-0 md:border-l-0 xl:justify-start xl:px-2.5 xl:border-l-2',
+                      isActive
+                        ? 'bg-admin-sidebar-active-bg text-admin-sidebar-active border-admin-sidebar-accent-border font-semibold'
+                        : 'text-admin-sidebar-text border-transparent hover:bg-white/10 hover:text-white'
+                    )}
+                  >
+                    <Icon
+                      size={18}
+                      className={cn(
+                        'transition-colors duration-150 shrink-0',
+                        isActive ? 'text-indigo-300' : 'text-slate-400'
+                      )}
+                    />
+                    <span
+                      className={cn(
+                        'truncate',
+                        desktopCollapsed ? 'md:hidden' : 'md:hidden xl:inline'
+                      )}
+                    >
+                      {item.label}
+                    </span>
+                  </Link>
+                );
+              })}
+            </div>
+          ))}
         </nav>
 
         {/* User Footer */}
         <div
           className={cn(
-            'p-3 border-t border-white/10 shrink-0 flex items-center gap-2.5 bg-black/10',
+            'p-3 border-t border-white/10 shrink-0 flex items-center gap-2.5 bg-black/15',
             desktopCollapsed ? 'md:justify-center' : 'md:justify-center xl:justify-start'
           )}
         >
           <div
-            className="w-8 h-8 rounded-full bg-admin-accent/20 text-indigo-300 flex items-center justify-center font-bold shrink-0 border border-admin-accent/30 text-xs"
+            className="w-8 h-8 rounded-full bg-admin-sidebar-active-bg text-white flex items-center justify-center font-semibold shrink-0 border border-white/20 text-xs"
             title={profile?.name || 'Admin User'}
           >
             {profile?.name ? profile.name.charAt(0).toUpperCase() : 'A'}
@@ -276,7 +314,7 @@ export default function Sidebar({ isOpen, onClose }: SidebarProps) {
             <p className="text-xs font-semibold text-white truncate leading-tight">
               {profile?.name || 'Admin User'}
             </p>
-            <p className="text-[11px] text-slate-400 capitalize truncate">
+            <p className="text-[11px] text-admin-sidebar-text capitalize truncate">
               {profile?.role || 'Admin'}
             </p>
           </div>
