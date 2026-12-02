@@ -28,6 +28,8 @@ import { Badge } from "@/components/common/Badge";
 import { Modal } from "@/components/common/Modal";
 import { Input } from "@/components/common/Input";
 import { Select } from "@/components/common/Select";
+import { Pagination } from "@/components/common/Pagination";
+import { buildMoneyReceiptHtml } from "@/utils/receiptHtml";
 import { Textarea } from "@/components/common/Textarea";
 import { ErrorState } from "@/components/common/ErrorState";
 import { EmptyState } from "@/components/common/EmptyState";
@@ -161,6 +163,8 @@ export default function PendingPaymentsPage() {
   const [expandedKeys, setExpandedKeys] = useState<Set<string>>(new Set());
   const [searchQuery, setSearchQuery] = useState("");
   const debouncedSearchQuery = useDebounceValue(searchQuery, 300);
+  const [currentPage, setCurrentPage] = useState(1);
+  const PAGE_SIZE = 15;
 
   // Record Payment Modal State
   const [activePaymentInvoice, setActivePaymentInvoice] = useState<{
@@ -254,6 +258,16 @@ export default function PendingPaymentsPage() {
       return matchCustomer || matchInvoice;
     });
   }, [customerGroups, debouncedSearchQuery]);
+
+  useEffect(() => {
+    setCurrentPage(1);
+  }, [debouncedSearchQuery]);
+
+  const totalPages = Math.max(1, Math.ceil(filteredGroups.length / PAGE_SIZE));
+  const paginatedGroups = useMemo(() => {
+    const start = (currentPage - 1) * PAGE_SIZE;
+    return filteredGroups.slice(start, start + PAGE_SIZE);
+  }, [filteredGroups, currentPage]);
 
   const summary = useMemo(() => {
     let customerCount = filteredGroups.length;
@@ -505,7 +519,7 @@ export default function PendingPaymentsPage() {
         />
       ) : (
         <div className="space-y-4">
-          {filteredGroups.map(group => (
+          {paginatedGroups.map(group => (
             <CustomerPendingGroupCard
               key={group.key}
               group={group}
@@ -516,6 +530,17 @@ export default function PendingPaymentsPage() {
               onRecordPayment={openRecordPaymentModal}
             />
           ))}
+          {filteredGroups.length > PAGE_SIZE && (
+            <div className="bg-admin-bg-surface border border-admin-border rounded-lg overflow-hidden">
+              <Pagination
+                currentPage={currentPage}
+                totalPages={totalPages}
+                totalItems={filteredGroups.length}
+                pageSize={PAGE_SIZE}
+                onPageChange={setCurrentPage}
+              />
+            </div>
+          )}
         </div>
       )}
 
@@ -552,14 +577,16 @@ const CustomerPendingGroupCard = React.memo(function CustomerPendingGroupCard({
   onRecordPayment,
 }: CustomerPendingGroupCardProps) {
   return (
-    <div className="border border-admin-border rounded-xl bg-admin-bg-surface overflow-hidden shadow-xs transition-shadow hover:shadow-sm">
+    <div className="border border-admin-border rounded-xl bg-admin-bg-surface overflow-hidden">
       {/* Customer Group Header */}
-      <div 
-        onClick={() => onToggleExpand(group.key)}
-        className="p-4 flex flex-col md:flex-row items-start md:items-center justify-between gap-4 cursor-pointer hover:bg-admin-bg-hover transition-colors select-none"
-      >
-        <div className="flex items-center gap-3 min-w-0">
-          <div className="w-10 h-10 rounded-full bg-admin-accent/10 border border-admin-accent/20 text-admin-accent flex items-center justify-center font-bold text-sm shrink-0">
+      <div className="p-4 flex flex-col md:flex-row items-start md:items-center justify-between gap-4 hover:bg-admin-bg-subtle/60 transition-colors">
+        <button
+          type="button"
+          onClick={() => onToggleExpand(group.key)}
+          aria-expanded={isExpanded}
+          className="flex items-center gap-3 min-w-0 flex-1 text-left cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-admin-accent rounded-md"
+        >
+          <div className="w-10 h-10 rounded-full bg-admin-accent-subtle border border-admin-border text-admin-accent-text flex items-center justify-center font-bold text-sm shrink-0">
             {group.customerName.charAt(0).toUpperCase()}
           </div>
           <div className="min-w-0">
@@ -567,41 +594,44 @@ const CustomerPendingGroupCard = React.memo(function CustomerPendingGroupCard({
               <h3 className="font-bold text-admin-text-primary text-base leading-tight truncate">
                 {group.customerName}
               </h3>
-              <Badge variant="neutral">
+              <Badge variant="neutral" className="tabular-nums">
                 {group.invoices.length} {group.invoices.length === 1 ? 'invoice' : 'invoices'}
               </Badge>
             </div>
-            <p className="text-xs text-admin-text-muted mt-0.5 font-mono">
+            <p className="text-xs text-admin-text-secondary mt-0.5 font-mono">
               {group.customerContact || 'No contact on file'}
             </p>
           </div>
-        </div>
+        </button>
 
         {/* Right side: Combined total balance & Actions */}
         <div className="flex items-center justify-between md:justify-end gap-3 w-full md:w-auto pt-2 md:pt-0 border-t md:border-t-0 border-admin-border">
           <div className="text-left md:text-right">
-            <div className="text-xs text-admin-text-muted font-medium uppercase tracking-wider">
+            <div className="text-xs text-admin-text-secondary font-medium uppercase tracking-wider">
               Total Outstanding
             </div>
-            <div className="text-lg font-black text-rose-600 font-mono">
+            <div className="text-lg font-bold text-admin-urgent-fg font-mono tabular-nums">
               {formatCurrency(group.totalPendingBalance)}
             </div>
           </div>
 
-          <div className="flex items-center gap-2" onClick={(e) => e.stopPropagation()}>
+          <div className="flex items-center gap-2">
             <Button
               variant="outline"
               size="sm"
               onClick={() => onOpenLedger(group)}
-              className="h-8 text-xs text-indigo-700 bg-indigo-50 border-indigo-200 hover:bg-indigo-100"
+              className="text-xs text-admin-accent-text bg-admin-accent-subtle border-admin-border hover:bg-admin-bg-hover"
               leftIcon={<ExternalLink size={12} />}
             >
               View Ledger
             </Button>
 
             <button
+              type="button"
               onClick={() => onToggleExpand(group.key)}
-              className="p-1.5 rounded-lg text-admin-text-muted hover:text-admin-text-primary hover:bg-admin-bg-subtle transition-colors"
+              aria-expanded={isExpanded}
+              aria-label={isExpanded ? `Collapse ${group.customerName}` : `Expand ${group.customerName}`}
+              className="min-w-[44px] min-h-[44px] sm:min-w-[36px] sm:min-h-[36px] flex items-center justify-center rounded-md text-admin-text-secondary hover:text-admin-text-primary hover:bg-admin-bg-subtle transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-admin-accent"
               title={isExpanded ? "Collapse" : "Expand"}
             >
               {isExpanded ? <ChevronUp size={18} /> : <ChevronDown size={18} />}
@@ -612,7 +642,7 @@ const CustomerPendingGroupCard = React.memo(function CustomerPendingGroupCard({
 
       {/* Expanded Customer Invoices Table */}
       {isExpanded && (
-        <div className="border-t border-admin-border bg-slate-50/40 p-3 sm:p-4 min-w-0">
+        <div className="border-t border-admin-border bg-admin-bg-subtle p-3 sm:p-4 min-w-0">
           <DataTable<PendingInvoiceItem>
             data={group.invoices}
             keyExtractor={(inv) => inv.id}
@@ -627,10 +657,10 @@ const CustomerPendingGroupCard = React.memo(function CustomerPendingGroupCard({
                     <div className="font-mono font-bold text-admin-text-primary truncate" title={inv.reference}>
                       {inv.reference}
                     </div>
-                    <div className="flex items-center gap-1.5 mt-0.5 text-[11px] text-admin-text-muted">
+                    <div className="flex items-center gap-1.5 mt-0.5 text-[11px] text-admin-text-secondary">
                       <span
-                        className={`inline-block px-1.5 py-0.2 rounded font-semibold ${
-                          inv.type === 'Job' ? 'bg-blue-50 text-blue-700' : 'bg-emerald-50 text-emerald-700'
+                        className={`inline-block px-1.5 py-0.5 rounded font-semibold ${
+                          inv.type === 'Job' ? 'bg-admin-progress-bg text-admin-progress-text' : 'bg-admin-completed-bg text-admin-completed-text'
                         }`}
                       >
                         {inv.type}
@@ -647,7 +677,7 @@ const CustomerPendingGroupCard = React.memo(function CustomerPendingGroupCard({
                 align: 'right',
                 hideBelow: 'lg',
                 cell: (inv) => (
-                  <span className="font-mono text-admin-text-secondary">
+                  <span className="font-mono text-admin-text-secondary tabular-nums">
                     {formatCurrency(inv.grand_total)}
                   </span>
                 ),
@@ -659,7 +689,7 @@ const CustomerPendingGroupCard = React.memo(function CustomerPendingGroupCard({
                 align: 'right',
                 hideBelow: 'xl',
                 cell: (inv) => (
-                  <span className="font-mono text-emerald-700 font-semibold">
+                  <span className="font-mono text-admin-completed-text font-semibold tabular-nums">
                     {formatCurrency(inv.amount_paid)}
                   </span>
                 ),
@@ -671,8 +701,8 @@ const CustomerPendingGroupCard = React.memo(function CustomerPendingGroupCard({
                 align: 'right',
                 cell: (inv) => (
                   <div className="min-w-0">
-                    <div className="font-mono font-bold text-rose-600">{formatCurrency(inv.balance)}</div>
-                    <div className="text-[10px] text-admin-text-muted lg:hidden">
+                    <div className="font-mono font-bold text-admin-urgent-fg tabular-nums">{formatCurrency(inv.balance)}</div>
+                    <div className="text-[10px] text-admin-text-secondary lg:hidden tabular-nums">
                       of {formatCurrency(inv.grand_total)}
                     </div>
                   </div>
@@ -690,7 +720,7 @@ const CustomerPendingGroupCard = React.memo(function CustomerPendingGroupCard({
                         variant="ghost"
                         size="sm"
                         onClick={() => onSendWhatsApp(inv, group.customerName, group.customerContact)}
-                        className="h-7 px-2 text-xs text-admin-text-secondary"
+                        className="px-2.5 text-xs text-admin-text-secondary"
                         leftIcon={<MessageCircle size={13} />}
                       >
                         Notify
@@ -700,7 +730,7 @@ const CustomerPendingGroupCard = React.memo(function CustomerPendingGroupCard({
                       variant="outline"
                       size="sm"
                       onClick={() => onRecordPayment(inv, group.customerName, group.customerContact)}
-                      className="h-7 px-2 text-xs text-emerald-700 border-emerald-300 bg-emerald-50 hover:bg-emerald-100"
+                      className="px-2.5 text-xs text-admin-completed-text border-admin-completed-border bg-admin-completed-bg/50 hover:bg-admin-completed-bg"
                       leftIcon={<Plus size={13} />}
                     >
                       Pay
@@ -714,20 +744,20 @@ const CustomerPendingGroupCard = React.memo(function CustomerPendingGroupCard({
                 <div className="flex items-start justify-between gap-2 min-w-0">
                   <div className="min-w-0">
                     <p className="font-mono font-bold text-xs text-admin-text-primary truncate">{inv.reference}</p>
-                    <p className="text-xs text-admin-text-muted">{inv.type} · {formatDate(inv.created_at)}</p>
+                    <p className="text-xs text-admin-text-secondary">{inv.type} · {formatDate(inv.created_at)}</p>
                   </div>
                   <div className="text-right shrink-0">
-                    <p className="font-mono font-bold text-sm text-rose-600">{formatCurrency(inv.balance)}</p>
-                    <p className="text-[11px] text-admin-text-muted">of {formatCurrency(inv.grand_total)}</p>
+                    <p className="font-mono font-bold text-sm text-admin-urgent-fg tabular-nums">{formatCurrency(inv.balance)}</p>
+                    <p className="text-[11px] text-admin-text-secondary tabular-nums">of {formatCurrency(inv.grand_total)}</p>
                   </div>
                 </div>
-                <div className="flex flex-wrap items-center justify-end gap-1.5 pt-1 border-t border-admin-border/60">
+                <div className="flex flex-wrap items-center justify-end gap-2 pt-2 border-t border-admin-border">
                   {group.customerContact && (
                     <Button
                       variant="ghost"
                       size="sm"
                       onClick={() => onSendWhatsApp(inv, group.customerName, group.customerContact)}
-                      className="h-7 px-2 text-xs text-admin-text-secondary"
+                      className="px-2.5 text-xs text-admin-text-secondary"
                       leftIcon={<MessageCircle size={13} />}
                     >
                       Notify
@@ -737,7 +767,7 @@ const CustomerPendingGroupCard = React.memo(function CustomerPendingGroupCard({
                     variant="outline"
                     size="sm"
                     onClick={() => onRecordPayment(inv, group.customerName, group.customerContact)}
-                    className="h-7 px-2.5 text-xs text-emerald-700 border-emerald-300 bg-emerald-50 hover:bg-emerald-100"
+                    className="px-3 text-xs text-admin-completed-text border-admin-completed-border bg-admin-completed-bg/50 hover:bg-admin-completed-bg"
                     leftIcon={<Plus size={13} />}
                   >
                     Record Payment
@@ -769,108 +799,15 @@ function printMoneyReceipt(
   paymentRef: string, 
   paymentNotes: string
 ) {
-  const receiptHtml = `
-    <html>
-    <head>
-      <title>Money Receipt - ${activeInvoice.invoice.reference}</title>
-      <style>
-        body { font-family: 'Arial', sans-serif; padding: 40px; color: #111827; }
-        .receipt-container { max-width: 600px; margin: 0 auto; border: 1px solid #e5e7eb; padding: 30px; border-radius: 8px; }
-        .header { text-align: center; margin-bottom: 30px; border-bottom: 2px solid #e5e7eb; padding-bottom: 20px; }
-        .title { font-size: 24px; font-weight: bold; margin: 0; letter-spacing: 2px; text-transform: uppercase; }
-        .subtitle { font-size: 14px; color: #6b7280; margin-top: 5px; }
-        .details-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 15px; margin-bottom: 30px; }
-        .detail-item { font-size: 14px; }
-        .detail-label { color: #6b7280; font-size: 12px; text-transform: uppercase; }
-        .detail-value { font-weight: bold; margin-top: 2px; font-size: 15px; }
-        .amount-box { background: #f3f4f6; padding: 20px; border-radius: 8px; text-align: center; margin-bottom: 30px; }
-        .amount-title { font-size: 14px; color: #4b5563; text-transform: uppercase; letter-spacing: 1px; margin-bottom: 5px; }
-        .amount-value { font-size: 32px; font-weight: bold; color: #059669; }
-        .summary-box { border-top: 1px dashed #d1d5db; padding-top: 20px; font-size: 14px; }
-        .summary-row { display: flex; justify-content: space-between; margin-bottom: 8px; padding-bottom: 8px; border-bottom: 1px solid #f3f4f6; }
-        .summary-row:last-child { border-bottom: none; }
-        .summary-row.total { font-weight: bold; font-size: 16px; border-top: 1px solid #000; padding-top: 8px; }
-        .footer { text-align: center; margin-top: 40px; font-size: 12px; color: #9ca3af; }
-        .signature { margin-top: 50px; display: flex; justify-content: space-between; }
-        .sig-line { width: 150px; border-top: 1px solid #000; text-align: center; padding-top: 5px; font-size: 12px; }
-        @media print {
-          body { padding: 0; }
-          .receipt-container { border: none; }
-        }
-      </style>
-    </head>
-    <body>
-      <div class="receipt-container">
-        <div class="header">
-          <h1 class="title">MONEY RECEIPT</h1>
-          <div class="subtitle">Digital Solution - Repair & Service</div>
-        </div>
-
-        <div class="details-grid">
-          <div class="detail-item">
-            <div class="detail-label">Receipt No</div>
-            <div class="detail-value">RCPT-${Math.floor(Date.now() / 1000)}</div>
-          </div>
-          <div class="detail-item">
-            <div class="detail-label">Date</div>
-            <div class="detail-value">${new Date().toLocaleString('en-IN')}</div>
-          </div>
-          <div class="detail-item">
-            <div class="detail-label">Customer Name</div>
-            <div class="detail-value">${activeInvoice.customerName}</div>
-          </div>
-          <div class="detail-item">
-            <div class="detail-label">Phone</div>
-            <div class="detail-value">${activeInvoice.customerContact || 'N/A'}</div>
-          </div>
-          <div class="detail-item">
-            <div class="detail-label">Reference (Invoice)</div>
-            <div class="detail-value">${activeInvoice.invoice.reference}</div>
-          </div>
-          <div class="detail-item">
-            <div class="detail-label">Payment Mode</div>
-            <div class="detail-value">${paymentMethod} ${paymentRef ? '(' + paymentRef + ')' : ''}</div>
-          </div>
-        </div>
-
-        <div class="amount-box">
-          <div class="amount-title">Amount Received</div>
-          <div class="amount-value">₹${paymentAmount.toFixed(2)}</div>
-        </div>
-
-        <div class="summary-box">
-          <div class="summary-row">
-            <span>Total Bill Amount:</span>
-            <span>₹${activeInvoice.invoice.grand_total.toFixed(2)}</span>
-          </div>
-          <div class="summary-row">
-            <span>Previously Paid:</span>
-            <span>₹${activeInvoice.invoice.amount_paid.toFixed(2)}</span>
-          </div>
-          <div class="summary-row">
-            <span>Payment Received:</span>
-            <span style="color: #059669; font-weight: bold;">₹${paymentAmount.toFixed(2)}</span>
-          </div>
-          <div class="summary-row total">
-            <span>Remaining Balance:</span>
-            <span style="color: #e11d48;">₹${Math.max(0, activeInvoice.invoice.balance - paymentAmount).toFixed(2)}</span>
-          </div>
-        </div>
-        
-        ${paymentNotes ? '<div style="margin-top: 20px; font-size: 13px; color: #4b5563;"><strong>Notes:</strong> ' + paymentNotes + '</div>' : ''}
-
-        <div class="signature">
-          <div class="sig-line">Customer Signature</div>
-          <div class="sig-line">Authorized Signatory</div>
-        </div>
-
-        <div class="footer">
-          This is a computer-generated receipt and does not require a physical signature.
-        </div>
-      </div>
-    </body>
-    </html>
-  `;
+  const receiptHtml = buildMoneyReceiptHtml(
+    activeInvoice.invoice,
+    activeInvoice.customerName,
+    activeInvoice.customerContact,
+    paymentAmount,
+    paymentMethod,
+    paymentRef,
+    paymentNotes
+  );
 
   let iframe = document.getElementById('money-receipt-print-frame') as HTMLIFrameElement;
   if (!iframe) {

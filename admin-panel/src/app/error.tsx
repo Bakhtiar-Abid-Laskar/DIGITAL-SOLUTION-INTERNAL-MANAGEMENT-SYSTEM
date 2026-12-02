@@ -17,12 +17,12 @@ export default function ErrorBoundary({
 
   return (
     <div className="flex h-full flex-col items-center justify-center p-6 text-center space-y-4">
-      <h2 className="text-2xl font-bold text-red-600">Something went wrong!</h2>
-      <p className="text-gray-500 max-w-md">
-        An unexpected error occurred in the admin panel. Our team has been notified.
+      <h2 className="text-2xl font-bold text-admin-urgent-fg">Something went wrong</h2>
+      <p className="text-admin-text-secondary max-w-md text-sm">
+        An unexpected error occurred in the admin panel. Try again to reload this view.
       </p>
       {error.message && (
-        <div className="bg-gray-100 p-4 rounded-md text-left text-sm font-mono text-gray-700 break-words w-full max-w-lg">
+        <div className="bg-admin-bg-subtle border border-admin-border p-4 rounded-md text-left text-sm font-mono text-admin-text-primary break-words w-full max-w-lg">
           {error.message}
         </div>
       )}

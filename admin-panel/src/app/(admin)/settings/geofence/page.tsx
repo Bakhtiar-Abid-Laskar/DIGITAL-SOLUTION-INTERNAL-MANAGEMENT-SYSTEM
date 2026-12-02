@@ -298,30 +298,32 @@ export default function GeofenceSettingsPage() {
               </div>
             </div>
 
-            <div>
-              <p className="text-[11px] font-semibold uppercase tracking-wider text-admin-text-muted mb-2">
+            <fieldset>
+              <legend className="text-[11px] font-semibold uppercase tracking-wider text-admin-text-secondary mb-2">
                 Quick Presets
-              </p>
-              <div className="grid grid-cols-5 gap-1.5">
+              </legend>
+              <div className="grid grid-cols-5 gap-1.5" role="radiogroup" aria-label="Geofence radius quick presets">
                 {RADIUS_PRESETS.map((preset) => {
                   const selected = radius === preset.value;
                   return (
                     <button
                       key={preset.value}
                       type="button"
+                      role="radio"
+                      aria-checked={selected}
                       onClick={() => setRadius(preset.value)}
                       className={cn(
-                        'py-1.5 px-1 rounded-lg border text-center transition-colors cursor-pointer',
+                        'min-h-[44px] py-1.5 px-1 rounded-md border text-center transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-admin-accent',
                         selected
-                          ? 'bg-admin-accent text-white border-admin-accent shadow-xs'
-                          : 'bg-admin-bg-subtle text-admin-text-secondary border-admin-border hover:text-admin-text-primary hover:bg-admin-bg-hover/60'
+                          ? 'bg-admin-accent text-white border-admin-accent'
+                          : 'bg-admin-bg-subtle text-admin-text-secondary border-admin-border-control hover:text-admin-text-primary hover:bg-admin-bg-hover'
                       )}
                     >
-                      <div className="text-xs font-bold leading-tight">{preset.label}</div>
+                      <div className="text-xs font-bold leading-tight tabular-nums">{preset.label}</div>
                       <div
                         className={cn(
                           'text-[10px] leading-tight mt-0.5',
-                          selected ? 'text-white/85' : 'text-admin-text-muted'
+                          selected ? 'text-white/90' : 'text-admin-text-secondary'
                         )}
                       >
                         {preset.hint}
@@ -330,7 +332,7 @@ export default function GeofenceSettingsPage() {
                   );
                 })}
               </div>
-            </div>
+            </fieldset>
 
             {setting?.id && (
               <div className="pt-2 border-t border-admin-border flex items-center justify-between gap-3">
@@ -355,7 +357,7 @@ export default function GeofenceSettingsPage() {
         {/* Right Workspace: Map Picker */}
         <div className="xl:col-span-8 min-w-0">
           {loading ? (
-            <div className="h-[580px] w-full bg-admin-bg-surface border border-admin-border rounded-xl animate-pulse" />
+            <div className="h-[580px] w-full bg-admin-bg-surface border border-admin-border rounded-lg skeleton-pulse" />
           ) : (
             <GeofenceMap initialSetting={setting} onSave={handleSave} radius={radius} />
           )}

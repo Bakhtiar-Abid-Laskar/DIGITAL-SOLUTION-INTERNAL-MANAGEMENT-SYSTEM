@@ -291,15 +291,17 @@ export function StaffAttendanceDrawer({ staff, onClose }: StaffAttendanceDrawerP
                         <div className="flex items-center gap-1.5">
                           {record.checkInUrl && (
                             <button
+                              type="button"
                               onClick={() => setPreviewImage({ url: record.checkInUrl, label: `${staff.name} Check-In` })}
-                              className="w-8 h-8 rounded-md overflow-hidden border border-admin-border hover:opacity-80 transition-opacity cursor-pointer shadow-2xs"
+                              className="min-w-[44px] min-h-[44px] w-11 h-11 rounded-md overflow-hidden border border-admin-border-control hover:opacity-85 transition-opacity cursor-pointer"
                               title="View Check-In Selfie"
+                              aria-label="View Check-In Selfie"
                             >
                               <Image 
                                 src={record.checkInUrl} 
                                 alt="Check In" 
-                                width={32} 
-                                height={32} 
+                                width={44} 
+                                height={44} 
                                 className="w-full h-full object-cover" 
                                 unoptimized 
                               />
@@ -307,15 +309,17 @@ export function StaffAttendanceDrawer({ staff, onClose }: StaffAttendanceDrawerP
                           )}
                           {record.checkOutUrl && (
                             <button
+                              type="button"
                               onClick={() => setPreviewImage({ url: record.checkOutUrl, label: `${staff.name} Check-Out` })}
-                              className="w-8 h-8 rounded-md overflow-hidden border border-admin-border hover:opacity-80 transition-opacity cursor-pointer shadow-2xs"
+                              className="min-w-[44px] min-h-[44px] w-11 h-11 rounded-md overflow-hidden border border-admin-border-control hover:opacity-85 transition-opacity cursor-pointer"
                               title="View Check-Out Selfie"
+                              aria-label="View Check-Out Selfie"
                             >
                               <Image 
                                 src={record.checkOutUrl} 
                                 alt="Check Out" 
-                                width={32} 
-                                height={32} 
+                                width={44} 
+                                height={44} 
                                 className="w-full h-full object-cover" 
                                 unoptimized 
                               />

@@ -4,13 +4,14 @@ import { useEffect, useState, useCallback } from "react";
 import Image from "next/image";
 import { supabase } from "@/lib/supabase";
 import { Attendance, getSignedUrlCached, useDebounceValue } from '@repairshop/shared';
-import { CalendarDays, MapPin, Clock, Image as ImageIcon, Download, X } from "lucide-react";
+import { CalendarDays, MapPin, Clock, Image as ImageIcon, Download } from "lucide-react";
 import { PageHeader } from "@/components/common/PageHeader";
 import { SearchFilterBar } from "@/components/common/SearchFilterBar";
 import { Card } from "@/components/common/Card";
 import { Select } from "@/components/common/Select";
 import { Badge } from "@/components/common/Badge";
 import { Button } from "@/components/common/Button";
+import { Modal } from "@/components/common/Modal";
 import { useToast } from "@/components/common/ToastProvider";
 import { DataTable, DataTableColumn } from "@/components/common/DataTable";
 import { EmptyState } from "@/components/common/EmptyState";
@@ -209,9 +210,11 @@ export default function AttendancePage() {
     }
     return (
       <button
+        type="button"
         onClick={() => setPreviewImage({ url, label: alt })}
-        className="relative w-10 h-10 rounded-md overflow-hidden border border-admin-border hover:opacity-80 transition-opacity cursor-pointer shadow-xs group"
+        className="relative w-11 h-11 rounded-md overflow-hidden border border-admin-border-control hover:opacity-85 transition-opacity cursor-pointer group focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-admin-accent"
         title={`View ${alt} selfie`}
+        aria-label={`View ${alt} selfie`}
       >
         <Image 
           src={url} 
@@ -230,9 +233,9 @@ export default function AttendancePage() {
 
   const renderAttendanceActions = (record: AttendanceRecord) =>
     record.review_status === 'pending' ? (
-      <div className="flex flex-wrap justify-end gap-1">
-        <Button size="sm" variant="primary" className="h-7 text-xs px-2" onClick={() => handleReviewAction(record.id, 'approved')}>Allow</Button>
-        <Button size="sm" variant="danger" className="h-7 text-xs px-2" onClick={() => handleReviewAction(record.id, 'rejected')}>Deny</Button>
+      <div className="flex flex-wrap justify-end gap-1.5">
+        <Button size="sm" variant="primary" className="text-xs px-2.5" onClick={() => handleReviewAction(record.id, 'approved')}>Allow</Button>
+        <Button size="sm" variant="danger" className="text-xs px-2.5" onClick={() => handleReviewAction(record.id, 'rejected')}>Deny</Button>
       </div>
     ) : (
       <div className="flex flex-col items-end gap-1">
@@ -483,37 +486,25 @@ export default function AttendancePage() {
       />
 
       {/* Image Preview Modal */}
-      {previewImage && (
-        <div
-          className="fixed inset-0 z-[9999] bg-black/80 flex items-center justify-center p-4"
-          onClick={() => setPreviewImage(null)}
-        >
-          <div
-            className="relative max-w-2xl w-full bg-admin-surface rounded-xl overflow-hidden shadow-2xl"
-            onClick={e => e.stopPropagation()}
-          >
-            <div className="flex items-center justify-between px-5 py-3 border-b border-admin-border">
-              <p className="font-semibold text-admin-text-primary">{previewImage.label} Selfie</p>
-              <button
-                onClick={() => setPreviewImage(null)}
-                className="p-1 rounded-md hover:bg-admin-bg-subtle transition-colors text-admin-text-muted hover:text-admin-text-primary cursor-pointer"
-              >
-                <X size={18} />
-              </button>
-            </div>
-            <div className="bg-black flex items-center justify-center p-2">
-              <Image
-                src={previewImage.url.replace('sz=w400', 'sz=w1200')}
-                alt={previewImage.label}
-                width={800}
-                height={600}
-                className="max-w-full max-h-[75vh] object-contain w-auto h-auto"
-                unoptimized
-              />
-            </div>
+      <Modal
+        isOpen={Boolean(previewImage)}
+        onClose={() => setPreviewImage(null)}
+        title={previewImage ? `${previewImage.label} Selfie` : 'Selfie Preview'}
+        size="2xl"
+      >
+        {previewImage && (
+          <div className="bg-admin-bg-dark rounded-lg flex items-center justify-center p-2">
+            <Image
+              src={previewImage.url.replace('sz=w400', 'sz=w1200')}
+              alt={previewImage.label}
+              width={800}
+              height={600}
+              className="max-w-full max-h-[70vh] object-contain w-auto h-auto rounded"
+              unoptimized
+            />
           </div>
-        </div>
-      )}
+        )}
+      </Modal>
 
       {/* Staff Drawer */}
       {selectedStaff && (

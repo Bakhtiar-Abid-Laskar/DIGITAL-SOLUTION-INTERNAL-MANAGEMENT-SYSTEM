@@ -33,9 +33,9 @@ interface Props {
 // Helpers
 // ---------------------------------------------------------------------------
 const statusIcon = (s: RunStatus) => {
-  if (s === 'paid')    return <CheckCircle2 size={14} style={{ flexShrink: 0, color: 'var(--color-admin-success, #16a34a)' }} />;
-  if (s === 'draft')   return <Clock size={14} style={{ flexShrink: 0, color: 'var(--color-admin-warning, #ca8a04)' }} />;
-  return <AlertTriangle size={14} style={{ flexShrink: 0, color: 'var(--color-admin-danger, #dc2626)' }} />;
+  if (s === 'paid')    return <CheckCircle2 size={14} style={{ flexShrink: 0, color: 'var(--color-admin-completed-text)' }} />;
+  if (s === 'draft')   return <Clock size={14} style={{ flexShrink: 0, color: 'var(--color-admin-waiting-text)' }} />;
+  return <AlertTriangle size={14} style={{ flexShrink: 0, color: 'var(--color-admin-urgent-fg)' }} />;
 };
 
 const statusLabel: Record<RunStatus, string> = {
@@ -45,9 +45,9 @@ const statusLabel: Record<RunStatus, string> = {
 };
 
 const statusColor: Record<RunStatus, { bg: string; fg: string }> = {
-  missing: { bg: 'var(--color-admin-danger-bg, #fee2e2)',  fg: 'var(--color-admin-danger,   #dc2626)' },
-  draft:   { bg: 'var(--color-admin-warning-bg, #fef9c3)', fg: 'var(--color-admin-warning,  #ca8a04)' },
-  paid:    { bg: 'var(--color-admin-success-bg, #dcfce7)', fg: 'var(--color-admin-success,  #16a34a)' },
+  missing: { bg: 'var(--color-admin-urgent-bg)',  fg: 'var(--color-admin-urgent-fg)' },
+  draft:   { bg: 'var(--color-admin-waiting-bg)', fg: 'var(--color-admin-waiting-text)' },
+  paid:    { bg: 'var(--color-admin-completed-bg)', fg: 'var(--color-admin-completed-text)' },
 };
 
 function currentMonthDefault() {

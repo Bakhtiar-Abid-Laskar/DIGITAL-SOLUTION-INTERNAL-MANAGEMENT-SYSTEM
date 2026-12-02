@@ -423,7 +423,7 @@ export default function JobsPage() {
             <button
               type="button"
               onClick={(e) => openReassign(e, job)}
-              className="text-[11px] text-admin-accent hover:underline font-semibold cursor-pointer"
+              className="text-xs text-admin-accent-text hover:underline font-semibold cursor-pointer min-h-[32px] inline-flex items-center"
             >
               Reassign
             </button>
@@ -457,7 +457,7 @@ export default function JobsPage() {
       width: 'w-[14%]',
       align: 'right',
       cell: (job) => (
-        <div className="flex flex-wrap items-center justify-end gap-1">
+        <div className="flex flex-wrap items-center justify-end gap-2">
           {canMarkJobDelivered(role, job.status) && (
             <Button
               size="sm"
@@ -465,7 +465,7 @@ export default function JobsPage() {
               isLoading={checkingDeliverId === job.id}
               disabled={checkingDeliverId === job.id}
               leftIcon={<CheckCircle2 size={13} />}
-              className="bg-emerald-600 hover:bg-emerald-700 text-white border-transparent px-2 h-8 text-xs"
+              className="bg-admin-success hover:bg-admin-completed-text text-white border-transparent px-2.5 text-xs"
               title="Mark as Delivered"
             >
               Deliver
@@ -474,7 +474,7 @@ export default function JobsPage() {
           <Button
             variant="ghost"
             size="sm"
-            className="h-8 px-2 text-xs"
+            className="px-2.5 text-xs"
             onClick={(e) => { e.stopPropagation(); openJobDetail(job); }}
           >
             View
@@ -518,14 +518,14 @@ export default function JobsPage() {
               placeholder="Search code, customer, contact..." 
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
-              className="pl-9 pr-8 h-10 text-sm"
+              className="pl-9 pr-11 text-sm"
               aria-label="Search jobs"
             />
             {searchQuery.length > 0 && (
               <button
                 type="button"
                 onClick={() => setSearchQuery('')}
-                className="absolute right-2.5 top-1/2 -translate-y-1/2 text-admin-text-muted hover:text-admin-text-primary p-0.5 rounded transition-colors"
+                className="absolute right-0.5 top-1/2 -translate-y-1/2 min-w-[40px] min-h-[40px] flex items-center justify-center text-admin-text-muted hover:text-admin-text-primary rounded-md hover:bg-admin-bg-hover transition-colors cursor-pointer"
                 aria-label="Clear search"
               >
                 <X size={14} />
@@ -534,32 +534,34 @@ export default function JobsPage() {
           </div>
 
           {/* Quick Filter Presets */}
-          <div className="flex flex-wrap items-center gap-1.5 text-xs">
+          <div className="flex flex-wrap items-center gap-2 text-xs">
             <span className="text-admin-text-muted mr-1 font-medium hidden sm:inline">Presets:</span>
             <button
               type="button"
               onClick={() => setPriorityFilter(priorityFilter === 'Urgent' ? 'All' : 'Urgent')}
+              aria-pressed={priorityFilter === 'Urgent'}
               className={cn(
-                "px-2.5 py-1.5 rounded-md font-semibold transition-colors flex items-center gap-1 border",
+                "min-h-[44px] sm:min-h-[34px] px-3 py-1.5 rounded-md font-semibold transition-colors flex items-center gap-1.5 border cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-admin-accent",
                 priorityFilter === 'Urgent'
-                  ? "bg-admin-urgent-bg text-admin-urgent-fg border-admin-urgent-fg/30"
+                  ? "bg-admin-urgent-bg text-admin-urgent-fg border-admin-urgent-border"
                   : "bg-admin-bg-subtle text-admin-text-secondary border-admin-border hover:text-admin-text-primary"
               )}
             >
-              <Flame size={12} className={priorityFilter === 'Urgent' ? 'text-admin-urgent-fg' : 'text-amber-500'} />
+              <Flame size={12} className={priorityFilter === 'Urgent' ? 'text-admin-urgent-fg' : 'text-admin-waiting-text'} />
               <span>Urgent</span>
             </button>
             <button
               type="button"
               onClick={() => setStatusFilter(statusFilter === 'Waiting for Materials' ? 'All' : 'Waiting for Materials')}
+              aria-pressed={statusFilter === 'Waiting for Materials'}
               className={cn(
-                "px-2.5 py-1.5 rounded-md font-semibold transition-colors flex items-center gap-1 border",
+                "min-h-[44px] sm:min-h-[34px] px-3 py-1.5 rounded-md font-semibold transition-colors flex items-center gap-1.5 border cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-admin-accent",
                 statusFilter === 'Waiting for Materials'
-                  ? "bg-admin-pending-bg text-admin-pending-fg border-admin-pending-fg/30"
+                  ? "bg-admin-waiting-bg text-admin-waiting-text border-admin-waiting-border"
                   : "bg-admin-bg-subtle text-admin-text-secondary border-admin-border hover:text-admin-text-primary"
               )}
             >
-              <Clock size={12} className={statusFilter === 'Waiting for Materials' ? 'text-admin-pending-fg' : 'text-amber-500'} />
+              <Clock size={12} className={statusFilter === 'Waiting for Materials' ? 'text-admin-waiting-text' : 'text-admin-waiting-text'} />
               <span>Waiting Parts</span>
             </button>
           </div>
@@ -570,12 +572,12 @@ export default function JobsPage() {
             size="sm" 
             onClick={() => setIsFilterExpanded(!isFilterExpanded)} 
             leftIcon={<SlidersHorizontal size={14} />} 
-            className="h-10 ml-auto"
+            className="ml-auto"
             aria-expanded={isFilterExpanded}
           >
             <span>Filters</span>
             {secondaryFilterCount > 0 && (
-              <span className="ml-1.5 px-1.5 py-0.5 rounded-full bg-admin-accent-dim text-admin-accent-text text-xs font-bold border border-admin-accent/20">
+              <span className="ml-1.5 px-1.5 py-0.5 rounded-full bg-admin-accent-subtle text-admin-accent-text text-xs font-bold border border-admin-border tabular-nums">
                 {secondaryFilterCount}
               </span>
             )}
@@ -585,7 +587,7 @@ export default function JobsPage() {
 
         {/* Collapsible Secondary Filter Drawer */}
         {isFilterExpanded && (
-          <div className="pt-3 border-t border-admin-border animate-fade-in">
+          <div className="pt-3 border-t border-admin-border">
             <div className="flex items-center justify-between mb-3">
               <span className="text-xs font-semibold uppercase tracking-wider text-admin-text-muted">
                 Secondary Filters
@@ -706,11 +708,11 @@ export default function JobsPage() {
                 <span className="truncate">
                   Tech: {getTechNamesLabel(job)} · {job.device_type || (job as { device_type_id?: string | null }).device_type_id || 'Device'}
                 </span>
-                <div className="flex items-center gap-1.5 shrink-0">
+                <div className="flex items-center gap-2 shrink-0">
                   <button
                     type="button"
                     onClick={(e) => openReassign(e, job)}
-                    className="text-xs text-admin-accent hover:underline font-semibold"
+                    className="min-h-[44px] px-2 text-xs text-admin-accent-text hover:underline font-semibold inline-flex items-center cursor-pointer"
                   >
                     Reassign
                   </button>
@@ -721,7 +723,7 @@ export default function JobsPage() {
                       isLoading={checkingDeliverId === job.id}
                       disabled={checkingDeliverId === job.id}
                       leftIcon={<CheckCircle2 size={13} />}
-                      className="bg-emerald-600 hover:bg-emerald-700 text-white border-transparent h-8 px-2.5 text-xs"
+                      className="bg-admin-success hover:bg-admin-completed-text text-white border-transparent px-3 text-xs"
                     >
                       Mark as Delivered
                     </Button>
@@ -760,7 +762,7 @@ export default function JobsPage() {
           title="Mark as Delivered"
           message={
             deliverConfirm.pendingBalance > 0
-              ? `⚠️ Payment Pending: ${formatCurrency(deliverConfirm.pendingBalance)} is still unpaid on ${deliverConfirm.job.job_code} (${deliverConfirm.job.customer_name}). You can still proceed — confirm marking this job as Delivered?`
+              ? `Payment Pending: ${formatCurrency(deliverConfirm.pendingBalance)} is still unpaid on ${deliverConfirm.job.job_code} (${deliverConfirm.job.customer_name}). Proceed with marking this job as Delivered?`
               : !deliverConfirm.hasInvoice &&
                   deliverConfirm.job.status !== 'Not Repairable' &&
                   deliverConfirm.job.status !== 'Cancelled'

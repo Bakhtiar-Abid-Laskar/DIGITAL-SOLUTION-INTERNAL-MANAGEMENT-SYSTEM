@@ -151,24 +151,24 @@ export default function JobTypesPage() {
       width: 'w-[12%]',
       align: 'right',
       cell: (item) => (
-        <div className="flex items-center justify-end gap-1">
+        <div className="flex items-center justify-end gap-1.5">
           <button
             type="button"
             onClick={() => { setEditingItem(item); setShowModal(true); }}
-            className="h-8 w-8 text-admin-text-secondary hover:text-admin-accent hover:bg-admin-bg-subtle rounded-md transition-colors inline-flex items-center justify-center cursor-pointer"
+            className="min-h-[44px] min-w-[44px] sm:h-9 sm:w-9 sm:min-h-[36px] sm:min-w-[36px] text-admin-text-secondary hover:text-admin-accent-text hover:bg-admin-bg-subtle rounded-md transition-colors inline-flex items-center justify-center cursor-pointer"
             title="Edit Job Type"
             aria-label="Edit Job Type"
           >
-            <Edit2 size={14} />
+            <Edit2 size={15} />
           </button>
           <button
             type="button"
             onClick={() => handleDelete(item.id, item.title)}
-            className="h-8 w-8 text-admin-text-secondary hover:text-admin-danger hover:bg-admin-urgent-bg/20 rounded-md transition-colors inline-flex items-center justify-center cursor-pointer"
+            className="min-h-[44px] min-w-[44px] sm:h-9 sm:w-9 sm:min-h-[36px] sm:min-w-[36px] text-admin-text-secondary hover:text-admin-urgent-fg hover:bg-admin-urgent-bg/40 rounded-md transition-colors inline-flex items-center justify-center cursor-pointer"
             title="Delete Job Type"
             aria-label="Delete Job Type"
           >
-            <Trash2 size={14} />
+            <Trash2 size={15} />
           </button>
         </div>
       ),
@@ -231,9 +231,9 @@ export default function JobTypesPage() {
                 {item.is_active ? 'Active' : 'Inactive'}
               </button>
             </div>
-            <div className="flex justify-end gap-1 pt-1 border-t border-admin-border/60">
-              <button type="button" onClick={() => { setEditingItem(item); setShowModal(true); }} className="h-8 w-8 rounded-md text-admin-text-secondary hover:bg-admin-bg-subtle inline-flex items-center justify-center" aria-label="Edit Job Type"><Edit2 size={14} /></button>
-              <button type="button" onClick={() => handleDelete(item.id, item.title)} className="h-8 w-8 rounded-md text-admin-danger hover:bg-admin-urgent-bg/20 inline-flex items-center justify-center" aria-label="Delete Job Type"><Trash2 size={14} /></button>
+            <div className="flex justify-end gap-2 pt-2 border-t border-admin-border">
+              <button type="button" onClick={() => { setEditingItem(item); setShowModal(true); }} className="min-h-[44px] min-w-[44px] rounded-md text-admin-text-secondary hover:bg-admin-bg-subtle inline-flex items-center justify-center cursor-pointer" aria-label="Edit Job Type"><Edit2 size={16} /></button>
+              <button type="button" onClick={() => handleDelete(item.id, item.title)} className="min-h-[44px] min-w-[44px] rounded-md text-admin-urgent-fg hover:bg-admin-urgent-bg/40 inline-flex items-center justify-center cursor-pointer" aria-label="Delete Job Type"><Trash2 size={16} /></button>
             </div>
           </div>
         )}

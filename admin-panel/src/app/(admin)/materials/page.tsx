@@ -24,6 +24,8 @@ import { Select } from "@/components/common/Select";
 import { Badge } from "@/components/common/Badge";
 import { ErrorState } from "@/components/common/ErrorState";
 import { EmptyState } from "@/components/common/EmptyState";
+import { ConfirmationModal } from "@/components/common/ConfirmationModal";
+import { Pagination } from "@/components/common/Pagination";
 import { useToast } from "@/components/common/ToastProvider";
 import { formatCurrency } from '@repairshop/shared';
 import { formatDate } from "@/utils/formatDate";
@@ -60,6 +62,9 @@ export default function MaterialsPage() {
   const [selectedTech, setSelectedTech] = useState<string>("ALL");
   const [returningId, setReturningId] = useState<string | null>(null);
   const [notifyingId, setNotifyingId] = useState<string | null>(null);
+  const [returnConfirmRow, setReturnConfirmRow] = useState<AllottedMaterialRow | null>(null);
+  const [currentPage, setCurrentPage] = useState(1);
+  const PAGE_SIZE = 20;
 
   const fetchData = useCallback(async () => {
     try {
@@ -271,8 +276,14 @@ export default function MaterialsPage() {
     }
   };
 
-  const handleReturn = async (row: AllottedMaterialRow) => {
-    if (!confirm(`Return ${row.quantity} unit(s) of "${row.material_name}" to central inventory?`)) return;
+  const handleReturn = (row: AllottedMaterialRow) => {
+    setReturnConfirmRow(row);
+  };
+
+  const confirmReturnMaterial = async () => {
+    const row = returnConfirmRow;
+    if (!row) return;
+    setReturnConfirmRow(null);
     setReturningId(row.id);
     try {
       const { data: session } = await supabase.auth.getSession();
@@ -293,7 +304,7 @@ export default function MaterialsPage() {
         if (error) throw error;
       }
 
-      showToast(`Successfully returned ${row.quantity} unit(s) of ${row.material_name} to stock!`, "success");
+      showToast(`Returned ${row.quantity} unit(s) of ${row.material_name} to stock.`, "success");
       fetchData();
     } catch (e: any) {
       showToast("Failed to return material: " + e.message, "error");
@@ -334,6 +345,16 @@ export default function MaterialsPage() {
       return matchSearch && matchTech;
     });
   }, [allotments, activeTab, searchQuery, selectedTech]);
+
+  useEffect(() => {
+    setCurrentPage(1);
+  }, [activeTab, searchQuery, selectedTech]);
+
+  const totalPages = Math.max(1, Math.ceil(filteredMaterials.length / PAGE_SIZE));
+  const paginatedMaterials = useMemo(() => {
+    const start = (currentPage - 1) * PAGE_SIZE;
+    return filteredMaterials.slice(start, start + PAGE_SIZE);
+  }, [filteredMaterials, currentPage]);
 
   const summary = useMemo(() => {
     const activeHoldings = allotments.filter((m) => m.status === 'allotted');
@@ -479,7 +500,7 @@ export default function MaterialsPage() {
         <ErrorState message={error} onRetry={fetchData} />
       ) : (
         <DataTable<AllottedMaterialRow>
-          data={filteredMaterials}
+          data={paginatedMaterials}
           isLoading={loading}
           skeletonRows={5}
           skeletonCols={6}
@@ -582,7 +603,7 @@ export default function MaterialsPage() {
               width: 'w-[11%]',
               align: 'right',
               cell: (row) => (
-                <span className="font-bold text-admin-text-primary text-xs">
+                <span className="font-bold text-admin-text-primary text-xs tabular-nums">
                   {formatCurrency(row.total_cost)}
                 </span>
               ),
@@ -612,13 +633,13 @@ export default function MaterialsPage() {
               width: 'w-[18%]',
               align: 'right',
               cell: (row) => (
-                <div className="flex flex-wrap items-center justify-end gap-1">
+                <div className="flex flex-wrap items-center justify-end gap-1.5">
                   {row.status === 'allotted' && (
                     <>
                       <Button
                         variant="ghost"
                         size="sm"
-                        className="h-7 px-2 text-xs text-admin-text-secondary"
+                        className="px-2.5 text-xs text-admin-text-secondary"
                         isLoading={notifyingId === row.id}
                         onClick={() => handleNotify(row)}
                         title="Remind technician to return part"
@@ -629,7 +650,7 @@ export default function MaterialsPage() {
                       <Button
                         variant="outline"
                         size="sm"
-                        className="h-7 px-2 text-xs text-admin-success border-admin-success/30 hover:bg-admin-success/10"
+                        className="px-2.5 text-xs text-admin-completed-text border-admin-completed-border bg-admin-completed-bg/50 hover:bg-admin-completed-bg"
                         isLoading={returningId === row.id}
                         onClick={() => handleReturn(row)}
                         title="Return part to central inventory"
@@ -640,13 +661,13 @@ export default function MaterialsPage() {
                     </>
                   )}
                   {row.status === 'returned' && (
-                    <span className="text-xs text-admin-text-muted italic inline-flex items-center gap-1">
-                      <CheckCircle2 size={12} className="text-emerald-500" /> Done
+                    <span className="text-xs text-admin-text-secondary inline-flex items-center gap-1">
+                      <CheckCircle2 size={12} className="text-admin-completed-text" /> Done
                     </span>
                   )}
                   {row.status === 'used' && (
-                    <span className="text-xs text-admin-text-muted italic inline-flex items-center gap-1">
-                      <CheckCircle2 size={12} className="text-blue-500" /> Used
+                    <span className="text-xs text-admin-text-secondary inline-flex items-center gap-1">
+                      <CheckCircle2 size={12} className="text-admin-progress-text" /> Used
                     </span>
                   )}
                 </div>
@@ -669,22 +690,22 @@ export default function MaterialsPage() {
               <div className="flex items-start justify-between gap-2 min-w-0">
                 <div className="min-w-0">
                   <p className="font-semibold text-sm text-admin-text-primary truncate">{row.material_name}</p>
-                  <p className="text-xs text-admin-text-muted truncate">
+                  <p className="text-xs text-admin-text-secondary truncate">
                     Tech: {row.technician_name} {row.job_code ? `· ${row.job_code}` : ''}
                   </p>
                 </div>
                 <div className="text-right shrink-0">
-                  <p className="font-bold text-sm text-admin-text-primary">{formatCurrency(row.total_cost)}</p>
-                  <p className="text-xs text-admin-text-muted">{row.quantity} unit(s)</p>
+                  <p className="font-bold text-sm text-admin-text-primary tabular-nums">{formatCurrency(row.total_cost)}</p>
+                  <p className="text-xs text-admin-text-secondary tabular-nums">{row.quantity} unit(s)</p>
                 </div>
               </div>
-              <div className="flex flex-wrap items-center justify-between gap-2 pt-1 border-t border-admin-border/60">
-                <span className="text-[11px] text-admin-text-muted">{formatDate(row.allotted_at)}</span>
-                <div className="flex items-center gap-1.5">
+              <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-admin-border">
+                <span className="text-[11px] text-admin-text-secondary">{formatDate(row.allotted_at)}</span>
+                <div className="flex items-center gap-2">
                   {row.status === 'allotted' ? (
                     <>
-                      <Button variant="ghost" size="sm" className="h-7 px-2 text-xs" isLoading={notifyingId === row.id} onClick={() => handleNotify(row)} leftIcon={<Bell size={12} />}>Notify</Button>
-                      <Button variant="outline" size="sm" className="h-7 px-2 text-xs text-admin-success border-admin-success/30" isLoading={returningId === row.id} onClick={() => handleReturn(row)} leftIcon={<RotateCcw size={12} />}>Return</Button>
+                      <Button variant="ghost" size="sm" className="px-2.5 text-xs" isLoading={notifyingId === row.id} onClick={() => handleNotify(row)} leftIcon={<Bell size={12} />}>Notify</Button>
+                      <Button variant="outline" size="sm" className="px-2.5 text-xs text-admin-completed-text border-admin-completed-border bg-admin-completed-bg/50" isLoading={returningId === row.id} onClick={() => handleReturn(row)} leftIcon={<RotateCcw size={12} />}>Return</Button>
                     </>
                   ) : (
                     <Badge variant={row.status === 'returned' ? 'success' : 'neutral'}>{row.status}</Badge>
@@ -693,6 +714,28 @@ export default function MaterialsPage() {
               </div>
             </div>
           )}
+          footer={
+            filteredMaterials.length > 0 ? (
+              <Pagination
+                currentPage={currentPage}
+                totalPages={totalPages}
+                totalItems={filteredMaterials.length}
+                pageSize={PAGE_SIZE}
+                onPageChange={setCurrentPage}
+              />
+            ) : undefined
+          }
+        />
+      )}
+
+      {returnConfirmRow && (
+        <ConfirmationModal
+          title="Return Material to Inventory"
+          message={`Return ${returnConfirmRow.quantity} unit(s) of "${returnConfirmRow.material_name}" to central inventory?`}
+          confirmText="Return to Stock"
+          isDestructive={false}
+          onConfirm={confirmReturnMaterial}
+          onCancel={() => setReturnConfirmRow(null)}
         />
       )}
     </div>

@@ -300,42 +300,42 @@ export default function InventoryPage() {
       width: 'w-[17%]',
       align: 'right',
       cell: (item) => (
-        <div className="flex items-center justify-end gap-1">
+        <div className="flex items-center justify-end gap-1.5">
           <button
             type="button"
             onClick={() => { setEditingItem(item); setShowSerialModal(true); }}
-            className="h-8 w-8 text-admin-text-secondary hover:text-admin-brand hover:bg-admin-bg-subtle rounded-md transition-colors inline-flex items-center justify-center cursor-pointer"
+            className="min-h-[44px] min-w-[44px] sm:h-9 sm:w-9 sm:min-h-[36px] sm:min-w-[36px] text-admin-text-secondary hover:text-admin-accent-text hover:bg-admin-bg-subtle rounded-md transition-colors inline-flex items-center justify-center cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-admin-accent"
             title="Manage Tracked Serials"
             aria-label="Manage Tracked Serials"
           >
-            <Tag size={14} />
+            <Tag size={15} />
           </button>
           <button
             type="button"
             onClick={() => { setEditingItem(item); setShowAddStockModal(true); }}
-            className="h-8 w-8 text-admin-text-secondary hover:text-admin-accent hover:bg-admin-bg-subtle rounded-md transition-colors inline-flex items-center justify-center cursor-pointer"
+            className="min-h-[44px] min-w-[44px] sm:h-9 sm:w-9 sm:min-h-[36px] sm:min-w-[36px] text-admin-text-secondary hover:text-admin-accent-text hover:bg-admin-bg-subtle rounded-md transition-colors inline-flex items-center justify-center cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-admin-accent"
             title="Quick Add Stock"
             aria-label="Quick Add Stock"
           >
-            <PlusCircle size={14} />
+            <PlusCircle size={15} />
           </button>
           <button
             type="button"
             onClick={() => { setEditingItem(item); setShowEditModal(true); }}
-            className="h-8 w-8 text-admin-text-secondary hover:text-admin-accent hover:bg-admin-bg-subtle rounded-md transition-colors inline-flex items-center justify-center cursor-pointer"
+            className="min-h-[44px] min-w-[44px] sm:h-9 sm:w-9 sm:min-h-[36px] sm:min-w-[36px] text-admin-text-secondary hover:text-admin-accent-text hover:bg-admin-bg-subtle rounded-md transition-colors inline-flex items-center justify-center cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-admin-accent"
             title="Edit Item Details"
             aria-label="Edit Item Details"
           >
-            <Edit2 size={14} />
+            <Edit2 size={15} />
           </button>
           <button
             type="button"
             onClick={() => handleDelete(item.product_id, item.name)}
-            className="h-8 w-8 text-admin-text-secondary hover:text-admin-danger hover:bg-admin-urgent-bg/20 rounded-md transition-colors inline-flex items-center justify-center cursor-pointer"
+            className="min-h-[44px] min-w-[44px] sm:h-9 sm:w-9 sm:min-h-[36px] sm:min-w-[36px] text-admin-text-secondary hover:text-admin-urgent-fg hover:bg-admin-urgent-bg/40 rounded-md transition-colors inline-flex items-center justify-center cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-admin-accent"
             title="Delete Item"
             aria-label="Delete Item"
           >
-            <Trash2 size={14} />
+            <Trash2 size={15} />
           </button>
         </div>
       ),
@@ -409,9 +409,10 @@ export default function InventoryPage() {
                     key={chip.id}
                     type="button"
                     onClick={() => setStockFilter(chip.id)}
-                    className={`px-3 py-1.5 rounded-lg text-xs font-semibold border transition-colors cursor-pointer ${
+                    aria-pressed={isActive}
+                    className={`min-h-[44px] sm:min-h-[34px] px-3 py-1.5 rounded-md text-xs font-semibold border transition-colors cursor-pointer tabular-nums ${
                       isActive
-                        ? 'bg-admin-brand text-white border-admin-brand'
+                        ? 'bg-admin-accent text-white border-admin-accent'
                         : 'bg-admin-bg-subtle text-admin-text-secondary border-admin-border hover:text-admin-text-primary'
                     }`}
                   >
@@ -473,11 +474,11 @@ export default function InventoryPage() {
                     <span>Cost: {formatCurrency(item.purchase_rate || 0)} · Sell: <strong className="text-admin-text-primary">{formatCurrency(item.selling_rate || 0)}</strong></span>
                     <span>Min: {item.low_stock_threshold}</span>
                   </div>
-                  <div className="flex items-center justify-end gap-1 pt-1 border-t border-admin-border/60">
-                    <button type="button" onClick={() => { setEditingItem(item); setShowSerialModal(true); }} className="h-8 w-8 rounded-md text-admin-text-secondary hover:bg-admin-bg-subtle inline-flex items-center justify-center" aria-label="Manage Tracked Serials"><Tag size={14} /></button>
-                    <button type="button" onClick={() => { setEditingItem(item); setShowAddStockModal(true); }} className="h-8 w-8 rounded-md text-admin-text-secondary hover:bg-admin-bg-subtle inline-flex items-center justify-center" aria-label="Quick Add Stock"><PlusCircle size={14} /></button>
-                    <button type="button" onClick={() => { setEditingItem(item); setShowEditModal(true); }} className="h-8 w-8 rounded-md text-admin-text-secondary hover:bg-admin-bg-subtle inline-flex items-center justify-center" aria-label="Edit Item Details"><Edit2 size={14} /></button>
-                    <button type="button" onClick={() => handleDelete(item.product_id, item.name)} className="h-8 w-8 rounded-md text-admin-danger hover:bg-admin-urgent-bg/20 inline-flex items-center justify-center" aria-label="Delete Item"><Trash2 size={14} /></button>
+                  <div className="flex items-center justify-end gap-2 pt-2 border-t border-admin-border">
+                    <button type="button" onClick={() => { setEditingItem(item); setShowSerialModal(true); }} className="min-h-[44px] min-w-[44px] rounded-md text-admin-text-secondary hover:bg-admin-bg-subtle inline-flex items-center justify-center cursor-pointer" aria-label="Manage Tracked Serials"><Tag size={16} /></button>
+                    <button type="button" onClick={() => { setEditingItem(item); setShowAddStockModal(true); }} className="min-h-[44px] min-w-[44px] rounded-md text-admin-text-secondary hover:bg-admin-bg-subtle inline-flex items-center justify-center cursor-pointer" aria-label="Quick Add Stock"><PlusCircle size={16} /></button>
+                    <button type="button" onClick={() => { setEditingItem(item); setShowEditModal(true); }} className="min-h-[44px] min-w-[44px] rounded-md text-admin-text-secondary hover:bg-admin-bg-subtle inline-flex items-center justify-center cursor-pointer" aria-label="Edit Item Details"><Edit2 size={16} /></button>
+                    <button type="button" onClick={() => handleDelete(item.product_id, item.name)} className="min-h-[44px] min-w-[44px] rounded-md text-admin-urgent-fg hover:bg-admin-urgent-bg/40 inline-flex items-center justify-center cursor-pointer" aria-label="Delete Item"><Trash2 size={16} /></button>
                   </div>
                 </div>
               );
@@ -503,7 +504,7 @@ export default function InventoryPage() {
             setShowPurchaseModal(false);
             fetchInventory();
             setPurchaseRefreshKey((k) => k + 1);
-            showToast('Purchase order logged and stock incremented successfully!', 'success');
+            showToast('Purchase order logged and stock updated.', 'success');
           }}
         />
       )}

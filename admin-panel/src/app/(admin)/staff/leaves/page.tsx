@@ -152,24 +152,24 @@ export default function LeavesPage() {
       align: 'right',
       cell: (leave) =>
         leave.status === 'pending' ? (
-          <div className="flex items-center justify-end gap-1">
+          <div className="flex items-center justify-end gap-1.5">
             <button
               type="button"
               onClick={() => handleUpdateStatus(leave.id, 'approved')}
-              className="h-8 w-8 text-admin-completed-fg bg-admin-completed-bg hover:opacity-80 rounded-md transition-colors inline-flex items-center justify-center cursor-pointer border border-admin-completed-fg/20"
+              className="min-h-[44px] min-w-[44px] sm:h-9 sm:w-9 sm:min-h-[36px] sm:min-w-[36px] text-admin-completed-text bg-admin-completed-bg hover:opacity-85 rounded-md transition-colors inline-flex items-center justify-center cursor-pointer border border-admin-completed-border"
               title="Approve Leave"
               aria-label="Approve Leave"
             >
-              <Check size={14} />
+              <Check size={15} />
             </button>
             <button
               type="button"
               onClick={() => handleUpdateStatus(leave.id, 'rejected')}
-              className="h-8 w-8 text-admin-urgent-fg bg-admin-urgent-bg hover:opacity-80 rounded-md transition-colors inline-flex items-center justify-center cursor-pointer border border-admin-urgent-fg/20"
+              className="min-h-[44px] min-w-[44px] sm:h-9 sm:w-9 sm:min-h-[36px] sm:min-w-[36px] text-admin-urgent-fg bg-admin-urgent-bg hover:opacity-85 rounded-md transition-colors inline-flex items-center justify-center cursor-pointer border border-admin-urgent-border"
               title="Reject Leave"
               aria-label="Reject Leave"
             >
-              <X size={14} />
+              <X size={15} />
             </button>
           </div>
         ) : null,
@@ -211,9 +211,9 @@ export default function LeavesPage() {
             </div>
             <p className="text-xs text-admin-text-secondary break-words">{leave.reason || '-'}</p>
             {leave.status === 'pending' && (
-              <div className="flex justify-end gap-1.5 pt-1 border-t border-admin-border/60">
-                <button type="button" onClick={() => handleUpdateStatus(leave.id, 'approved')} className="h-8 w-8 text-admin-completed-fg bg-admin-completed-bg rounded-md inline-flex items-center justify-center border border-admin-completed-fg/20" aria-label="Approve Leave"><Check size={14} /></button>
-                <button type="button" onClick={() => handleUpdateStatus(leave.id, 'rejected')} className="h-8 w-8 text-admin-urgent-fg bg-admin-urgent-bg rounded-md inline-flex items-center justify-center border border-admin-urgent-fg/20" aria-label="Reject Leave"><X size={14} /></button>
+              <div className="flex justify-end gap-2 pt-2 border-t border-admin-border">
+                <button type="button" onClick={() => handleUpdateStatus(leave.id, 'approved')} className="min-h-[44px] min-w-[44px] text-admin-completed-text bg-admin-completed-bg rounded-md inline-flex items-center justify-center border border-admin-completed-border cursor-pointer" aria-label="Approve Leave"><Check size={16} /></button>
+                <button type="button" onClick={() => handleUpdateStatus(leave.id, 'rejected')} className="min-h-[44px] min-w-[44px] text-admin-urgent-fg bg-admin-urgent-bg rounded-md inline-flex items-center justify-center border border-admin-urgent-border cursor-pointer" aria-label="Reject Leave"><X size={16} /></button>
               </div>
             )}
           </div>

@@ -7,7 +7,6 @@ import {
   KeyboardAvoidingView,
   Platform,
   ScrollView,
-  ActivityIndicator,
 } from 'react-native';
 import { AppPressable } from '../../components/common/AppPressable';
 import { Lock, Eye, EyeOff, CheckCircle2, AlertCircle, ArrowLeft } from 'lucide-react-native';
@@ -136,11 +135,15 @@ export default function ResetPasswordScreen() {
                   <AppPressable
                     onPress={() => setShowPassword(!showPassword)}
                     style={styles.eyeButton}
+                    hitSlop={6}
+                    accessibilityRole="button"
+                    accessibilityLabel={showPassword ? 'Hide new password' : 'Show new password'}
+                    accessibilityState={{ checked: showPassword }}
                   >
                     {showPassword ? (
-                      <EyeOff size={18} color={colors.textMuted} />
+                      <EyeOff size={18} color={colors.textSecondary} />
                     ) : (
-                      <Eye size={18} color={colors.textMuted} />
+                      <Eye size={18} color={colors.textSecondary} />
                     )}
                   </AppPressable>
                 </View>
@@ -161,11 +164,15 @@ export default function ResetPasswordScreen() {
                   <AppPressable
                     onPress={() => setShowConfirmPassword(!showConfirmPassword)}
                     style={styles.eyeButton}
+                    hitSlop={6}
+                    accessibilityRole="button"
+                    accessibilityLabel={showConfirmPassword ? 'Hide confirm password' : 'Show confirm password'}
+                    accessibilityState={{ checked: showConfirmPassword }}
                   >
                     {showConfirmPassword ? (
-                      <EyeOff size={18} color={colors.textMuted} />
+                      <EyeOff size={18} color={colors.textSecondary} />
                     ) : (
-                      <Eye size={18} color={colors.textMuted} />
+                      <Eye size={18} color={colors.textSecondary} />
                     )}
                   </AppPressable>
                 </View>
@@ -217,10 +224,12 @@ const styles = StyleSheet.create({
     marginBottom: spacing.xxl,
   },
   iconContainer: {
-    width: 56,
-    height: 56,
-    borderRadius: radius.lg,
-    backgroundColor: colors.statusReceivedBg,
+    width: 48,
+    height: 48,
+    borderRadius: radius.md,
+    backgroundColor: colors.accentSubtle,
+    borderWidth: 1,
+    borderColor: colors.border,
     alignItems: 'center',
     justifyContent: 'center',
     marginBottom: spacing.md,
@@ -242,15 +251,15 @@ const styles = StyleSheet.create({
   errorBanner: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: colors.statusUrgentBg,
+    backgroundColor: colors.errorBg,
     padding: spacing.md,
     borderRadius: radius.md,
     borderWidth: 1,
-    borderColor: colors.accentRed,
+    borderColor: colors.errorBorder,
   },
   errorText: {
     ...typography.caption,
-    color: colors.accentRed,
+    color: colors.error,
     flex: 1,
   },
   inputGroup: {
@@ -264,19 +273,25 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     borderWidth: 1,
-    borderColor: colors.border,
+    borderColor: colors.borderControl,
     borderRadius: radius.md,
-    backgroundColor: colors.backgroundAlt,
-    paddingHorizontal: spacing.md,
+    backgroundColor: colors.surface,
+    paddingLeft: spacing.md,
+    paddingRight: spacing.xs,
+    minHeight: 48,
   },
   textInput: {
     flex: 1,
     ...typography.body,
     color: colors.textPrimary,
-    paddingVertical: spacing.md,
+    paddingVertical: spacing.sm,
   },
   eyeButton: {
-    padding: spacing.xs,
+    minWidth: 44,
+    minHeight: 44,
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderRadius: radius.sm,
   },
   submitButton: {
     marginTop: spacing.sm,
@@ -285,6 +300,7 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
+    minHeight: 44,
     paddingVertical: spacing.sm,
     marginTop: spacing.xs,
   },

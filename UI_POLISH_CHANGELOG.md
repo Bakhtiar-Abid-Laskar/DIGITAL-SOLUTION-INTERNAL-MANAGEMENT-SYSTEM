@@ -64,3 +64,22 @@ Base Reference: `ui-ux-discovery/01–09` & `ui-ux-discovery/design-tokens.json`
 - **Verification:**
   - `admin-panel` `npx tsc --noEmit`: `exit 0`.
   - `RepairShopApp` `npm run lint` (`eslint src && tsc --noEmit`): `0` errors (`exit 0`).
+
+
+### Phase F (Parts F1–F6) — Auth, Web Routes & Sales Responsive Editor (`ISS-04`, `ISS-05`, `ISS-06`, `ISS-07`, `ISS-08`, `ISS-09`)
+- **Files Changed:**
+  - *Auth (Web & Mobile):* `admin-panel/src/app/{login,reset-password}/page.tsx`, `RepairShopApp/src/screens/auth/{LoginScreen,ResetPasswordScreen}.tsx`
+  - *Web Overview & Charts:* `admin-panel/src/app/(admin)/page.tsx`, `admin-panel/src/components/dashboard/{RevenueChart,TechPerformanceChart,JobsPieChart}.tsx`
+  - *Web Jobs:* `admin-panel/src/app/(admin)/jobs/{page,new/page}.tsx`, `admin-panel/src/components/jobs/detail/JobConfigCard.tsx`
+  - *Web Sales (`ISS-04`, `ISS-09`):* `admin-panel/src/components/sales/SaleLineEditor.tsx`, `admin-panel/src/app/(admin)/sales/{page,new/page,[id]/page}.tsx`
+  - *Web Operations (`ISS-05`, `ISS-06`, `ISS-07`):* `admin-panel/src/app/(admin)/{materials,attendance,inventory,job-types,pending-payments}/page.tsx`, `admin-panel/src/components/attendance/StaffAttendanceDrawer.tsx`, `admin-panel/src/utils/receiptHtml.ts`
+  - *Web Team, Finance, Settings & Public:* `admin-panel/src/app/(admin)/staff/{page,leaves/page}.tsx`, `admin-panel/src/app/(admin)/settings/{geofence,whatsapp}/page.tsx`, `admin-panel/src/components/settings/GeofenceMap.tsx`, `admin-panel/src/components/salary/{PayrollRunPanel,SalaryBreakdownCard}.tsx`, `admin-panel/src/styles/{expenditure,salary}.module.css`, `admin-panel/src/app/{error,global-error,feedback/[token]/page}.tsx`
+- **Before / After:**
+  - Removed auth decorative gradients, circuit SVG overlays, blurred ambient shapes, marketing category chips, shake loops, and dark `#1e2030` reset dialog; standardized solid neutral Gravitas auth cards, `44px`/`44dp` password visibility buttons, and `<Modal>`/`<ModalShell>` reset flows.
+  - Replaced Web Overview rainbow KPI boxes with uniform neutral surfaces + `tabular-nums`, updated `RevenueChart`/`TechPerformanceChart`/`JobsPieChart` to `GRAVITAS_CHART_SERIES`, and added `<figure>`/`<figcaption className="sr-only">` summaries.
+  - Extracted responsive `SaleLineEditor` (mobile/tablet card editor with catalog search, `SerialSelectionDropdown`, editable Line Total supporting `inclusive`/`exclusive` tax modes) resolving `ISS-04`; added `Export page` + `Export all` and mobile `< md` card rows on Sales (`ISS-09`) plus skeleton loading on sale details.
+  - Replaced browser `window.confirm` in `materials/page.tsx` and unaccessible `attendance` selfie preview with `<ConfirmationModal>` and `<Modal>`, added pagination (`PAGE_SIZE = 20`/`15`) to Materials and Pending Payments, fixed nested interactive controls in Pending Payments (`<button aria-expanded>` sibling to `View Ledger`), expanded sub-`44px` action buttons/selfie thumbnails to touch-safe targets, added `<fieldset>`/`role="radiogroup"` presets on Geofence Settings, replaced `window.location.href` with `<Link>` on Staff, and token-aligned CSS modules, public feedback, and error boundaries.
+- **Verification:**
+  - `admin-panel` `npx tsc --noEmit`: `exit 0`.
+  - `node scripts/check-touch-targets.ts` (Web): `0` Web hits.
+  - `node scripts/check-hardcoded-colors.ts` (Web): `0` non-print Web hits (only `admin-panel/src/utils/salarySlipHtml.ts` print template).

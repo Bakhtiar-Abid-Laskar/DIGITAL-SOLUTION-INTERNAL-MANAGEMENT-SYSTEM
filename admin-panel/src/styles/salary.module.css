@@ -137,14 +137,15 @@
 /* Buttons */
 .btnPrimary {
   padding: 10px 20px;
+  min-height: 40px;
   background: var(--color-admin-accent);
-  color: #fff;
+  color: var(--color-admin-text-inverse);
   border: none;
   border-radius: var(--radius-sm);
   font-size: 14px;
   font-weight: 600;
   cursor: pointer;
-  transition: background 0.2s;
+  transition: background 0.18s;
 }
 
 .btnPrimary:hover { background: var(--color-admin-accent-dark); }
@@ -285,17 +286,17 @@
   justify-content: center;
   min-height: 60vh;
   text-align: center;
-  color: #374151;
+  color: var(--color-admin-text-primary);
 }
 
 .accessDeniedIcon { font-size: 60px; margin-bottom: 16px; }
 .accessDenied h1 { font-size: 28px; font-weight: 700; margin-bottom: 8px; }
-.accessDenied p { color: #6b7280; font-size: 16px; }
+.accessDenied p { color: var(--color-admin-text-secondary); font-size: 16px; }
 
 .loadingState {
   padding: 48px;
   text-align: center;
-  color: #9ca3af;
+  color: var(--color-admin-text-muted);
 }
 
 @media (max-width: 900px) {

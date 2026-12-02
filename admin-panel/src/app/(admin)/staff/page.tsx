@@ -205,19 +205,19 @@ export default function StaffPage() {
   }
 
   const renderStaffActions = (user: User) => (
-    <div className="flex items-center justify-end gap-1">
+    <div className="flex items-center justify-end gap-1.5">
       <button
         type="button"
         onClick={() => setEditingStaff(user)}
-        className="h-8 w-8 text-admin-text-secondary hover:text-admin-accent hover:bg-admin-bg-subtle rounded-md transition-colors inline-flex items-center justify-center cursor-pointer"
+        className="min-h-[44px] min-w-[44px] sm:h-9 sm:w-9 sm:min-h-[36px] sm:min-w-[36px] text-admin-text-secondary hover:text-admin-accent-text hover:bg-admin-bg-subtle rounded-md transition-colors inline-flex items-center justify-center cursor-pointer"
         title="Edit Staff Member"
         aria-label="Edit Staff Member"
       >
-        <Pencil size={14} />
+        <Pencil size={15} />
       </button>
       <Link
         href={`/attendance?search=${encodeURIComponent(user.name)}`}
-        className="h-8 w-8 text-admin-text-secondary hover:text-admin-accent hover:bg-admin-bg-subtle rounded-md transition-colors inline-flex items-center justify-center"
+        className="min-h-[44px] min-w-[44px] sm:h-9 sm:w-9 sm:min-h-[36px] sm:min-w-[36px] text-admin-text-secondary hover:text-admin-accent-text hover:bg-admin-bg-subtle rounded-md transition-colors inline-flex items-center justify-center"
         title="View Attendance"
         aria-label="View Attendance"
       >
@@ -227,31 +227,31 @@ export default function StaffPage() {
         <button
           type="button"
           onClick={() => handleDeactivate(user.id, user.name)}
-          className="h-8 w-8 text-admin-text-secondary hover:text-admin-urgent-fg hover:bg-admin-urgent-bg/30 rounded-md transition-colors inline-flex items-center justify-center cursor-pointer"
+          className="min-h-[44px] min-w-[44px] sm:h-9 sm:w-9 sm:min-h-[36px] sm:min-w-[36px] text-admin-text-secondary hover:text-admin-urgent-fg hover:bg-admin-urgent-bg/40 rounded-md transition-colors inline-flex items-center justify-center cursor-pointer"
           title="Deactivate Staff"
           aria-label="Deactivate Staff"
         >
-          <Ban size={14} />
+          <Ban size={15} />
         </button>
       ) : (
         <button
           type="button"
           onClick={() => handleApprove(user.id, user.name)}
-          className="h-8 w-8 text-admin-text-secondary hover:text-admin-completed-fg hover:bg-admin-completed-bg/30 rounded-md transition-colors inline-flex items-center justify-center cursor-pointer"
+          className="min-h-[44px] min-w-[44px] sm:h-9 sm:w-9 sm:min-h-[36px] sm:min-w-[36px] text-admin-text-secondary hover:text-admin-completed-text hover:bg-admin-completed-bg/50 rounded-md transition-colors inline-flex items-center justify-center cursor-pointer"
           title="Activate Staff"
           aria-label="Activate Staff"
         >
-          <Check size={14} />
+          <Check size={15} />
         </button>
       )}
       <button
         type="button"
         onClick={() => handleDelete(user.id, user.name)}
-        className="h-8 w-8 text-admin-text-secondary hover:text-admin-danger hover:bg-admin-urgent-bg/30 rounded-md transition-colors inline-flex items-center justify-center cursor-pointer"
+        className="min-h-[44px] min-w-[44px] sm:h-9 sm:w-9 sm:min-h-[36px] sm:min-w-[36px] text-admin-text-secondary hover:text-admin-urgent-fg hover:bg-admin-urgent-bg/40 rounded-md transition-colors inline-flex items-center justify-center cursor-pointer"
         title="Delete Staff"
         aria-label="Delete Staff"
       >
-        <Trash2 size={14} />
+        <Trash2 size={15} />
       </button>
     </div>
   );
@@ -264,9 +264,13 @@ export default function StaffPage() {
         description="Manage your team, their roles, and approve access."
         actions={
           <div className="flex items-center gap-3">
-            <Button variant="outline" size="sm" onClick={() => window.location.href = '/staff/leaves'} leftIcon={<CalendarDays size={15} />}>
-              Leave Requests
-            </Button>
+            <Link
+              href="/staff/leaves"
+              className="inline-flex items-center justify-center gap-1.5 min-h-[44px] sm:min-h-[34px] px-3 py-1.5 rounded-md border border-admin-border-control bg-admin-bg-surface hover:bg-admin-bg-subtle text-sm font-medium text-admin-text-primary transition-colors"
+            >
+              <CalendarDays size={15} />
+              <span>Leave Requests</span>
+            </Link>
             <Button size="sm" onClick={() => setIsAddStaffOpen(true)} leftIcon={<Plus size={15} />}>
               Add Staff
             </Button>

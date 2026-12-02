@@ -215,6 +215,34 @@ export default function SalesPage() {
     return list;
   }, [searchQuery, dateFrom, dateTo, paymentFilter, statusFilter]);
 
+  const [exportingAll, setExportingAll] = useState(false);
+
+  const handleExportAllCSV = async () => {
+    try {
+      setExportingAll(true);
+      let query = supabase
+        .from("invoices")
+        .select("*, created_by_user:users(name)")
+        .order("created_at", { ascending: false })
+        .limit(2000);
+      if (statusFilter !== "all") query = query.ilike("status", statusFilter);
+      if (paymentFilter !== "All") query = query.eq("payment_method", paymentFilter);
+      if (dateFrom) query = query.gte("created_at", new Date(dateFrom).toISOString());
+      if (dateTo) {
+        const to = new Date(dateTo);
+        to.setHours(23, 59, 59, 999);
+        query = query.lte("created_at", to.toISOString());
+      }
+      const { data, error: expErr } = await query;
+      if (expErr) throw expErr;
+      exportSalesToCSV((data || []) as any);
+    } catch (err: any) {
+      console.error("Failed to export all invoices:", err);
+    } finally {
+      setExportingAll(false);
+    }
+  };
+
   const tabItems = [
     { id: "all", label: `All (${totalCount})` },
     { id: "draft", label: `Draft (${statusCounts.draft || 0})` },
@@ -286,7 +314,7 @@ export default function SalesPage() {
       align: 'right',
       cell: (inv) => (
         <div className="min-w-0">
-          <div className="font-bold text-admin-text-primary truncate">
+          <div className="font-bold text-admin-text-primary truncate tabular-nums">
             {formatCurrency(Number(inv.grand_total || 0))}
           </div>
           <div className="text-[11px] text-admin-text-muted lg:hidden truncate">
@@ -303,12 +331,15 @@ export default function SalesPage() {
         title="Invoices & Sales"
         description="Create, search, filter, and export customer invoices."
         actions={
-          <div className="flex items-center gap-3">
+          <div className="flex flex-wrap items-center gap-2">
             <Button size="sm" leftIcon={<PlusCircle size={15} />} onClick={() => router.push("/sales/new")}>
               Create Invoice
             </Button>
             <Button size="sm" variant="outline" leftIcon={<Download size={15} />} onClick={() => exportSalesToCSV(invoices as any)}>
-              Export CSV
+              Export page
+            </Button>
+            <Button size="sm" variant="outline" leftIcon={<Download size={15} />} isLoading={exportingAll} onClick={handleExportAllCSV}>
+              Export all
             </Button>
           </div>
         }

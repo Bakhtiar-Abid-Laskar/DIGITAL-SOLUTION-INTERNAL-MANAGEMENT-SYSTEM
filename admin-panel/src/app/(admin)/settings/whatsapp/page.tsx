@@ -782,7 +782,7 @@ export default function WhatsAppSettingsPage() {
                 </span>
                 <div className="flex items-center gap-2">
                   {socketLive && (
-                    <span className="text-[11px] font-semibold text-emerald-700 px-2 py-0.5 rounded-full border border-emerald-200 bg-emerald-50">
+                    <span className="text-[11px] font-semibold text-admin-completed-text px-2 py-0.5 rounded-full border border-admin-completed-border bg-admin-completed-bg">
                       Live Socket
                     </span>
                   )}
@@ -792,21 +792,22 @@ export default function WhatsAppSettingsPage() {
             </CardHeader>
             <CardContent className="space-y-4">
               {gatewayLoading ? (
-                <div className="py-8 text-center text-sm text-admin-text-secondary">
-                  Checking WhatsApp gateway status...
+                <div className="space-y-3 py-2" aria-label="Loading WhatsApp gateway status">
+                  <div className="h-16 w-full rounded-lg bg-admin-bg-subtle skeleton-pulse" />
+                  <div className="h-9 w-2/3 rounded-md bg-admin-bg-subtle skeleton-pulse" />
                 </div>
               ) : gatewayState.status === 'CONNECTED' ? (
                 <div className="space-y-4">
-                  <div className="rounded-xl border border-emerald-200 bg-emerald-50 p-4 flex items-center justify-between gap-3">
+                  <div className="rounded-lg border border-admin-completed-border bg-admin-completed-bg p-4 flex items-center justify-between gap-3">
                     <div className="flex items-center gap-3 min-w-0">
-                      <CheckCircle2 className="h-6 w-6 text-emerald-600 shrink-0" />
+                      <CheckCircle2 className="h-6 w-6 text-admin-completed-text shrink-0" />
                       <div className="min-w-0">
-                        <p className="text-sm font-semibold text-emerald-950">
+                        <p className="text-sm font-semibold text-admin-completed-text">
                           WhatsApp Linked &amp; Active
                         </p>
-                        <p className="text-xs text-emerald-800 mt-0.5 truncate">
+                        <p className="text-xs text-admin-completed-text/90 mt-0.5 truncate">
                           Connected Number:{' '}
-                          <span className="font-mono font-semibold text-emerald-950">
+                          <span className="font-mono font-semibold">
                             {gatewayState.phoneNumber ? `+${gatewayState.phoneNumber}` : 'Linked'}
                           </span>
                         </p>
@@ -817,6 +818,7 @@ export default function WhatsAppSettingsPage() {
                       size="sm"
                       onClick={() => void fetchGatewayStatus()}
                       title="Refresh status"
+                      aria-label="Refresh WhatsApp status"
                     >
                       <RefreshCw className="h-3.5 w-3.5" />
                     </Button>
@@ -848,10 +850,10 @@ export default function WhatsAppSettingsPage() {
                     <button
                       type="button"
                       onClick={() => setLinkMode('qr')}
-                      className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium cursor-pointer transition-colors ${
+                      className={`inline-flex items-center gap-1.5 min-h-[44px] sm:min-h-[34px] px-3 rounded-md text-xs font-medium cursor-pointer transition-colors border ${
                         linkMode === 'qr'
-                          ? 'bg-admin-accent text-white shadow-xs'
-                          : 'bg-admin-bg-subtle text-admin-text-secondary hover:text-admin-text-primary'
+                          ? 'bg-admin-accent text-white border-admin-accent'
+                          : 'bg-admin-bg-subtle text-admin-text-secondary border-admin-border hover:text-admin-text-primary'
                       }`}
                     >
                       <QrCode className="h-3.5 w-3.5" />
@@ -860,10 +862,10 @@ export default function WhatsAppSettingsPage() {
                     <button
                       type="button"
                       onClick={() => setLinkMode('pair')}
-                      className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium cursor-pointer transition-colors ${
+                      className={`inline-flex items-center gap-1.5 min-h-[44px] sm:min-h-[34px] px-3 rounded-md text-xs font-medium cursor-pointer transition-colors border ${
                         linkMode === 'pair'
-                          ? 'bg-admin-accent text-white shadow-xs'
-                          : 'bg-admin-bg-subtle text-admin-text-secondary hover:text-admin-text-primary'
+                          ? 'bg-admin-accent text-white border-admin-accent'
+                          : 'bg-admin-bg-subtle text-admin-text-secondary border-admin-border hover:text-admin-text-primary'
                       }`}
                     >
                       <KeyRound className="h-3.5 w-3.5" />
@@ -872,7 +874,7 @@ export default function WhatsAppSettingsPage() {
                   </div>
 
                   {gatewayState.lastError && (
-                    <div className="rounded-lg border border-red-200 bg-red-50 p-3 text-xs text-red-800">
+                    <div role="alert" className="rounded-md border border-admin-urgent-border bg-admin-urgent-bg p-3 text-xs text-admin-urgent-fg">
                       <strong>Last Error:</strong> {gatewayState.lastError}
                     </div>
                   )}
@@ -1098,40 +1100,56 @@ export default function WhatsAppSettingsPage() {
               </CardTitle>
             </CardHeader>
             <CardContent className="divide-y divide-admin-border">
-              {renderToggle(
-                'Job Intake Confirmation',
-                'Sent immediately when a new repair is registered (job code, device, issue).',
-                'notify_job_created'
-              )}
-              {renderToggle(
-                'Job Status Updates',
-                'Sent when technician begins diagnostics (In Progress) or waits for parts.',
-                'notify_job_status_changed'
-              )}
-              {renderToggle(
-                'Ready for Pickup Alert',
-                'Sent when repair is marked Completed.',
-                'notify_job_completed'
-              )}
-              {renderToggle(
-                'Google Form Review Request',
-                'Sent when device is Delivered (scheduled for 7 AM IST if triggered after 10 PM).',
-                'notify_review_link'
-              )}
-              {renderToggle(
-                'New Counter Sale Receipt',
-                'Sent immediately upon completing a direct POS counter sale.',
-                'notify_sale_created'
-              )}
-              {renderToggle(
-                'Invoice PDF Delivery',
-                'Renders real A4 Invoice PDF and sends directly via WhatsApp when bill is paid or triggered manually.',
-                'notify_invoice_pdf'
-              )}
-              {renderToggle(
-                'Pending Payment Reminders',
-                'Enables outstanding balance reminders (respects 10 PM–7 AM IST quiet hours).',
-                'notify_payment_pending'
+              {loadingSettings ? (
+                <div className="space-y-4 py-2" aria-label="Loading WhatsApp notification triggers">
+                  {Array.from({ length: 7 }).map((_, idx) => (
+                    <div key={idx} className="flex items-center justify-between gap-4 py-2">
+                      <div className="space-y-2 flex-1">
+                        <div className="h-4 w-44 rounded bg-admin-bg-subtle skeleton-pulse" />
+                        <div className="h-3 w-72 max-w-full rounded bg-admin-bg-subtle skeleton-pulse" />
+                      </div>
+                      <div className="h-6 w-11 rounded-full bg-admin-bg-subtle skeleton-pulse shrink-0" />
+                    </div>
+                  ))}
+                </div>
+              ) : (
+                <>
+                  {renderToggle(
+                    'Job Intake Confirmation',
+                    'Sent immediately when a new repair is registered (job code, device, issue).',
+                    'notify_job_created'
+                  )}
+                  {renderToggle(
+                    'Job Status Updates',
+                    'Sent when technician begins diagnostics (In Progress) or waits for parts.',
+                    'notify_job_status_changed'
+                  )}
+                  {renderToggle(
+                    'Ready for Pickup Alert',
+                    'Sent when repair is marked Completed.',
+                    'notify_job_completed'
+                  )}
+                  {renderToggle(
+                    'Google Form Review Request',
+                    'Sent when device is Delivered (scheduled for 7 AM IST if triggered after 10 PM).',
+                    'notify_review_link'
+                  )}
+                  {renderToggle(
+                    'New Counter Sale Receipt',
+                    'Sent immediately upon completing a direct POS counter sale.',
+                    'notify_sale_created'
+                  )}
+                  {renderToggle(
+                    'Invoice PDF Delivery',
+                    'Renders real A4 Invoice PDF and sends directly via WhatsApp when bill is paid or triggered manually.',
+                    'notify_invoice_pdf'
+                  )}
+                  {renderToggle(
+                    'Pending Payment Reminders',
+                    'Enables outstanding balance reminders (respects 10 PM–7 AM IST quiet hours).',
+                    'notify_payment_pending'
+                  )}
+                </>
               )}
             </CardContent>
           </Card>

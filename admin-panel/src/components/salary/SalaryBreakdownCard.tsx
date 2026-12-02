@@ -68,8 +68,8 @@ export default function SalaryBreakdownCard({ breakdown, onRefresh }: Props) {
           {/* Status badge */}
           <span style={{
             padding: '3px 10px', borderRadius: 20, fontSize: 12, fontWeight: 600,
-            background: breakdown.status === 'paid' ? 'var(--color-admin-success-bg, #dcfce7)' : 'var(--color-admin-warning-bg, #fef9c3)',
-            color: breakdown.status === 'paid' ? 'var(--color-admin-success, #16a34a)' : 'var(--color-admin-warning, #ca8a04)',
+            background: breakdown.status === 'paid' ? 'var(--color-admin-completed-bg)' : 'var(--color-admin-waiting-bg)',
+            color: breakdown.status === 'paid' ? 'var(--color-admin-completed-text)' : 'var(--color-admin-waiting-text)',
             display: 'inline-flex', alignItems: 'center', gap: 4,
           }}>
             {breakdown.status === 'paid' ? <CheckCircle2 size={12} /> : <Clock size={12} />}
@@ -94,16 +94,16 @@ export default function SalaryBreakdownCard({ breakdown, onRefresh }: Props) {
         <div style={{
           margin: '12px 0 16px 0',
           padding: '12px 16px',
-          backgroundColor: '#fffbeb',
-          border: '1px solid #fde68a',
+          backgroundColor: 'var(--color-admin-waiting-bg)',
+          border: '1px solid var(--color-admin-waiting-border)',
           borderRadius: 8,
           display: 'flex',
           alignItems: 'center',
           gap: 12,
-          color: '#92400e',
+          color: 'var(--color-admin-waiting-text)',
           fontSize: 13,
         }}>
-          <AlertTriangle size={20} style={{ flexShrink: 0, color: '#d97706' }} />
+          <AlertTriangle size={20} style={{ flexShrink: 0, color: 'var(--color-admin-waiting-text)' }} />
           <div>
             <strong>Missing Check-Out Warning:</strong> {breakdown.missing_checkout_count} day(s) have check-in without check-out recorded
             {breakdown.missing_checkout_dates && breakdown.missing_checkout_dates.length > 0 && (

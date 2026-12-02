@@ -40,7 +40,7 @@ import { cn } from "@/lib/utils";
 
 const RevenueChart = dynamic(() => import("@/components/dashboard/RevenueChart"), {
   ssr: false,
-  loading: () => <div className="h-[280px] w-full animate-pulse rounded-lg bg-slate-100" />
+  loading: () => <div className="h-[280px] w-full rounded-lg bg-admin-bg-subtle skeleton-pulse" />
 });
 
 const ACTIVE_JOB_STATUSES = ["Received", "In Progress", "Waiting for Materials"] as const;
@@ -635,7 +635,7 @@ export default function OverviewPage() {
             <span className="text-sm text-admin-text-muted">{todayLabel}</span>
             {refreshing && <Badge variant="neutral">Refreshing</Badge>}
           </div>
-          <p className="text-sm text-admin-text-secondary mt-1">
+          <p className="text-sm text-admin-text-secondary mt-1 tabular-nums">
             {derived.actionItems.length} items require attention · {data.technicians.filter((t) => t.is_active).length} technicians active · {formatCurrency(derived.todaySales)} sales today
           </p>
         </div>
@@ -648,31 +648,31 @@ export default function OverviewPage() {
       </section>
 
       <section className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
-        <KpiCard title="Open Jobs" value={derived.openJobs} detail={`+${derived.openJobsToday} today`} href="/jobs?status=active" icon={<Briefcase size={18} />} tone="info" />
-        <KpiCard title="In Progress" value={derived.inProgress} detail={`${derived.waitingParts} waiting parts`} href={statusQuery("In Progress")} icon={<Wrench size={18} />} tone="primary" />
-        <KpiCard title="Ready for Pickup" value={derived.readyPickup} detail={`${derived.unpaidReady} unpaid invoice(s)`} href={statusQuery("Completed")} icon={<CheckCircle2 size={18} />} tone="success" />
-        <KpiCard title="Today's Sales" value={formatCurrency(derived.todaySales)} detail={`${derived.todayTransactions} transactions`} href="/sales?status=paid" icon={<IndianRupee size={18} />} tone="money" />
+        <KpiCard title="Open Jobs" value={derived.openJobs} detail={`+${derived.openJobsToday} today`} href="/jobs?status=active" icon={<Briefcase size={18} />} />
+        <KpiCard title="In Progress" value={derived.inProgress} detail={`${derived.waitingParts} waiting parts`} href={statusQuery("In Progress")} icon={<Wrench size={18} />} />
+        <KpiCard title="Ready for Pickup" value={derived.readyPickup} detail={`${derived.unpaidReady} unpaid invoice(s)`} href={statusQuery("Completed")} icon={<CheckCircle2 size={18} />} />
+        <KpiCard title="Today's Sales" value={formatCurrency(derived.todaySales)} detail={`${derived.todayTransactions} transactions`} href="/sales?status=paid" icon={<IndianRupee size={18} />} />
       </section>
 
       <section className="grid grid-cols-1 xl:grid-cols-2 gap-5">
         <Card noAccentLine>
           <CardHeader className="flex flex-row items-center justify-between">
             <CardTitle>Action Required</CardTitle>
-            <Badge variant={derived.actionItems.length ? "warning" : "success"}>{derived.actionItems.length}</Badge>
+            <Badge variant={derived.actionItems.length ? "warning" : "success"} className="tabular-nums">{derived.actionItems.length}</Badge>
           </CardHeader>
           <CardContent className="space-y-3">
             {derived.actionItems.length === 0 ? (
               <EmptyState asCard={false} icon={<CheckCircle2 size={34} />} heading="No urgent action" subtext="Jobs, payments, materials, and stock are currently clear." />
             ) : (
               derived.actionItems.map((item) => (
-                <Link key={item.id} href={item.href} className="flex items-start justify-between gap-3 rounded-lg border border-admin-border bg-admin-bg-surface p-3 hover:bg-admin-bg-subtle transition-colors">
+                <Link key={item.id} href={item.href} className="flex items-start justify-between gap-3 rounded-lg border border-admin-border bg-admin-bg-surface p-3 hover:bg-admin-bg-subtle transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-admin-accent">
                   <div className="flex items-start gap-3 min-w-0">
-                    <span className={cn("mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-md", item.tone === "critical" ? "bg-admin-urgent-bg text-admin-urgent-fg" : item.tone === "warning" ? "bg-admin-pending-bg text-admin-pending-fg" : "bg-admin-progress-bg text-admin-progress-fg")}>
+                    <span className={cn("mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-md border", item.tone === "critical" ? "bg-admin-urgent-bg text-admin-urgent-fg border-admin-urgent-border" : item.tone === "warning" ? "bg-admin-waiting-bg text-admin-waiting-text border-admin-waiting-border" : "bg-admin-progress-bg text-admin-progress-text border-admin-progress-border")}>
                       <AlertTriangle size={16} />
                     </span>
                     <span className="min-w-0">
                       <span className="block text-sm font-semibold text-admin-text-primary truncate">{item.label}</span>
-                      <span className="block text-xs text-admin-text-muted truncate">{item.detail}</span>
+                      <span className="block text-xs text-admin-text-secondary truncate">{item.detail}</span>
                     </span>
                   </div>
                   <ArrowRight size={16} className="text-admin-text-muted shrink-0 mt-2" />
@@ -691,10 +691,10 @@ export default function OverviewPage() {
               const total = Math.max(data.jobs.length, 1);
               const width = Math.max(4, (stage.count / total) * 100);
               return (
-                <Link key={stage.status} href={statusQuery(stage.status)} className="block rounded-lg border border-admin-border p-3 hover:bg-admin-bg-subtle transition-colors">
+                <Link key={stage.status} href={statusQuery(stage.status)} className="block rounded-lg border border-admin-border p-3 hover:bg-admin-bg-subtle transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-admin-accent">
                   <div className="flex items-center justify-between gap-3">
                     <StatusBadge status={stage.status} />
-                    <span className="text-lg font-bold text-admin-text-primary">{stage.count}</span>
+                    <span className="text-lg font-bold text-admin-text-primary tabular-nums">{stage.count}</span>
                   </div>
                   <div className="mt-3 h-2 rounded-full bg-admin-bg-subtle overflow-hidden">
                     <div className="h-full rounded-full bg-admin-accent transition-all" style={{ width: `${width}%` }} />
@@ -751,7 +751,7 @@ export default function OverviewPage() {
               <MoneyCell label="Month Revenue" value={derived.monthRevenue} />
               <MoneyCell label="Month Expenses" value={derived.monthExpenses} danger />
               <MoneyCell label="Month Net" value={derived.monthNet} highlight={derived.monthNet >= 0} />
-              <Link href="/expenditure" className="rounded-lg border border-admin-border p-3 text-sm font-semibold text-admin-accent hover:bg-admin-bg-subtle transition-colors">Open Expenditure</Link>
+              <Link href="/expenditure" className="rounded-lg border border-admin-border p-3 flex items-center text-sm font-semibold text-admin-accent-text hover:bg-admin-bg-subtle transition-colors">Open Expenditure</Link>
             </div>
             <div className="mt-4 h-[220px]">
               <RevenueChart data={derived.trend} />
@@ -764,7 +764,7 @@ export default function OverviewPage() {
         <Card noAccentLine className="xl:col-span-2 min-w-0">
           <CardHeader className="flex flex-row items-center justify-between">
             <CardTitle>Material & Inventory Alerts</CardTitle>
-            <Link href="/inventory" className="text-sm font-semibold text-admin-accent hover:text-admin-accent-dark">Open Inventory</Link>
+            <Link href="/inventory" className="text-sm font-semibold text-admin-accent-text hover:underline">Open Inventory</Link>
           </CardHeader>
           <CardContent className="grid grid-cols-1 lg:grid-cols-2 gap-4">
             <StockPanel title="Critical Stock" items={data.inventoryAlerts.filter((item) => item.quantity <= 0)} empty="No critical stock outs." />
@@ -876,24 +876,19 @@ export default function OverviewPage() {
   );
 }
 
-function KpiCard({ title, value, detail, href, icon, tone }: { title: string; value: string | number; detail: string; href: string; icon: React.ReactNode; tone: "primary" | "info" | "success" | "money" }) {
-  const toneStyles = {
-    primary: "bg-admin-accent-dim text-admin-accent",
-    info: "bg-admin-progress-bg text-admin-progress-fg",
-    success: "bg-admin-completed-bg text-admin-completed-fg",
-    money: "bg-admin-pending-bg text-admin-pending-fg",
-  };
-
+function KpiCard({ title, value, detail, href, icon }: { title: string; value: string | number; detail: string; href: string; icon: React.ReactNode }) {
   return (
-    <Link href={href}>
+    <Link href={href} className="block rounded-xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-admin-accent">
       <Card noAccentLine className="p-4 hover:bg-admin-bg-subtle transition-colors">
         <div className="flex items-start justify-between gap-4">
-          <div>
-            <p className="text-xs font-semibold uppercase text-admin-text-muted">{title}</p>
-            <p className="mt-2 text-2xl font-bold text-admin-text-primary">{value}</p>
-            <p className="mt-1 text-sm text-admin-text-secondary">{detail}</p>
+          <div className="min-w-0">
+            <p className="text-xs font-semibold uppercase tracking-wide text-admin-text-secondary">{title}</p>
+            <p className="mt-2 text-2xl font-bold text-admin-text-primary tabular-nums">{value}</p>
+            <p className="mt-1 text-sm text-admin-text-secondary tabular-nums">{detail}</p>
           </div>
-          <span className={cn("flex h-10 w-10 items-center justify-center rounded-lg", toneStyles[tone])}>{icon}</span>
+          <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-admin-bg-subtle border border-admin-border text-admin-text-secondary">
+            {icon}
+          </span>
         </div>
       </Card>
     </Link>
@@ -903,8 +898,8 @@ function KpiCard({ title, value, detail, href, icon, tone }: { title: string; va
 function MoneyCell({ label, value, danger, warning, highlight }: { label: string; value: number; danger?: boolean; warning?: boolean; highlight?: boolean }) {
   return (
     <div className="rounded-lg border border-admin-border bg-admin-bg-surface p-3">
-      <p className="text-xs font-semibold uppercase text-admin-text-muted">{label}</p>
-      <p className={cn("mt-1 text-base font-bold", danger ? "text-admin-danger" : warning ? "text-admin-warning" : highlight ? "text-admin-success" : "text-admin-text-primary")}>
+      <p className="text-xs font-semibold uppercase tracking-wide text-admin-text-secondary">{label}</p>
+      <p className={cn("mt-1 text-base font-bold tabular-nums", danger ? "text-admin-urgent-fg" : warning ? "text-admin-waiting-text" : highlight ? "text-admin-completed-text" : "text-admin-text-primary")}>
         {formatCurrency(value)}
       </p>
     </div>
@@ -916,19 +911,19 @@ function StockPanel({ title, items, empty }: { title: string; items: InventoryAl
     <div className="rounded-lg border border-admin-border">
       <div className="flex items-center justify-between border-b border-admin-border px-3 py-2">
         <p className="text-sm font-semibold text-admin-text-primary">{title}</p>
-        <Badge variant={items.length ? "warning" : "success"}>{items.length}</Badge>
+        <Badge variant={items.length ? "warning" : "success"} className="tabular-nums">{items.length}</Badge>
       </div>
       <div className="divide-y divide-admin-border">
         {items.length === 0 ? (
-          <p className="p-4 text-sm text-admin-text-muted">{empty}</p>
+          <p className="p-4 text-sm text-admin-text-secondary">{empty}</p>
         ) : (
           items.slice(0, 6).map((item) => (
             <Link key={item.id} href={`/inventory?search=${encodeURIComponent(item.sku || item.name)}`} className="flex items-center justify-between gap-3 p-3 hover:bg-admin-bg-subtle transition-colors">
               <span className="min-w-0">
                 <span className="block text-sm font-semibold text-admin-text-primary truncate">{item.name}</span>
-                <span className="block text-xs text-admin-text-muted truncate">{item.sku || item.unit || "Stock item"}</span>
+                <span className="block text-xs text-admin-text-secondary truncate">{item.sku || item.unit || "Stock item"}</span>
               </span>
-              <span className="text-right text-sm font-bold text-admin-text-primary">
+              <span className="text-right text-sm font-bold text-admin-text-primary tabular-nums shrink-0">
                 {item.quantity}
                 <span className="text-admin-text-muted font-medium"> / {item.threshold}</span>
               </span>

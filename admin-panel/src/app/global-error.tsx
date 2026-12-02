@@ -1,5 +1,7 @@
 'use client';
 
+import { GRAVITAS_TOKENS } from '@repairshop/shared';
+
 export default function GlobalError({
   error,
   reset,
@@ -7,17 +9,19 @@ export default function GlobalError({
   error: Error & { digest?: string };
   reset: () => void;
 }) {
+  const c = GRAVITAS_TOKENS.color;
   return (
     <html lang="en">
-      <body>
-        <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', height: '100vh', padding: '24px', fontFamily: 'sans-serif' }}>
-          <h2 style={{ color: '#dc2626', fontSize: '24px', fontWeight: 'bold' }}>Critical Error</h2>
-          <p style={{ color: '#6b7280', maxWidth: '400px', textAlign: 'center', marginTop: '16px' }}>
-            A critical error occurred in the application shell. We apologize for the inconvenience.
+      <body style={{ backgroundColor: c.canvas.base, color: c.text.primary, margin: 0 }}>
+        <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', minHeight: '100vh', padding: '24px', fontFamily: 'Inter, system-ui, sans-serif' }}>
+          <h2 style={{ color: c.status.danger.text, fontSize: '24px', fontWeight: 700, margin: 0 }}>Critical Error</h2>
+          <p style={{ color: c.text.secondary, maxWidth: '400px', textAlign: 'center', marginTop: '12px', fontSize: '14px' }}>
+            A critical error occurred in the application shell. Try reloading to recover.
           </p>
-          <button 
+          <button
+            type="button"
             onClick={() => reset()}
-            style={{ marginTop: '24px', padding: '8px 16px', backgroundColor: '#2563eb', color: 'white', border: 'none', borderRadius: '4px', cursor: 'pointer' }}
+            style={{ marginTop: '20px', minHeight: '44px', padding: '10px 20px', backgroundColor: c.accent.primary, color: c.text.inverse, border: 'none', borderRadius: '8px', cursor: 'pointer', fontWeight: 600, fontSize: '14px' }}
           >
             Try again
           </button>

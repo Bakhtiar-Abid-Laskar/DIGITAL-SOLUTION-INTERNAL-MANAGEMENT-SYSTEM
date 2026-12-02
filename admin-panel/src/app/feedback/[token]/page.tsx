@@ -33,9 +33,9 @@ function StarPicker({
   return (
     <div className="space-y-1.5">
       <div className="flex items-center justify-between gap-2">
-        <span className="text-sm font-semibold text-slate-800">{label}</span>
+        <span className="text-sm font-semibold text-admin-text-primary">{label}</span>
         {value > 0 && (
-          <span className="text-xs font-medium text-amber-700 bg-amber-50 border border-amber-200 rounded-full px-2 py-0.5">
+          <span className="text-xs font-medium text-admin-waiting-text bg-admin-waiting-bg border border-admin-waiting-border rounded-full px-2 py-0.5 tabular-nums">
             {value}/5 · {labels[value]}
           </span>
         )}
@@ -51,13 +51,13 @@ function StarPicker({
               aria-label={`${star} star${star > 1 ? 's' : ''}`}
               aria-checked={value === star}
               role="radio"
-              className={`flex h-11 w-11 items-center justify-center rounded-xl border transition-all focus:outline-none focus:ring-2 focus:ring-blue-500 ${
+              className={`flex min-h-[44px] min-w-[44px] h-11 w-11 items-center justify-center rounded-md border transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-admin-accent cursor-pointer ${
                 active
-                  ? 'border-amber-400 bg-amber-50 text-amber-500 shadow-xs'
-                  : 'border-slate-200 bg-white text-slate-300 hover:border-amber-300 hover:text-amber-400'
+                  ? 'border-admin-waiting-border bg-admin-waiting-bg text-admin-waiting-text'
+                  : 'border-admin-border-control bg-admin-bg-surface text-admin-text-muted hover:border-admin-waiting-border hover:text-admin-waiting-text'
               }`}
             >
-              <Star className="h-6 w-6" fill={active ? 'currentColor' : 'none'} />
+              <Star className="h-5 w-5" fill={active ? 'currentColor' : 'none'} />
             </button>
           );
         })}
@@ -215,26 +215,26 @@ export default function CustomerFeedbackPage() {
 
   if (loading) {
     return (
-      <div className="rounded-2xl border border-slate-200 bg-white p-6 shadow-xs space-y-4 animate-pulse">
-        <div className="h-5 w-44 rounded bg-slate-200" />
-        <div className="h-4 w-64 rounded bg-slate-100" />
-        <div className="h-16 w-full rounded-xl bg-slate-100" />
-        <div className="h-16 w-full rounded-xl bg-slate-100" />
+      <div className="rounded-xl border border-admin-border bg-admin-bg-surface p-6 shadow-card space-y-4">
+        <div className="h-5 w-44 rounded bg-admin-bg-subtle skeleton-pulse" />
+        <div className="h-4 w-64 rounded bg-admin-bg-subtle skeleton-pulse" />
+        <div className="h-16 w-full rounded-lg bg-admin-bg-subtle skeleton-pulse" />
+        <div className="h-16 w-full rounded-lg bg-admin-bg-subtle skeleton-pulse" />
       </div>
     );
   }
 
   if (transientError) {
     return (
-      <div className="rounded-2xl border border-amber-200 bg-white p-8 text-center shadow-xs space-y-4">
+      <div className="rounded-xl border border-admin-waiting-border bg-admin-bg-surface p-8 text-center shadow-card space-y-4">
         <div className="space-y-1.5">
-          <h1 className="text-lg font-bold text-slate-900">Unable to load feedback form</h1>
-          <p className="text-sm text-slate-600">{transientError}</p>
+          <h1 className="text-lg font-bold text-admin-text-primary">Unable to load feedback form</h1>
+          <p className="text-sm text-admin-text-secondary">{transientError}</p>
         </div>
         <button
           type="button"
           onClick={() => setRetrySeed((n) => n + 1)}
-          className="inline-flex items-center justify-center rounded-xl bg-blue-600 px-5 py-2.5 text-sm font-semibold text-white hover:bg-blue-700 transition-colors"
+          className="inline-flex min-h-[44px] items-center justify-center rounded-md bg-admin-accent px-5 py-2.5 text-sm font-semibold text-white hover:bg-admin-accent-hover transition-colors cursor-pointer"
         >
           Try Again
         </button>
@@ -244,12 +244,12 @@ export default function CustomerFeedbackPage() {
 
   if (invalidMessage) {
     return (
-      <div className="rounded-2xl border border-slate-200 bg-white p-8 text-center shadow-xs space-y-3">
-        <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-full bg-slate-100 text-slate-500">
-          <Lock className="h-6 w-6" />
+      <div className="rounded-xl border border-admin-border bg-admin-bg-surface p-8 text-center shadow-card space-y-3">
+        <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-full bg-admin-bg-subtle border border-admin-border text-admin-text-secondary">
+          <Lock className="h-5 w-5" />
         </div>
-        <h1 className="text-lg font-bold text-slate-900">{invalidMessage}</h1>
-        <p className="text-sm text-slate-600">
+        <h1 className="text-lg font-bold text-admin-text-primary">{invalidMessage}</h1>
+        <p className="text-sm text-admin-text-secondary">
           Please contact Digital Solution if you need assistance with your repair job.
         </p>
       </div>
@@ -258,28 +258,28 @@ export default function CustomerFeedbackPage() {
 
   if (submittedGoogleLink !== null) {
     return (
-      <div className="rounded-2xl border border-emerald-200 bg-white p-6 sm:p-8 text-center shadow-xs space-y-5">
-        <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-full bg-emerald-50 text-emerald-600">
-          <CheckCircle2 className="h-8 w-8" />
+      <div className="rounded-xl border border-admin-completed-border bg-admin-bg-surface p-6 sm:p-8 text-center shadow-card space-y-5">
+        <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-full bg-admin-completed-bg border border-admin-completed-border text-admin-completed-text">
+          <CheckCircle2 className="h-6 w-6" />
         </div>
         <div className="space-y-1.5">
-          <h1 className="text-xl font-bold text-slate-900">Thank you for your feedback!</h1>
-          <p className="text-sm text-slate-600">
-            Your rating for job <span className="font-semibold">#{context?.job_display_id}</span>{' '}
+          <h1 className="text-xl font-bold text-admin-text-primary">Thank you for your feedback</h1>
+          <p className="text-sm text-admin-text-secondary">
+            Your rating for job <span className="font-mono font-semibold text-admin-text-primary">#{context?.job_display_id}</span>{' '}
             has been recorded and helps Digital Solution improve our service.
           </p>
         </div>
 
         {submittedGoogleLink ? (
-          <div className="rounded-xl border border-slate-200 bg-slate-50 p-4 space-y-3">
-            <p className="text-sm font-medium text-slate-800">
+          <div className="rounded-lg border border-admin-border bg-admin-bg-subtle p-4 space-y-3">
+            <p className="text-sm font-medium text-admin-text-primary">
               Would you also like to share a quick review on Google?
             </p>
             <a
               href={submittedGoogleLink}
               target="_blank"
               rel="noopener noreferrer"
-              className="inline-flex w-full sm:w-auto items-center justify-center gap-2 rounded-xl bg-blue-600 px-5 py-3 text-sm font-semibold text-white hover:bg-blue-700 transition-colors"
+              className="inline-flex min-h-[44px] w-full sm:w-auto items-center justify-center gap-2 rounded-md bg-admin-accent px-5 py-2.5 text-sm font-semibold text-white hover:bg-admin-accent-hover transition-colors"
             >
               Leave a Google Review
               <ExternalLink className="h-4 w-4" />
@@ -295,20 +295,20 @@ export default function CustomerFeedbackPage() {
   return (
     <form
       onSubmit={handleSubmit}
-      className="rounded-2xl border border-slate-200 bg-white p-5 sm:p-7 shadow-xs space-y-6"
+      className="rounded-xl border border-admin-border bg-admin-bg-surface p-5 sm:p-7 shadow-card space-y-6"
     >
-      <div className="border-b border-slate-100 pb-4 space-y-1.5">
-        <div className="inline-flex items-center gap-1.5 rounded-full bg-blue-50 px-3 py-1 text-xs font-semibold text-blue-700">
+      <div className="border-b border-admin-border pb-4 space-y-1.5">
+        <div className="inline-flex items-center gap-1.5 rounded-full bg-admin-accent-subtle border border-admin-border px-3 py-1 text-xs font-semibold text-admin-accent-text font-mono">
           <Wrench className="h-3.5 w-3.5" />
           Job #{context.job_display_id}
         </div>
-        <h1 className="text-xl font-bold text-slate-900">
+        <h1 className="text-xl font-bold text-admin-text-primary">
           {context.template_type === 'not_repairable'
             ? 'How was your service experience?'
             : 'Rate your repair & technician'}
         </h1>
-        <p className="text-sm text-slate-600">
-          Device: <span className="font-medium text-slate-800">{context.device_label}</span>
+        <p className="text-sm text-admin-text-secondary">
+          Device: <span className="font-medium text-admin-text-primary">{context.device_label}</span>
         </p>
       </div>
 
@@ -337,13 +337,13 @@ export default function CustomerFeedbackPage() {
 
       <div className="space-y-5">
         <div className="space-y-4">
-          <p className="text-xs font-bold uppercase tracking-wider text-slate-500">
+          <p className="text-xs font-bold uppercase tracking-wider text-admin-text-secondary">
             Technician Rating{context.technicians.length > 1 ? 's' : ''}
           </p>
           {context.technicians.map((tech) => (
             <div
               key={tech.technician_id}
-              className="rounded-xl border border-slate-200 bg-slate-50/70 p-4"
+              className="rounded-lg border border-admin-border bg-admin-bg-subtle p-4"
             >
               <StarPicker
                 label={`Technician: ${tech.first_name}`}
@@ -359,7 +359,7 @@ export default function CustomerFeedbackPage() {
           ))}
         </div>
 
-        <div className="rounded-xl border border-slate-200 bg-slate-50/70 p-4">
+        <div className="rounded-lg border border-admin-border bg-admin-bg-subtle p-4">
           <StarPicker
             label="Overall Repair Experience"
             value={experienceRating}
@@ -369,10 +369,10 @@ export default function CustomerFeedbackPage() {
 
         <div className="space-y-1.5">
           <div className="flex items-center justify-between">
-            <label htmlFor="review-message" className="text-sm font-semibold text-slate-800">
-              Written Feedback <span className="font-normal text-slate-500">(optional)</span>
+            <label htmlFor="review-message" className="text-sm font-semibold text-admin-text-primary">
+              Written Feedback <span className="font-normal text-admin-text-secondary">(optional)</span>
             </label>
-            <span className="text-xs text-slate-400">
+            <span className="text-xs text-admin-text-muted tabular-nums">
               {reviewMessage.length}/{MAX_COMMENT_LENGTH}
             </span>
           </div>
@@ -383,7 +383,7 @@ export default function CustomerFeedbackPage() {
             value={reviewMessage}
             onChange={(e) => setReviewMessage(e.target.value)}
             placeholder="Tell us what went well or how we can improve..."
-            className="w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-sm text-slate-900 placeholder:text-slate-400 focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-500/20"
+            className="w-full rounded-md border border-admin-border-control bg-admin-bg-surface px-3.5 py-2.5 text-sm text-admin-text-primary placeholder:text-admin-text-muted focus:border-admin-accent focus:outline-none focus:ring-2 focus:ring-admin-accent/20"
           />
         </div>
       </div>
@@ -391,7 +391,7 @@ export default function CustomerFeedbackPage() {
       {formError ? (
         <div
           role="alert"
-          className="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm font-medium text-red-700"
+          className="rounded-md border border-admin-urgent-border bg-admin-urgent-bg px-4 py-3 text-sm font-medium text-admin-urgent-fg"
         >
           {formError}
         </div>
@@ -400,7 +400,7 @@ export default function CustomerFeedbackPage() {
       <button
         type="submit"
         disabled={submitting}
-        className="w-full rounded-xl bg-blue-600 px-5 py-3.5 text-sm font-bold text-white shadow-xs hover:bg-blue-700 disabled:cursor-not-allowed disabled:opacity-60 transition-colors"
+        className="w-full min-h-[44px] rounded-md bg-admin-accent px-5 py-3 text-sm font-semibold text-white hover:bg-admin-accent-hover disabled:cursor-not-allowed disabled:opacity-60 transition-colors cursor-pointer"
       >
         {submitting ? 'Submitting Feedback...' : 'Submit Feedback'}
       </button>

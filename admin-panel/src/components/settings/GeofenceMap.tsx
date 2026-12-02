@@ -348,9 +348,9 @@ export default function GeofenceMap({ initialSetting, onSave, radius = 50 }: Geo
                 center={position}
                 radius={radius}
                 pathOptions={{
-                  color: '#4F46E5',
-                  fillColor: '#6366F1',
-                  fillOpacity: 0.2,
+                  color: 'var(--color-admin-accent)',
+                  fillColor: 'var(--color-admin-accent)',
+                  fillOpacity: 0.16,
                   weight: 2,
                 }}
               />
@@ -358,8 +358,8 @@ export default function GeofenceMap({ initialSetting, onSave, radius = 50 }: Geo
           )}
         </MapContainer>
 
-        {/* Subtle Floating Hint */}
-        <div className="pointer-events-none absolute bottom-3 left-3 z-[400] px-2.5 py-1 rounded-md bg-white/90 backdrop-blur-xs border border-admin-border shadow-subtle text-[11px] font-medium text-admin-text-secondary">
+        {/* Subtle Floating Hint (minimal opacity tint over map tiles for legibility) */}
+        <div className="pointer-events-none absolute bottom-3 left-3 z-[400] px-2.5 py-1 rounded-md bg-admin-bg-surface/95 border border-admin-border text-[11px] font-medium text-admin-text-secondary">
           Click anywhere on the map to move the shop pin
         </div>
       </div>

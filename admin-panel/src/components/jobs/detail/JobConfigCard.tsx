@@ -1,5 +1,5 @@
 import React from 'react';
-import { Job, User, canEditJobVisitType, canMarkJobDelivered } from '@repairshop/shared';
+import { Job, User, canEditJobVisitType, canMarkJobDelivered, GRAVITAS_TOKENS } from '@repairshop/shared';
 import { Card } from "@/components/common/Card";
 import { Button } from "@/components/common/Button";
 import { Select } from "@/components/common/Select";
@@ -39,17 +39,17 @@ export function JobConfigCard({
 
   if (isEditing) {
     return (
-      <Card>
+      <Card noAccentLine className="overflow-hidden">
         <div className="p-6 border-b border-admin-border flex justify-between items-center">
           <h3 className="text-lg font-semibold leading-none tracking-tight">Edit Job Config</h3>
           {isDirty ? (
-            <span className="flex items-center gap-1.5 text-xs text-amber-600 font-semibold bg-amber-50 px-2 py-0.5 rounded-full border border-amber-200">
-              <span className="w-1.5 h-1.5 rounded-full bg-amber-500 animate-pulse" />
+            <span className="flex items-center gap-1.5 text-xs text-admin-waiting-text font-semibold bg-admin-waiting-bg px-2.5 py-0.5 rounded-full border border-admin-waiting-border">
+              <span className="w-1.5 h-1.5 rounded-full bg-admin-waiting-text" />
               Unsaved changes
             </span>
           ) : (
-            <span className="flex items-center gap-1 text-xs text-admin-text-muted font-medium">
-              <CheckCircle2 size={12} className="text-admin-success-fg" />
+            <span className="flex items-center gap-1 text-xs text-admin-text-secondary font-medium">
+              <CheckCircle2 size={12} className="text-admin-completed-text" />
               In sync
             </span>
           )}
@@ -64,7 +64,7 @@ export function JobConfigCard({
             >
               {(config.jobStatuses.some(s => s.id === 'Not Repairable')
                 ? config.jobStatuses
-                : [...config.jobStatuses, { id: 'Not Repairable', color_hex: '#EF4444', sort_order: 7 }]
+                : [...config.jobStatuses, { id: 'Not Repairable', color_hex: GRAVITAS_TOKENS.color.status.danger.text, sort_order: 7 }]
               )
                 .filter(s => s.id !== 'Delivered' || job.status === 'Delivered' || canMarkJobDelivered(role, job.status))
                 .map(s => (

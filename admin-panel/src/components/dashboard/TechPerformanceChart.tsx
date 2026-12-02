@@ -1,7 +1,8 @@
 "use client";
 
 /* eslint-disable react-doctor/prefer-dynamic-import */
-import { BarChart, Bar, XAxis, YAxis, Tooltip, ResponsiveContainer } from "recharts";
+import { BarChart, Bar, XAxis, YAxis, Tooltip, ResponsiveContainer, CartesianGrid } from "recharts";
+import { GRAVITAS_CHART_SERIES } from "@repairshop/shared";
 
 interface TechPerformanceChartProps {
   data: { name: string, count: number, id: string }[];
@@ -9,13 +10,28 @@ interface TechPerformanceChartProps {
 
 export default function TechPerformanceChart({ data }: TechPerformanceChartProps) {
   return (
-    <ResponsiveContainer width="100%" height="100%">
-      <BarChart data={data} layout="vertical" margin={{ left: 20 }}>
-        <XAxis type="number" stroke="#94A3B8" fontSize={12} tickLine={false} axisLine={false} allowDecimals={false} />
-        <YAxis dataKey="name" type="category" stroke="#94A3B8" fontSize={12} tickLine={false} axisLine={false} />
-        <Tooltip cursor={{ fill: '#F1F3F7' }} contentStyle={{ borderRadius: '8px', border: '1px solid #E2E8F0', boxShadow: '0 4px 6px -1px rgb(0 0 0 / 0.1)' }} />
-        <Bar dataKey="count" fill="var(--color-admin-accent)" radius={[0, 4, 4, 0]} barSize={32} />
-      </BarChart>
-    </ResponsiveContainer>
+    <figure className="w-full h-full" aria-label="Technician completed jobs bar chart">
+      <ResponsiveContainer width="100%" height="100%">
+        <BarChart data={data} layout="vertical" margin={{ left: 20 }}>
+          <CartesianGrid strokeDasharray="3 3" horizontal={false} stroke={GRAVITAS_CHART_SERIES.grid} />
+          <XAxis type="number" stroke={GRAVITAS_CHART_SERIES.axis} fontSize={12} tickLine={false} axisLine={false} allowDecimals={false} />
+          <YAxis dataKey="name" type="category" stroke={GRAVITAS_CHART_SERIES.axis} fontSize={12} tickLine={false} axisLine={false} />
+          <Tooltip
+            cursor={{ fill: GRAVITAS_CHART_SERIES.cursor }}
+            contentStyle={{
+              borderRadius: '8px',
+              border: `1px solid ${GRAVITAS_CHART_SERIES.border}`,
+              boxShadow: 'none',
+              backgroundColor: GRAVITAS_CHART_SERIES.surface,
+              color: GRAVITAS_CHART_SERIES.textPrimary,
+            }}
+          />
+          <Bar dataKey="count" fill={GRAVITAS_CHART_SERIES.accent} radius={[0, 4, 4, 0]} barSize={28} />
+        </BarChart>
+      </ResponsiveContainer>
+      <figcaption className="sr-only">
+        Completed job counts across {data.length} technicians.
+      </figcaption>
+    </figure>
   );
 }

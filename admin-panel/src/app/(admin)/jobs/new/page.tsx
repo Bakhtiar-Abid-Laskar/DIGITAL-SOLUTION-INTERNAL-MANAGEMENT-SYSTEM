@@ -258,7 +258,7 @@ export default function CreateJobPage() {
       };
 
       dispatch({ type: 'SET_CREATED_JOB', job: enrichedJob as any });
-      showToast('Job created successfully!', 'success');
+      showToast('Job created.', 'success');
     } catch (err: any) {
       console.error(err);
       showToast(err.message || 'Failed to create job', 'error');
@@ -341,21 +341,21 @@ export default function CreateJobPage() {
             onChange={handleChange} 
           />
 
-          <Card className="border border-admin-border col-span-1 md:col-span-2">
-            <div className="p-4 border-b border-admin-border flex items-center gap-2 bg-admin-bg-subtle/50 rounded-t-2xl">
-              <CreditCard size={18} className="text-admin-accent" />
+          <Card noAccentLine className="border border-admin-border col-span-1 md:col-span-2 overflow-hidden">
+            <div className="p-4 border-b border-admin-border flex items-center gap-2 bg-admin-bg-subtle">
+              <CreditCard size={18} className="text-admin-accent-text" />
               <h3 className="text-base font-semibold text-admin-text-primary">Payment & Advance</h3>
             </div>
             <div className="p-4">
               <div className="max-w-md">
-                <label className="block text-sm font-medium text-admin-text-secondary mb-1">Advance Amount Paid (₹)</label>
-                <Input 
-                  type="number" min="0" step="0.01" 
+                <Input
+                  label="Advance Amount Paid (₹)"
+                  type="number" min="0" step="0.01"
                   placeholder="0.00"
                   value={state.form.advance_amount}
                   onChange={(e) => handleChange('advance_amount', e.target.value)}
+                  helperText="Record any partial payment or advance taken during intake."
                 />
-                <p className="text-xs text-admin-text-muted mt-1">Record any partial payment or advance taken during intake.</p>
               </div>
             </div>
           </Card>
