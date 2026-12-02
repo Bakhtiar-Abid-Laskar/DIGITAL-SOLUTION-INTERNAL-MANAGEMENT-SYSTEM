@@ -66,7 +66,8 @@ if (fs.existsSync(consolidatedJsonPath)) {
     { name: 'status.info text/fill', fg: c.status.info.text, bg: c.status.info.fill, minRatio: 4.5, category: 'text' },
     { name: 'status.danger text/fill', fg: c.status.danger.text, bg: c.status.danger.fill, minRatio: 4.5, category: 'text' },
     { name: 'status.neutral text/fill', fg: c.status.neutral.text, bg: c.status.neutral.fill, minRatio: 4.5, category: 'text' },
-    { name: 'input/control border on bgSurface', fg: c.border.default, bg: c.canvas.surface, minRatio: 3.0, category: 'boundary' },
+    { name: 'input/control border on bgSurface', fg: c.border.control, bg: c.canvas.surface, minRatio: 3.0, category: 'boundary' },
+    { name: 'input/control border on bgSubtle', fg: c.border.control, bg: c.canvas.subtle, minRatio: 3.0, category: 'boundary' },
   ];
 } else {
   // Pre-Phase-C baseline (ui-ux-discovery/design-tokens.json)

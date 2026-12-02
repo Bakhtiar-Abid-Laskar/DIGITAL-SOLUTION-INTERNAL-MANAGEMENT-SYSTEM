@@ -20,8 +20,12 @@ const IGNORE_EXACT_SUFFIXES = [
   path.normalize('packages/shared/src/tokens/tokens.ts'),
   path.normalize('packages/shared/src/tokens/tokens.json'),
   path.normalize('packages/shared/src/tokens/index.ts'),
+  path.normalize('RepairShopApp/src/lib/shared/src/tokens/tokens.ts'),
+  path.normalize('RepairShopApp/src/lib/shared/src/tokens/tokens.json'),
+  path.normalize('RepairShopApp/src/lib/shared/src/tokens/index.ts'),
   // Print / PDF / SVG / HTML templates permitted by spec 4.1 (ISS-08):
   path.normalize('packages/shared/src/jobCardTemplate.ts'),
+  path.normalize('RepairShopApp/src/lib/shared/src/jobCardTemplate.ts'),
   path.normalize('admin-panel/src/utils/receiptHtml.ts'),
   path.normalize('admin-panel/src/lib/invoiceClient.ts'),
   path.normalize('RepairShopApp/src/lib/invoiceService.ts'),

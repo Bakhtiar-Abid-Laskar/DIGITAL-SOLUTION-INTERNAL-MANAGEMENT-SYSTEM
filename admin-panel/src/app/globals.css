@@ -1,76 +1,87 @@
 @import "tailwindcss";
 
 @theme {
-  --font-sans: var(--font-inter);
-  --font-mono: var(--font-jetbrains-mono);
+  --font-sans: var(--font-inter), ui-sans-serif, system-ui, -apple-system, sans-serif;
+  --font-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
 
-  /* ── Canvas & Surfaces ─────────────────────────────────────────────── */
-  --color-admin-bg-base: #F8FAFC;       /* modern off-white canvas */
-  --color-admin-bg-surface: #FFFFFF;    /* cards, topbar, modals */
-  --color-admin-bg-subtle: #F1F5F9;     /* table headers, modal strips, input backgrounds */
-  --color-admin-bg-hover: #E2E8F0;      /* row hover states */
-  --color-admin-bg-dark: #0F172A;       /* modal backdrops */
+  /* ── Canvas & Surfaces (Gravitas Neutral Slate) ───────────────────── */
+  --color-admin-bg-base: #F8FAFC;
+  --color-admin-bg-surface: #FFFFFF;
+  --color-admin-bg-subtle: #F1F5F9;
+  --color-admin-bg-hover: #E2E8F0;
+  --color-admin-bg-dark: #0F172A;
 
-  /* ── Brand / Primary Accent — Purple ──────────────────────────────── */
-  --color-admin-accent: #6366F1;
-  --color-admin-accent-dim: rgba(99, 102, 241, 0.10);
-  --color-admin-accent-dark: #4F46E5;
-  --color-admin-accent-text: #4F46E5;        /* WCAG 2.2 AA compliant text (6.33:1 on white) */
-  --color-admin-accent-text-hover: #4338CA;  /* WCAG 2.2 AAA compliant hover (8.37:1 on white) */
+  /* ── Single Brand / Primary Accent (#4F46E5 — 6.29:1 with white) ────── */
+  --color-admin-accent: #4F46E5;
+  --color-admin-accent-dim: rgba(79, 70, 229, 0.08);
+  --color-admin-accent-dark: #4338CA;
+  --color-admin-accent-text: #4338CA;
+  --color-admin-accent-text-hover: #4338CA;
 
-  /* ── Text ──────────────────────────────────────────────────────────── */
+  /* ── Text Hierarchy ───────────────────────────────────────────────── */
   --color-admin-text-primary: #0F172A;
   --color-admin-text-secondary: #475569;
   --color-admin-text-muted: #64748B;
+  --color-admin-text-muted-subtle: #556274;
 
-  /* ── Borders ───────────────────────────────────────────────────────── */
-  --color-admin-border: #E2E8F0;
-  --color-admin-border-strong: #CBD5E1;
+  /* ── Borders (Controls >=3:1 on light surfaces, dividers subtle) ───── */
+  --color-admin-border: #CBD5E1;
+  --color-admin-border-subtle: #E2E8F0;
+  --color-admin-border-strong: #94A3B8;
+  --color-admin-border-control: #7E8B9E;
 
-  /* ── Sidebar (High Contrast Dark Slate + Accent Active) ────────────── */
+  /* ── Sidebar (High-Contrast Dark Rail + Subtle Accent Active) ─────── */
   --color-admin-sidebar-bg: #0F172A;
   --color-admin-sidebar-text: #94A3B8;
   --color-admin-sidebar-active: #FFFFFF;
-  --color-admin-sidebar-active-bg: rgba(99, 102, 241, 0.18);
-  --color-admin-sidebar-accent-border: #6366F1;
+  --color-admin-sidebar-active-bg: rgba(79, 70, 229, 0.18);
+  --color-admin-sidebar-accent-border: #4F46E5;
 
-  /* ── Status / Semantic Colors ─────────────────────────────────────── */
-  --color-admin-danger: #EF4444;
+  /* ── Semantic Status Pairs (>= 4.5:1 text on fill) ───────────────── */
+  --color-admin-danger: #B91C1C;
   --color-admin-danger-dim: #FEE2E2;
-  --color-admin-success: #10B981;
+  --color-admin-danger-border: #FECACA;
+  --color-admin-success: #047857;
   --color-admin-success-dim: #D1FAE5;
-  --color-admin-warning: #F59E0B;
+  --color-admin-success-border: #A7F3D0;
+  --color-admin-warning: #B45309;
   --color-admin-warning-dim: #FEF3C7;
+  --color-admin-warning-border: #FDE68A;
+  --color-admin-info: #0369A1;
+  --color-admin-info-dim: #E0F2FE;
+  --color-admin-info-border: #BAE6FD;
+  --color-admin-neutral: #334155;
+  --color-admin-neutral-dim: #F1F5F9;
 
   --color-admin-pending-bg: #FEF3C7;
-  --color-admin-pending-fg: #D97706;
+  --color-admin-pending-fg: #B45309;
   --color-admin-progress-bg: #E0F2FE;
-  --color-admin-progress-fg: #0284C7;
+  --color-admin-progress-fg: #0369A1;
   --color-admin-completed-bg: #D1FAE5;
-  --color-admin-completed-fg: #059669;
+  --color-admin-completed-fg: #047857;
   --color-admin-urgent-bg: #FEE2E2;
-  --color-admin-urgent-fg: #DC2626;
+  --color-admin-urgent-fg: #B91C1C;
 
-  /* ── Radius System ─────────────────────────────────────────────────── */
-  --radius-sm: 8px;
-  --radius-md: 12px;
-  --radius-lg: 16px;
-  --radius-xl: 20px;
+  /* ── Radius System (Gravitas Spec: sm 6, md 8, lg 12, sheet 16) ──── */
+  --radius-sm: 6px;
+  --radius-md: 8px;
+  --radius-lg: 12px;
+  --radius-xl: 16px;
 
-  /* ── Shadows ───────────────────────────────────────────────────────── */
-  --shadow-subtle: 0 1px 3px 0 rgba(0, 0, 0, 0.05);
-  --shadow-card:   0 4px 6px -1px rgba(0, 0, 0, 0.05), 0 2px 4px -2px rgba(0, 0, 0, 0.05);
-  --shadow-modal:  0 20px 25px -5px rgba(0, 0, 0, 0.1), 0 8px 10px -6px rgba(0, 0, 0, 0.1);
+  /* ── Flat Gravitas Elevation (card + overlay only) ────────────────── */
+  --shadow-subtle: 0 1px 2px rgba(15, 23, 42, 0.06);
+  --shadow-card:   0 1px 2px rgba(15, 23, 42, 0.06);
+  --shadow-modal:  0 8px 24px rgba(15, 23, 42, 0.14);
 }
 
-/* ── Animation keyframes ─────────────────────────────────────────────── */
+/* ── Quiet Animation Keyframes ───────────────────────────────────────── */
 @keyframes fade-in {
   from { opacity: 0; }
   to   { opacity: 1; }
 }
 
 @keyframes scale-in {
-  from { opacity: 0; transform: scale(0.96); }
+  from { opacity: 0; transform: scale(0.98); }
   to   { opacity: 1; transform: scale(1); }
 }
 
@@ -84,13 +95,12 @@
   100% { transform: translateX(100%); }
 }
 
-@keyframes shake {
-  0%, 100% { transform: translateX(0); }
-  20%, 60% { transform: translateX(-8px); }
-  40%, 80% { transform: translateX(8px); }
+@keyframes scan {
+  0%, 100% { transform: translateY(0); }
+  50% { transform: translateY(180px); }
 }
 
-/* ── Accessibility: Reduced Motion (WCAG 2.2 AAA & 2.3.3) ───────────── */
+/* ── Accessibility: Reduced Motion (WCAG 2.2 AA/AAA & 2.3.3) ─────────── */
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,
@@ -118,28 +128,31 @@
 }
 
 @layer utilities {
-  .animate-fade-in  { animation: fade-in 150ms cubic-bezier(0.16, 1, 0.3, 1) both; }
-  .animate-scale-in { animation: scale-in 150ms cubic-bezier(0.16, 1, 0.3, 1) both; }
-  .animate-slide-in-right { animation: slide-in-right 250ms cubic-bezier(0.16, 1, 0.3, 1) both; }
-  
+  .animate-fade-in  { animation: fade-in 120ms cubic-bezier(0.2, 0, 0, 1) both; }
+  .animate-scale-in { animation: scale-in 150ms cubic-bezier(0.2, 0, 0, 1) both; }
+  .animate-slide-in-right { animation: slide-in-right 180ms cubic-bezier(0.2, 0, 0, 1) both; }
+
+  .tabular-nums {
+    font-variant-numeric: tabular-nums;
+  }
+
   .skeleton-pulse {
     position: relative;
     overflow: hidden;
     background-color: var(--color-admin-bg-subtle);
     border-radius: 6px;
   }
-  
+
   .skeleton-pulse::after {
     content: "";
     position: absolute;
-    top: 0; right: 0; bottom: 0; left: 0;
+    inset: 0;
     transform: translateX(-100%);
     background-image: linear-gradient(
       90deg,
       rgba(255, 255, 255, 0) 0,
-      rgba(255, 255, 255, 0.4) 20%,
-      rgba(255, 255, 255, 0.6) 60%,
-      rgba(255, 255, 255, 0)
+      rgba(255, 255, 255, 0.45) 50%,
+      rgba(255, 255, 255, 0) 100%
     );
     animation: shimmer 1.5s infinite linear;
   }
@@ -149,19 +162,6 @@
     top: 0;
     z-index: 10;
     background-color: var(--color-admin-bg-subtle);
-  }
-
-  /* Affordance for horizontally scrolling tables on mobile */
-  .table-scroll-shadow {
-    background: 
-      linear-gradient(to right, var(--color-admin-bg-surface) 30%, rgba(255,255,255,0)),
-      linear-gradient(to right, rgba(255,255,255,0), var(--color-admin-bg-surface) 70%) 100% 0,
-      radial-gradient(farthest-side at 0 50%, rgba(0,0,0,0.1), rgba(0,0,0,0)),
-      radial-gradient(farthest-side at 100% 50%, rgba(0,0,0,0.1), rgba(0,0,0,0)) 100% 0;
-    background-repeat: no-repeat;
-    background-color: var(--color-admin-bg-surface);
-    background-size: 40px 100%, 40px 100%, 14px 100%, 14px 100%;
-    background-attachment: local, local, scroll, scroll;
   }
 
   .custom-scrollbar::-webkit-scrollbar {
@@ -178,30 +178,27 @@
   .custom-scrollbar::-webkit-scrollbar-thumb:hover {
     background: #94A3B8;
   }
-
-  /* Hide scrollbar while keeping scroll functionality */
-  .hide-scrollbar {
-    -ms-overflow-style: none;  /* IE and Edge */
-    scrollbar-width: none;  /* Firefox */
-  }
-  .hide-scrollbar::-webkit-scrollbar {
-    display: none; /* Chrome, Safari and Opera */
-  }
 }
 
 @layer base {
-  /* Disable browser default number spinners to ensure clean, full-width digit display */
-  input[type="number"]::-webkit-outer-spin-button,
-  input[type="number"]::-webkit-inner-spin-button {
+  body {
+    background-color: var(--color-admin-bg-base);
+    color: var(--color-admin-text-primary);
+    font-family: var(--font-sans);
+    -webkit-font-smoothing: antialiased;
+  }
+
+  /* Normalize numeric inputs cleanly across browsers */
+  input[type=number]::-webkit-inner-spin-button,
+  input[type=number]::-webkit-outer-spin-button {
     -webkit-appearance: none;
     margin: 0;
   }
-  input[type="number"] {
+  input[type=number] {
     -moz-appearance: textfield;
-    appearance: textfield;
   }
 
-  /* Prevent iOS Safari auto-zoom by forcing minimum 16px text on inputs */
+  /* Prevent iOS Safari focus zoom on form controls below 768px */
   @media (max-width: 768px) {
     input, textarea, select {
       font-size: 16px !important;

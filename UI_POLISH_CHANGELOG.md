@@ -29,3 +29,13 @@ Base Reference: `ui-ux-discovery/01–09` & `ui-ux-discovery/design-tokens.json`
   - `npx jest src/lib/publicRoutes.test.ts`: `3/3` passed.
   - `npx tsc --noEmit`: `exit 0`.
   - Live Chrome Playwright (`1440px`, `768px`, `390px`): `/login`, `/feedback/probe-invalid-token`, `/reset-password`, and `/reset-password?code=dummy-token` all remained on their expected paths (`stayedOnRoute: true`) with `overflowX: false`; evidence saved in `ui-ux-discovery/evidence/phase-b/`.
+
+### Phase C — Consolidated Single-Source Gravitas Tokens (`ISS-02`, `ISS-08` groundwork)
+- **Files Changed:** `packages/shared/src/tokens/{tokens.json,tokens.ts,index.ts}`, `packages/shared/index.ts`, `RepairShopApp/src/lib/shared/src/tokens/*`, `RepairShopApp/src/lib/shared/index.ts`, `admin-panel/src/app/globals.css`, `RepairShopApp/src/tokens.ts`, `admin-panel/src/lib/tokensSync.test.ts`, `ui-ux-discovery/design-tokens.json`, `scripts/check-contrast.ts`, `scripts/check-hardcoded-colors.ts`
+- **Files Deleted:** `admin-panel/src/constants/colors.ts`, `admin-panel/src/lib/tokens.ts`
+- **Before / After:** Replaced drifted blues (`#6366F1`, `#5B4FE9`, `#3B6FF0`, `#3B82F6`), unloaded `--font-jetbrains-mono`, weak `#E2E8F0` input boundary (`1.23:1`), and low-contrast badge pairs (`2.86:1`–`3.95:1`) with single Gravitas token source (`#4F46E5` primary `6.29:1`, `#7E8B9E` control border `3.46:1`/`3.16:1`, `#047857/#D1FAE5`, `#B45309/#FEF3C7`, `#0369A1/#E0F2FE`, `#B91C1C/#FEE2E2`, `#334155/#F1F5F9`). Added `@keyframes scan` and `tabular-nums`.
+- **Verification:**
+  - `node scripts/check-contrast.ts`: **18/18 pairs PASS (`0` failures)**.
+  - `npx jest src/lib/tokensSync.test.ts`: **4/4 passed**.
+  - `admin-panel` `npx tsc --noEmit`: `exit 0`.
+  - `RepairShopApp` `npm run lint` (`eslint src && tsc --noEmit`): `0` errors (`exit 0`).
