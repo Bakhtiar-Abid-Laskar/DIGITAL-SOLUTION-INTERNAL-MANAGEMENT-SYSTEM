@@ -511,8 +511,8 @@ export default function NewSaleScreen() {
               <View style={styles.inputGroup}>
                 <View style={styles.amountHeader}>
                   <Text style={styles.inputLabel}>Amount Received (₹)</Text>
-                  <AppPressable onPress={() => setForm(prev => ({ ...prev, amount_paid: String(grandTotal) }))}>
-                    <Text style={styles.payFullText}>Pay Full (₹{grandTotal.toFixed(2)})</Text>
+                  <AppPressable style={{ minHeight: 44, justifyContent: 'center' }} onPress={() => setForm(prev => ({ ...prev, amount_paid: String(grandTotal) }))}>
+                    <Text style={styles.payFullText}>Pay Full ({formatCurrency(grandTotal)})</Text>
                   </AppPressable>
                 </View>
                 <TextInput

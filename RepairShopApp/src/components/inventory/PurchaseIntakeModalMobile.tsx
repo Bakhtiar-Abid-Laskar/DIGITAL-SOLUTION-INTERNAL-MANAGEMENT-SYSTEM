@@ -11,7 +11,7 @@ import {
 } from 'react-native';
 import { Image } from 'expo-image';
 import * as ImagePicker from 'expo-image-picker';
-import { Supplier, getImageThumbnailUrl, isGoogleDriveUrl } from '@repairshop/shared';
+import { Supplier, formatCurrency, getImageThumbnailUrl, isGoogleDriveUrl } from '@repairshop/shared';
 import { supabase } from '../../lib/supabase';
 import { useAuth } from '../../context/AuthContext';
 import { useToast } from '../../context/ToastContext';
@@ -673,15 +673,15 @@ export function PurchaseIntakeModalMobile({
                 <View style={styles.summaryCard}>
                   <View style={styles.summaryRow}>
                     <Text style={styles.summaryLabel}>Subtotal ({quantity || '0'} × ₹{purchase_rate || '0'}):</Text>
-                    <Text style={styles.summaryValue}>₹{subtotal.toFixed(2)}</Text>
+                    <Text style={[styles.summaryValue, { fontVariant: ['tabular-nums'] }]}>{formatCurrency(subtotal)}</Text>
                   </View>
                   <View style={styles.summaryRow}>
                     <Text style={styles.summaryLabel}>GST ({taxRate}%):</Text>
-                    <Text style={styles.summaryValue}>₹{taxAmount.toFixed(2)}</Text>
+                    <Text style={[styles.summaryValue, { fontVariant: ['tabular-nums'] }]}>{formatCurrency(taxAmount)}</Text>
                   </View>
                   <View style={[styles.summaryRow, styles.summaryTotalRow]}>
                     <Text style={styles.summaryTotalLabel}>Grand Total:</Text>
-                    <Text style={styles.summaryTotalValue}>₹{grandTotal.toFixed(2)}</Text>
+                    <Text style={[styles.summaryTotalValue, { fontVariant: ['tabular-nums'] }]}>{formatCurrency(grandTotal)}</Text>
                   </View>
                 </View>
               </View>
@@ -965,10 +965,10 @@ const styles = StyleSheet.create({
   productBanner: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: 'rgba(59, 130, 246, 0.08)',
+    backgroundColor: colors.tintBlue,
     borderWidth: 1,
-    borderColor: 'rgba(59, 130, 246, 0.2)',
-    borderRadius: radius.lg,
+    borderColor: colors.borderBlueTint,
+    borderRadius: radius.card,
     padding: spacing.sm,
     gap: spacing.xs,
     marginBottom: spacing.xs,
@@ -977,7 +977,7 @@ const styles = StyleSheet.create({
     width: 32,
     height: 32,
     borderRadius: radius.md,
-    backgroundColor: 'rgba(59, 130, 246, 0.15)',
+    backgroundColor: colors.surface,
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -993,10 +993,10 @@ const styles = StyleSheet.create({
     color: colors.textPrimary,
   },
   summaryCard: {
-    backgroundColor: 'rgba(59, 130, 246, 0.05)',
+    backgroundColor: colors.tintBlue,
     borderWidth: 1,
-    borderColor: 'rgba(59, 130, 246, 0.2)',
-    borderRadius: radius.lg,
+    borderColor: colors.borderBlueTint,
+    borderRadius: radius.card,
     padding: spacing.sm,
     marginTop: spacing.xs,
     gap: 4,
@@ -1017,7 +1017,7 @@ const styles = StyleSheet.create({
   },
   summaryTotalRow: {
     borderTopWidth: 1,
-    borderTopColor: 'rgba(59, 130, 246, 0.2)',
+    borderTopColor: colors.borderBlueTint,
     paddingTop: 4,
     marginTop: 2,
   },

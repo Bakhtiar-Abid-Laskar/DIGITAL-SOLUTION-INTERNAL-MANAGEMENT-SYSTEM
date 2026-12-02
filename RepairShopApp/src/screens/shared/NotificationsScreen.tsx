@@ -375,7 +375,7 @@ export default function NotificationsScreen() {
           ListFooterComponent={loadingMore ? <ActivityIndicator size="small" color={colors.primary} style={{ margin: spacing.md }} /> : null}
           ListEmptyComponent={
             <EmptyState
-              icon={<Bell size={48} color={colors.textMuted} />}
+              icon={Bell}
               heading={activeTab === 'All' ? 'No notifications yet' : `No ${activeTab.toLowerCase()} notifications`}
               subtext="You're all caught up!"
             />
@@ -395,34 +395,37 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
+    backgroundColor: colors.surface,
     paddingHorizontal: spacing.lg,
-    paddingVertical: spacing.md,
+    paddingVertical: spacing.sm,
     borderBottomWidth: 1,
-    borderColor: colors.border},
+    borderColor: colors.borderSubtle},
   tabsContainer: {
     flexDirection: 'row',
     gap: spacing.sm},
   tab: {
-    paddingVertical: spacing.sm,
+    minHeight: 44,
+    justifyContent: 'center',
     paddingHorizontal: spacing.md,
     borderRadius: radius.pill,
-    backgroundColor: colors.backgroundAlt,
+    backgroundColor: colors.surfaceSubtle,
     borderWidth: 1,
-    borderColor: colors.border},
+    borderColor: colors.borderSubtle},
   tabActive: {
-    backgroundColor: colors.textPrimary,
-    borderColor: colors.textPrimary},
+    backgroundColor: colors.primary,
+    borderColor: colors.primary},
   tabText: {
     ...typography.caption,
     color: colors.textSecondary,
     fontWeight: '600'},
   tabTextActive: {
-    color: colors.background},
+    color: colors.textInverse},
   markReadBtn: {
     flexDirection: 'row',
     alignItems: 'center',
+    minHeight: 44,
     gap: spacing.xs,
-    padding: spacing.xs},
+    paddingHorizontal: spacing.xs},
   markReadText: {
     ...typography.caption,
     color: colors.primary,
@@ -433,14 +436,14 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     backgroundColor: colors.surface,
-    borderRadius: radius.md,
+    borderRadius: radius.card,
     padding: spacing.md,
     marginBottom: spacing.sm,
     borderWidth: 1,
-    borderColor: colors.border},
+    borderColor: colors.borderSubtle},
   rowCardRead: {
-    backgroundColor: colors.backgroundAlt,
-    opacity: 0.8},
+    backgroundColor: colors.surfaceSubtle,
+    opacity: 0.85},
   rowIconBox: {
     width: 48,
     height: 48,

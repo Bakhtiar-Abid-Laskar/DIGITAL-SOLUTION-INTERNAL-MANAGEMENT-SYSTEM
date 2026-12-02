@@ -6,6 +6,7 @@ import { Package, ArrowRight, Info, AlertCircle, CheckCircle } from 'lucide-reac
 import { supabase } from '../../lib/supabase';
 import { useAuth } from '../../context/AuthContext';
 import { colors, radius, spacing, typography } from '../../tokens';
+import { useBottomInsetPadding } from '../../hooks/useBottomInsetPadding';
 import Header from '../../components/common/AppHeader';
 import Button from '../../components/common/Button';
 import ModalShell from '../../components/common/ModalShell';
@@ -29,6 +30,7 @@ export default function AllottedMaterialsScreen() {
   const navigation = useNavigation<any>();
   const route = useRoute<any>();
   const jobId = route.params?.jobId;
+  const bottomPadding = useBottomInsetPadding('nav');
   
   const { user } = useAuth();
   
@@ -174,9 +176,9 @@ export default function AllottedMaterialsScreen() {
           data={allotments}
           keyExtractor={(item) => item.id}
           renderItem={renderItem}
-          contentContainerStyle={styles.listContent}
+          contentContainerStyle={[styles.listContent, { paddingBottom: bottomPadding }]}
           refreshControl={
-            <RefreshControl refreshing={refreshing} onRefresh={() => { setRefreshing(true); fetchAllotments(true); }} />
+            <RefreshControl refreshing={refreshing} onRefresh={() => { setRefreshing(true); fetchAllotments(true); }} tintColor={colors.primary} colors={[colors.primary]} />
           }
           ListEmptyComponent={
             <EmptyState
@@ -220,13 +222,13 @@ const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: colors.background },
   infoBanner: {
     flexDirection: 'row',
-    backgroundColor: colors.primary + '15',
+    backgroundColor: colors.tintBlue,
     padding: spacing.md,
     marginHorizontal: spacing.md,
     marginTop: spacing.md,
-    borderRadius: radius.md,
+    borderRadius: radius.card,
     borderWidth: 1,
-    borderColor: colors.primary + '30',
+    borderColor: colors.borderBlueTint,
     gap: spacing.sm,
   },
   infoText: {
@@ -237,15 +239,14 @@ const styles = StyleSheet.create({
   },
   listContent: {
     padding: spacing.md,
-    paddingBottom: spacing.xxxl,
   },
   card: {
     backgroundColor: colors.surface,
     padding: spacing.md,
-    borderRadius: radius.md,
+    borderRadius: radius.card,
     marginBottom: spacing.md,
     borderWidth: 1,
-    borderColor: colors.border,
+    borderColor: colors.borderSubtle,
   },
   cardHeader: {
     flexDirection: 'row',
@@ -256,7 +257,7 @@ const styles = StyleSheet.create({
     width: 40,
     height: 40,
     borderRadius: radius.md,
-    backgroundColor: colors.primary + '15',
+    backgroundColor: colors.tintBlue,
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -270,12 +271,12 @@ const styles = StyleSheet.create({
     color: colors.textMuted,
   },
   qtyBadge: {
-    backgroundColor: colors.success + '15',
+    backgroundColor: colors.statusCompletedBg,
     paddingHorizontal: spacing.md,
     paddingVertical: spacing.xs,
     borderRadius: radius.pill,
     borderWidth: 1,
-    borderColor: colors.success + '30',
+    borderColor: colors.statusCompletedBorder,
   },
   qtyText: {
     ...typography.caption,

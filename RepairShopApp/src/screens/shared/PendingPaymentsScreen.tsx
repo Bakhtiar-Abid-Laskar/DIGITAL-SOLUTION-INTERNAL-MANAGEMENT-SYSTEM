@@ -22,6 +22,7 @@ import { AppPressable } from '../../components/common/AppPressable';
 import EmptyState from '../../components/common/EmptyState';
 import { SkeletonList } from '../../components/common/SkeletonCard';
 import { colors, radius, spacing, typography, shadow } from '../../tokens';
+import { useBottomInsetPadding } from '../../hooks/useBottomInsetPadding';
 import {
   buildPendingPaymentReminderPayload,
   buildPendingPaymentReminderRequest,
@@ -140,6 +141,7 @@ export default function PendingPaymentsScreen() {
   const navigation = useNavigation<any>();
   const { showToast } = useToast();
   const queryClient = useQueryClient();
+  const bottomPadding = useBottomInsetPadding('nav');
 
   const [expandedKeys, setExpandedKeys] = useState<Set<string>>(new Set());
   const [searchQuery, setSearchQuery] = useState('');
@@ -685,7 +687,11 @@ export default function PendingPaymentsScreen() {
             onChangeText={setSearchQuery}
           />
           {searchQuery ? (
-            <AppPressable onPress={() => setSearchQuery('')}>
+            <AppPressable
+              onPress={() => setSearchQuery('')}
+              style={{ minWidth: 44, minHeight: 44, alignItems: 'center', justifyContent: 'center' }}
+              accessibilityLabel="Clear search"
+            >
               <X size={16} color={colors.textMuted} />
             </AppPressable>
           ) : null}
@@ -699,7 +705,7 @@ export default function PendingPaymentsScreen() {
         <SkeletonList count={5} />
       ) : filteredGroups.length === 0 ? (
         <EmptyState
-          icon={<CreditCard size={48} color={colors.textMuted} />}
+          icon={CreditCard}
           heading="No pending payments"
           subtext={searchQuery ? 'No records match your search.' : 'All customer accounts are settled and paid up!'}
         />
@@ -708,13 +714,13 @@ export default function PendingPaymentsScreen() {
           data={filteredGroups}
           keyExtractor={(item) => item.key}
           renderItem={renderCustomerGroup}
-          contentContainerStyle={styles.listContent}
+          contentContainerStyle={[styles.listContent, { paddingBottom: bottomPadding }]}
           initialNumToRender={8}
           maxToRenderPerBatch={5}
           windowSize={7}
           removeClippedSubviews={Platform.OS === 'android'}
           refreshControl={
-            <RefreshControl refreshing={refreshing} onRefresh={onRefresh} colors={[colors.primary]} />
+            <RefreshControl refreshing={refreshing} onRefresh={onRefresh} colors={[colors.primary]} tintColor={colors.primary} />
           }
         />
       )}
@@ -736,7 +742,11 @@ export default function PendingPaymentsScreen() {
                 <Text style={styles.modalSheetTitle}>
                   Record Payment — {activePaymentInvoice.invoice.reference}
                 </Text>
-                <AppPressable onPress={() => setActivePaymentInvoice(null)} style={{ padding: 4 }}>
+                <AppPressable
+                  onPress={() => setActivePaymentInvoice(null)}
+                  style={{ minWidth: 44, minHeight: 44, alignItems: 'center', justifyContent: 'center' }}
+                  accessibilityLabel="Close payment dialog"
+                >
                   <X size={18} color={colors.textSecondary} />
                 </AppPressable>
               </View>
@@ -770,7 +780,10 @@ export default function PendingPaymentsScreen() {
                 <View style={styles.fieldGroup}>
                   <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: spacing.xs }}>
                     <Text style={styles.fieldLabel}>Installment Amount (₹) *</Text>
-                    <AppPressable onPress={() => setPaymentAmount(activePaymentInvoice.invoice.balance.toFixed(2))}>
+                    <AppPressable
+                      style={{ minHeight: 44, justifyContent: 'center' }}
+                      onPress={() => setPaymentAmount(activePaymentInvoice.invoice.balance.toFixed(2))}
+                    >
                       <Text style={styles.payFullShortcut}>Pay Full ({formatCurrency(activePaymentInvoice.invoice.balance)})</Text>
                     </AppPressable>
                   </View>
@@ -911,7 +924,6 @@ const styles = StyleSheet.create({
   },
   listContent: {
     paddingHorizontal: spacing.md,
-    paddingBottom: spacing.xxl,
     gap: spacing.md,
   },
   centerContainer: {
@@ -927,9 +939,9 @@ const styles = StyleSheet.create({
   },
   groupCard: {
     backgroundColor: colors.surface,
-    borderColor: colors.border,
+    borderColor: colors.borderSubtle,
     borderWidth: 1,
-    borderRadius: radius.lg,
+    borderRadius: radius.card,
     overflow: 'hidden',
     ...shadow.card,
   },
@@ -949,7 +961,7 @@ const styles = StyleSheet.create({
     width: 38,
     height: 38,
     borderRadius: 19,
-    backgroundColor: colors.accentSubtle,
+    backgroundColor: colors.tintBlue,
     alignItems: 'center',
     justifyContent: 'center',
   },

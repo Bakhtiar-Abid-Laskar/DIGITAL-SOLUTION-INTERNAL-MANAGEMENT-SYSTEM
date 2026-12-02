@@ -58,6 +58,24 @@
   - `npm run check:ui`: **48/48** contrast PASS, `0` raw hexes, `0` Web/Mobile touch hits.
   - `RepairShopApp`: `npm run lint` (`eslint src && tsc --noEmit`) -> **0 errors** (warnings down from 32 to 31).
 
+### Phase 3D — Remaining Mobile Screens Sweep
+- **Files Changed:**
+  - `RepairShopApp/src/screens/technician/UpdateWorkScreen.tsx`
+  - `RepairShopApp/src/screens/receptionist/NewSaleScreen.tsx`
+  - `RepairShopApp/src/components/inventory/PurchaseIntakeModalMobile.tsx`
+  - `RepairShopApp/src/screens/technician/AllottedMaterialsScreen.tsx`
+  - `RepairShopApp/src/screens/receptionist/CustomersScreen.tsx`
+  - `RepairShopApp/src/screens/shared/PendingPaymentsScreen.tsx`
+  - `RepairShopApp/src/screens/shared/NotificationsScreen.tsx`
+- **Before / After:**
+  - Updated Customer Completion PIN card border in `UpdateWorkScreen` to `colors.primary` (`#1E56CC`).
+  - Replaced unformatted `₹...toFixed(2)` displays in `NewSaleScreen` (`Pay Full`) and `PurchaseIntakeModalMobile` (`Subtotal`, `GST`, `Grand Total`) with `@repairshop/shared`'s `formatCurrency` + `tabular-nums`, and replaced raw `rgba(59, 130, 246, ...)` fills with `colors.tintBlue`/`colors.borderBlueTint`.
+  - Replaced hex-alpha string concatenations (`+ '15'`, `+ '30'`) in `AllottedMaterialsScreen` with `colors.tintBlue`/`colors.borderBlueTint` and `colors.statusCompletedBg`/`colors.statusCompletedBorder`.
+  - Wired `useBottomInsetPadding('nav')` (clearing bottom tab bar + center FAB), `44dp` close/search-clear/filter touch targets, `colors.tintBlue` avatars, and `radius.card` across `AllottedMaterialsScreen`, `CustomersScreen`, `PendingPaymentsScreen`, and `NotificationsScreen`.
+- **Phase 3D Verification:**
+  - `npm run check:ui`: **48/48** contrast PASS, `0` raw hexes, `0` Web/Mobile touch hits.
+  - `RepairShopApp`: `npm run lint` (`eslint src && tsc --noEmit`) -> **0 errors** (`31` pre-existing warnings).
+
 ### Phase 3A — Mobile Dashboards (`RoleDashboard`, Admin `OverviewScreen`, Receptionist & Technician Dashboards)
 - **Files Changed:**
   - `RepairShopApp/src/components/shared/RoleDashboard.tsx`
@@ -98,3 +116,21 @@
 - **Phase 3C Verification:**
   - `npm run check:ui`: **48/48** contrast PASS, `0` raw hexes, `0` Web/Mobile touch hits.
   - `RepairShopApp`: `npm run lint` (`eslint src && tsc --noEmit`) -> **0 errors** (warnings down from 32 to 31).
+
+### Phase 3D — Remaining Mobile Screens Sweep
+- **Files Changed:**
+  - `RepairShopApp/src/screens/technician/UpdateWorkScreen.tsx`
+  - `RepairShopApp/src/screens/receptionist/NewSaleScreen.tsx`
+  - `RepairShopApp/src/components/inventory/PurchaseIntakeModalMobile.tsx`
+  - `RepairShopApp/src/screens/technician/AllottedMaterialsScreen.tsx`
+  - `RepairShopApp/src/screens/receptionist/CustomersScreen.tsx`
+  - `RepairShopApp/src/screens/shared/PendingPaymentsScreen.tsx`
+  - `RepairShopApp/src/screens/shared/NotificationsScreen.tsx`
+- **Before / After:**
+  - Updated Customer Completion PIN card border in `UpdateWorkScreen` to `colors.primary` (`#1E56CC`).
+  - Replaced unformatted `₹...toFixed(2)` displays in `NewSaleScreen` (`Pay Full`) and `PurchaseIntakeModalMobile` (`Subtotal`, `GST`, `Grand Total`) with `@repairshop/shared`'s `formatCurrency` + `tabular-nums`, and replaced raw `rgba(59, 130, 246, ...)` fills with `colors.tintBlue`/`colors.borderBlueTint`.
+  - Replaced hex-alpha string concatenations (`+ '15'`, `+ '30'`) in `AllottedMaterialsScreen` with `colors.tintBlue`/`colors.borderBlueTint` and `colors.statusCompletedBg`/`colors.statusCompletedBorder`.
+  - Wired `useBottomInsetPadding('nav')` (clearing bottom tab bar + center FAB), `44dp` close/search-clear/filter touch targets, `colors.tintBlue` avatars, and `radius.card` across `AllottedMaterialsScreen`, `CustomersScreen`, `PendingPaymentsScreen`, and `NotificationsScreen`.
+- **Phase 3D Verification:**
+  - `npm run check:ui`: **48/48** contrast PASS, `0` raw hexes, `0` Web/Mobile touch hits.
+  - `RepairShopApp`: `npm run lint` (`eslint src && tsc --noEmit`) -> **0 errors** (`31` pre-existing warnings).

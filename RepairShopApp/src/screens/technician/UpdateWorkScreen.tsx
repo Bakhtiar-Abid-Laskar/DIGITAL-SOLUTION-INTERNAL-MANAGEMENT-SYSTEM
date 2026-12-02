@@ -950,7 +950,7 @@ const styles = StyleSheet.create({
     borderWidth: 1, borderColor: colors.border, marginBottom: spacing.lg,
   },
   cardHighlight: {
-    borderColor: colors.accentBlue,
+    borderColor: colors.primary,
     borderWidth: 1.5,
   },
   pendingBadge: {

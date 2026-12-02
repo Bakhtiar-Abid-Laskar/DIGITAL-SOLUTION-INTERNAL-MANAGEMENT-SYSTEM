@@ -15,6 +15,7 @@ import { AppPressable } from '../../components/common/AppPressable';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { supabase } from '../../lib/supabase';
 import { colors, spacing, typography, radius, shadow } from '../../tokens';
+import { useBottomInsetPadding } from '../../hooks/useBottomInsetPadding';
 import { 
   Search, 
   User, 
@@ -41,6 +42,7 @@ import CustomerLedgerView from '../../components/customers/CustomerLedgerView';
 
 export default function CustomersScreen() {
   const queryClient = useQueryClient();
+  const bottomPadding = useBottomInsetPadding('nav');
   const [search, setSearch] = useState('');
   const [debouncedSearch, setDebouncedSearch] = useState('');
   const { showToast } = useToast();
@@ -250,7 +252,7 @@ export default function CustomersScreen() {
           data={customers}
           keyExtractor={(item) => item.id}
           renderItem={renderCustomerItem}
-          contentContainerStyle={styles.listContent}
+          contentContainerStyle={[styles.listContent, { paddingBottom: bottomPadding }]}
           refreshing={refreshing}
           onRefresh={() => {
             refetch();
@@ -568,19 +570,21 @@ const styles = StyleSheet.create({
     color: colors.textPrimary,
   },
   searchClear: {
-    padding: spacing.xs,
+    minWidth: 44,
+    minHeight: 44,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   listContent: {
     padding: spacing.md,
-    paddingBottom: spacing.xxl * 2,
   },
   card: {
     backgroundColor: colors.surface,
-    borderRadius: radius.md,
+    borderRadius: radius.card,
     padding: spacing.md,
     marginBottom: spacing.md,
     borderWidth: 1,
-    borderColor: colors.border,
+    borderColor: colors.borderSubtle,
     ...shadow.card,
   },
   cardHeader: {
@@ -591,7 +595,7 @@ const styles = StyleSheet.create({
     width: 38,
     height: 38,
     borderRadius: 19,
-    backgroundColor: colors.statusInProgressBg,
+    backgroundColor: colors.tintBlue,
     borderWidth: 1,
     borderColor: colors.primary,
     alignItems: 'center',
@@ -759,12 +763,18 @@ const styles = StyleSheet.create({
     gap: spacing.sm,
   },
   editIconBtn: {
-    padding: spacing.xs,
-    backgroundColor: colors.statusInProgressBg,
+    minWidth: 44,
+    minHeight: 44,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: colors.tintBlue,
     borderRadius: radius.md,
   },
   closeBtn: {
-    padding: spacing.xs,
+    minWidth: 44,
+    minHeight: 44,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   tabsRow: {
     flexDirection: 'row',
