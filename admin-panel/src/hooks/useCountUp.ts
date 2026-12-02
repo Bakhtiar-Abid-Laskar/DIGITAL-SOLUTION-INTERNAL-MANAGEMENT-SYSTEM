@@ -1,9 +1,16 @@
 import { useEffect, useState } from 'react';
 
+function prefersReducedMotion(): boolean {
+  if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') {
+    return false;
+  }
+  return window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+}
+
 /**
  * useCountUp hook
  * Smoothly animates a numeric value from previous to next value using requestAnimationFrame.
- * If target is non-numeric, it returns the target value directly.
+ * Short-circuits immediately to the target value when the user prefers reduced motion.
  */
 export function useCountUp(
   targetValue: number | string,
@@ -16,6 +23,11 @@ export function useCountUp(
 
   useEffect(() => {
     if (!isNumber) return;
+
+    if (prefersReducedMotion()) {
+      setCurrentValue(numericTarget);
+      return;
+    }
 
     let startTimestamp: number | null = null;
     const startValue = currentValue;

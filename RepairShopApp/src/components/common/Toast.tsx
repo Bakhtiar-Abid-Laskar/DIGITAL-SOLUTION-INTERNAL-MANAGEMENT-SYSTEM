@@ -10,6 +10,7 @@ import Animated, {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { CheckCircle2, AlertCircle, Info, X } from 'lucide-react-native';
 import { ANIM, colors, radius, shadow, spacing, typography } from '../../tokens';
+import { useReducedMotion } from '../../hooks/useReducedMotion';
 
 type ToastType = 'success' | 'error' | 'info';
 
@@ -25,12 +26,25 @@ interface ToastProps {
 
 export function Toast({ id, visible, title, message, type, onHide, duration = 4000 }: ToastProps) {
   const insets = useSafeAreaInsets();
+  const reducedMotion = useReducedMotion();
 
-  // Animate the banner vertically (quiet timing)
+  // Animate the banner vertically (quiet timing, respects reduced motion)
   const translateY = useSharedValue(-120);
   const opacity = useSharedValue(0);
 
   useEffect(() => {
+    if (reducedMotion) {
+      translateY.value = visible ? insets.top + spacing.md : -120;
+      opacity.value = visible ? 1 : 0;
+      if (visible) {
+        const timeout = setTimeout(() => {
+          onHide();
+        }, duration);
+        return () => clearTimeout(timeout);
+      }
+      return;
+    }
+
     if (visible) {
       translateY.value = withTiming(insets.top + spacing.md, { duration: ANIM.duration_standard });
       opacity.value = withTiming(1, { duration: ANIM.duration_fast });
@@ -44,9 +58,15 @@ export function Toast({ id, visible, title, message, type, onHide, duration = 40
       translateY.value = withTiming(-120, { duration: ANIM.duration_fast });
       opacity.value = withTiming(0, { duration: ANIM.duration_fast });
     }
-  }, [visible, insets.top, id, duration]);
+  }, [visible, insets.top, id, duration, reducedMotion]);
 
   const handleDismiss = () => {
+    if (reducedMotion) {
+      translateY.value = -120;
+      opacity.value = 0;
+      onHide();
+      return;
+    }
     translateY.value = withTiming(-120, { duration: ANIM.duration_fast }, (finished) => {
       if (finished) {
         runOnJS(onHide)();

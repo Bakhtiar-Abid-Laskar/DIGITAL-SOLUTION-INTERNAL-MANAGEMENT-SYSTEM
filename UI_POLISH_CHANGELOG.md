@@ -98,3 +98,17 @@ Base Reference: `ui-ux-discovery/01–09` & `ui-ux-discovery/design-tokens.json`
   - `node scripts/check-hardcoded-colors.ts`: **0 raw hex literals across Web, Mobile, and Shared**.
   - `node scripts/check-touch-targets.ts`: **0 Web hits, 0 Mobile hits**.
   - `RepairShopApp` `npm run lint` (`eslint src && tsc --noEmit`): **0 errors** (`32` pre-existing warnings), `tsc --noEmit` `exit 0`.
+
+
+### Phase G — Quiet Motion & Reduced Motion (`ISS-03`)
+- **Files Changed:**
+  - *New Hook:* `RepairShopApp/src/hooks/useReducedMotion.ts` (combines Reanimated `useReducedMotion` + RN `AccessibilityInfo.isReduceMotionEnabled` listener)
+  - *Mobile Primitives & Banners:* `RepairShopApp/src/components/common/{BottomSheet,ModalShell,Toast,PdfProgressModal,SkeletonCard,LoadingState}.tsx`, `RepairShopApp/src/components/jobs/{JobCard,JobDetailShell}.tsx`, `RepairShopApp/src/components/work/{ArrivalSelfieBanner,CompletionSelfieBanner}.tsx`, `RepairShopApp/src/screens/receptionist/JobAssignmentScreen.tsx`
+  - *Web Hooks:* `admin-panel/src/hooks/useCountUp.ts`
+- **Before / After:**
+  - Wired `useReducedMotion()` across Mobile overlays, shimmer skeleton loaders, loading states, staggered job cards, job detail feedback strips, and onsite selfie banners so animations collapse immediately when OS reduced motion is active.
+  - Removed remaining `.springify()` / `withSpring` entrance scale bounce on `PdfProgressModal`, `ArrivalSelfieBanner`, and `CompletionSelfieBanner`, replacing them with `120–200ms` timing transitions; removed unused `FadeInUp` import in `JobAssignmentScreen.tsx`.
+  - Updated Web `useCountUp` to check `prefers-reduced-motion: reduce` and jump directly to `numericTarget`, complementing `globals.css`'s reduced-motion CSS overrides.
+- **Verification:**
+  - `admin-panel` `npx tsc --noEmit`: `exit 0`.
+  - `RepairShopApp` `npm run lint` (`eslint src && tsc --noEmit`): `0` errors (`32` pre-existing warnings), `tsc --noEmit` `exit 0`.

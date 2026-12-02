@@ -9,23 +9,33 @@ import Animated, {
 } from 'react-native-reanimated';
 import { LinearGradient } from 'expo-linear-gradient';
 import { colors, radius, spacing, shadow } from '../../tokens';
+import { useReducedMotion } from '../../hooks/useReducedMotion';
 
 function ShimmerBlock({ w, h, rad = 8 }: { w: number | string; h: number; rad?: number }) {
   const { width } = useWindowDimensions();
+  const reducedMotion = useReducedMotion();
   const screenWidth = width || 360;
   const translateX = useSharedValue(-screenWidth);
 
   useEffect(() => {
+    if (reducedMotion) {
+      translateX.value = -screenWidth;
+      return;
+    }
     translateX.value = withRepeat(
       withTiming(screenWidth, { duration: 1500, easing: Easing.linear }),
       -1,
       false,
     );
-  }, [screenWidth]);
+  }, [screenWidth, reducedMotion]);
 
   const animStyle = useAnimatedStyle(() => ({
     transform: [{ translateX: translateX.value }],
   }));
+
+  if (reducedMotion) {
+    return <View style={[styles.shimmerBox, { width: w as any, height: h, borderRadius: rad }]} />;
+  }
 
   return (
     <View style={[styles.shimmerBox, { width: w as any, height: h, borderRadius: rad }]}>

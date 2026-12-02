@@ -16,6 +16,7 @@ import Animated, {
 } from 'react-native-reanimated';
 import { X } from 'lucide-react-native';
 import { ANIM, colors, radius, shadow, spacing } from '../../tokens';
+import { useReducedMotion } from '../../hooks/useReducedMotion';
 
 // NOTE: GestureDetector from react-native-gesture-handler has been intentionally
 // removed from this component. React Native Modals mount in a separate native
@@ -34,6 +35,7 @@ const DISMISS_VELOCITY = 500;
 
 export default function BottomSheet({ visible, onClose, children }: BottomSheetProps) {
   const { height: screenHeight } = useWindowDimensions();
+  const reducedMotion = useReducedMotion();
   const [showModal, setShowModal] = useState(visible);
 
   // Sync showModal when visible flips to true
@@ -45,15 +47,23 @@ export default function BottomSheet({ visible, onClose, children }: BottomSheetP
   const opacity       = useSharedValue(0);
 
   // dragY is a plain RN Animated value used by PanResponder (not Reanimated).
-  // We apply it as a second transform so Reanimated's spring entrance doesn't
+  // We apply it as a second transform so Reanimated's entrance doesn't
   // interfere with the live drag.
   const dragY = useRef(new RNAnimated.Value(0)).current;
 
   const onCloseRef = useRef(onClose);
   useEffect(() => { onCloseRef.current = onClose; }, [onClose]);
 
-  // ─── Entrance / Exit animation (quiet timing) ────────────────────────────
+  // ─── Entrance / Exit animation (quiet timing, respects reduced motion) ───
   useEffect(() => {
+    if (reducedMotion) {
+      dragY.setValue(0);
+      translateY.value = visible ? 0 : screenHeight || 800;
+      opacity.value = visible ? 1 : 0;
+      if (!visible) setShowModal(false);
+      return;
+    }
+
     if (visible) {
       dragY.setValue(0);
       translateY.value = withTiming(0, { duration: ANIM.duration_standard });
@@ -64,7 +74,7 @@ export default function BottomSheet({ visible, onClose, children }: BottomSheetP
         if (finished) runOnJS(setShowModal)(false);
       });
     }
-  }, [visible, screenHeight]);
+  }, [visible, screenHeight, reducedMotion]);
 
   // ─── Swipe-to-dismiss (built-in PanResponder — no native linking needed) ──
   const panResponder = useRef(

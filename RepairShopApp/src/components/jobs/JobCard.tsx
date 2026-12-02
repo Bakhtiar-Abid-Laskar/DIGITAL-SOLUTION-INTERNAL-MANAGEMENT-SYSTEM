@@ -3,6 +3,7 @@ import { View, Text, StyleSheet, Pressable } from 'react-native';
 import Animated, { FadeInDown } from 'react-native-reanimated';
 import { Job } from '../../types/job';
 import { ANIM, colors, radius, spacing, typography, getStatusCard } from '../../tokens';
+import { useReducedMotion } from '../../hooks/useReducedMotion';
 import StatusBadge from './StatusBadge';
 import { CheckCircle2 } from 'lucide-react-native';
 
@@ -37,6 +38,7 @@ const JobCard = React.memo(function JobCard({
   onMarkDelivered,
   delivering = false,
 }: JobCardProps) {
+  const reducedMotion = useReducedMotion();
   const { ink } = getStatusCard(job.status);
 
   const isUrgent = job.priority === 'Urgent';
@@ -114,7 +116,7 @@ const JobCard = React.memo(function JobCard({
     </Pressable>
   );
 
-  if (suppressEnter) return card;
+  if (suppressEnter || reducedMotion) return card;
 
   return (
     <Animated.View entering={FadeInDown.delay(Math.min(index, 6) * 35).duration(ANIM.duration_standard)}>

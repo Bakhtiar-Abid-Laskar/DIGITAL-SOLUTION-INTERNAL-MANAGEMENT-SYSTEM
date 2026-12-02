@@ -3,15 +3,18 @@ import { View, Text, StyleSheet } from 'react-native';
 import Animated, { FadeInUp } from 'react-native-reanimated';
 import { MapPin, ArrowRight } from 'lucide-react-native';
 import { AppPressable } from '../common/AppPressable';
-import { colors, radius, spacing, typography, shadow } from '../../tokens';
+import { ANIM, colors, radius, spacing, typography, shadow } from '../../tokens';
+import { useReducedMotion } from '../../hooks/useReducedMotion';
 
 interface Props {
   onNavigate: () => void;
 }
 
 export function ArrivalSelfieBanner({ onNavigate }: Props) {
+  const reducedMotion = useReducedMotion();
+
   return (
-    <Animated.View entering={FadeInUp.springify()} style={styles.gateCard}>
+    <Animated.View entering={reducedMotion ? undefined : FadeInUp.duration(ANIM.duration_standard)} style={styles.gateCard}>
       <View style={styles.iconWrapper}>
         <MapPin size={24} color={colors.primary} />
       </View>

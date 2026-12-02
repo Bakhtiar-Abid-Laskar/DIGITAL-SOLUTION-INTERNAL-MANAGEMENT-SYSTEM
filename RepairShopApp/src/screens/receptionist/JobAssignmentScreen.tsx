@@ -3,7 +3,6 @@ import { View, Text, StyleSheet, Modal,  } from 'react-native';
 import { AppPressable } from '../../components/common/AppPressable';
 import { useNavigation, useRoute } from '@react-navigation/native';
 import { CheckCircle2, Printer, ChevronRight, MessageCircle, FileText } from 'lucide-react-native';
-import Animated, { FadeInUp } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { supabase } from '../../lib/supabase';

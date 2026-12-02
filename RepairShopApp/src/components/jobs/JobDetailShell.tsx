@@ -18,8 +18,9 @@ import { useAuth } from '../../context/AuthContext';
 import { useToast } from '../../context/ToastContext';
 import { supabase } from '../../lib/supabase';
 import { mapErrorToUserMessage } from '../../utils/errorMessages';
-import { colors, radius, spacing, shadow, getStatusCard, typography, BOTTOM_TAB_HEIGHT } from '../../tokens';
+import { ANIM, colors, radius, spacing, shadow, getStatusCard, typography, BOTTOM_TAB_HEIGHT } from '../../tokens';
 import { useBottomInsetPadding } from '../../hooks/useBottomInsetPadding';
+import { useReducedMotion } from '../../hooks/useReducedMotion';
 
 export interface JobDetailShellProps {
   job: Job;
@@ -40,6 +41,7 @@ export default function JobDetailShell({
 }: JobDetailShellProps) {
   const insets = useSafeAreaInsets();
   const bottomPadding = useBottomInsetPadding('nav');
+  const reducedMotion = useReducedMotion();
   const { role } = useAuth();
   const { showToast } = useToast();
   const [savingVisitType, setSavingVisitType] = useState(false);
@@ -161,7 +163,7 @@ export default function JobDetailShell({
         
         {/* Feedback strip */}
         {feedbackMessage && (
-          <Animated.View entering={FadeInUp.duration(300)} style={styles.feedbackStrip}>
+          <Animated.View entering={reducedMotion ? undefined : FadeInUp.duration(ANIM.duration_standard)} style={styles.feedbackStrip}>
             <Text style={styles.feedbackText}>{feedbackMessage}</Text>
           </Animated.View>
         )}

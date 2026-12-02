@@ -3,6 +3,7 @@ import { View, StyleSheet, Modal, Pressable, useWindowDimensions, KeyboardAvoidi
 import Animated, { useSharedValue, useAnimatedStyle, withTiming, runOnJS } from 'react-native-reanimated';
 import { X } from 'lucide-react-native';
 import { ANIM, colors, radius, spacing, shadow } from '../../tokens';
+import { useReducedMotion } from '../../hooks/useReducedMotion';
 
 interface ModalShellProps {
   visible: boolean;
@@ -12,6 +13,7 @@ interface ModalShellProps {
 
 export default function ModalShell({ visible, onClose, children }: ModalShellProps) {
   const { height } = useWindowDimensions();
+  const reducedMotion = useReducedMotion();
   const translateY = useSharedValue(height || 600);
   const opacity = useSharedValue(0);
   const [shouldRender, setShouldRender] = useState(visible);
@@ -21,6 +23,13 @@ export default function ModalShell({ visible, onClose, children }: ModalShellPro
   }
 
   useEffect(() => {
+    if (reducedMotion) {
+      translateY.value = visible ? 0 : height || 600;
+      opacity.value = visible ? 1 : 0;
+      if (!visible) setShouldRender(false);
+      return;
+    }
+
     if (visible) {
       translateY.value = withTiming(0, { duration: ANIM.duration_standard });
       opacity.value = withTiming(1, { duration: ANIM.duration_standard });
@@ -32,7 +41,7 @@ export default function ModalShell({ visible, onClose, children }: ModalShellPro
         }
       });
     }
-  }, [visible, height]);
+  }, [visible, height, reducedMotion]);
 
   const animatedSheetStyle = useAnimatedStyle(() => ({
     transform: [{ translateY: translateY.value }],

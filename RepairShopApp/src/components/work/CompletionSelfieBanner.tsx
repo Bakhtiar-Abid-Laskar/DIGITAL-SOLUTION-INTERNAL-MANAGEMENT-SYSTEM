@@ -3,15 +3,18 @@ import { View, Text, StyleSheet } from 'react-native';
 import Animated, { FadeInUp } from 'react-native-reanimated';
 import { AlertTriangle, Camera } from 'lucide-react-native';
 import { AppPressable } from '../common/AppPressable';
-import { colors, radius, spacing, typography } from '../../tokens';
+import { ANIM, colors, radius, spacing, typography } from '../../tokens';
+import { useReducedMotion } from '../../hooks/useReducedMotion';
 
 interface Props {
   onNavigate: () => void;
 }
 
 export function CompletionSelfieBanner({ onNavigate }: Props) {
+  const reducedMotion = useReducedMotion();
+
   return (
-    <Animated.View entering={FadeInUp.springify()} style={styles.gateBanner}>
+    <Animated.View entering={reducedMotion ? undefined : FadeInUp.duration(ANIM.duration_standard)} style={styles.gateBanner}>
       <View style={styles.headerRow}>
         <AlertTriangle size={18} color={colors.statusUrgentFg} style={styles.icon} />
         <Text style={styles.title}>Completion Selfie Required</Text>

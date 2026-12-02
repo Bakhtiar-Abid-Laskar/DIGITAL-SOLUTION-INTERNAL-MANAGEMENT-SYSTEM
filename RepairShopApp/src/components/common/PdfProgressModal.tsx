@@ -4,10 +4,10 @@ import Animated, {
   useSharedValue,
   useAnimatedStyle,
   withTiming,
-  withSpring,
 } from 'react-native-reanimated';
 import { FileText, AlertCircle, CheckCircle2 } from 'lucide-react-native';
-import { colors, radius, spacing, typography, shadow, SPRING } from '../../tokens';
+import { ANIM, colors, radius, spacing, typography, shadow } from '../../tokens';
+import { useReducedMotion } from '../../hooks/useReducedMotion';
 import Button from './Button';
 
 export interface PdfProgressModalProps {
@@ -27,30 +27,32 @@ export function PdfProgressModal({
   error,
   onDismiss,
 }: PdfProgressModalProps) {
+  const reducedMotion = useReducedMotion();
   const animatedPercent = useSharedValue(0);
-  const cardScale = useSharedValue(0.92);
   const cardOpacity = useSharedValue(0);
 
   useEffect(() => {
+    const clamped = Math.min(100, Math.max(0, percent));
+    if (reducedMotion) {
+      cardOpacity.value = visible ? 1 : 0;
+      animatedPercent.value = visible ? clamped : 0;
+      return;
+    }
+
     if (visible) {
-      cardScale.value = withSpring(1, SPRING);
-      cardOpacity.value = withTiming(1, { duration: 200 });
-      animatedPercent.value = withTiming(Math.min(100, Math.max(0, percent)), {
-        duration: 250,
-      });
+      cardOpacity.value = withTiming(1, { duration: ANIM.duration_fast });
+      animatedPercent.value = withTiming(clamped, { duration: ANIM.duration_standard });
     } else {
-      cardScale.value = withTiming(0.92, { duration: 150 });
-      cardOpacity.value = withTiming(0, { duration: 150 });
+      cardOpacity.value = withTiming(0, { duration: ANIM.duration_fast });
       animatedPercent.value = 0;
     }
-  }, [visible, percent]);
+  }, [visible, percent, reducedMotion]);
 
   const animatedBarStyle = useAnimatedStyle(() => ({
     width: `${animatedPercent.value}%`,
   }));
 
   const animatedCardStyle = useAnimatedStyle(() => ({
-    transform: [{ scale: cardScale.value }],
     opacity: cardOpacity.value,
   }));
 
@@ -62,7 +64,7 @@ export function PdfProgressModal({
     <Modal
       visible={visible}
       transparent
-      animationType="fade"
+      animationType={reducedMotion ? 'none' : 'fade'}
       statusBarTranslucent
       onRequestClose={error ? onDismiss : undefined}
     >
