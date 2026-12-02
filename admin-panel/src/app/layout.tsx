@@ -1,8 +1,10 @@
-import type { Metadata } from "next";
+import type { Metadata, Viewport } from "next";
 import "./globals.css";
 import { Inter } from "next/font/google";
 import { AuthProvider } from "@/context/AuthContext";
 import { AppConfigProvider } from "@/context/AppConfigContext";
+import { ToastProvider } from "@/components/common/ToastProvider";
+import { QueryProvider } from "@/providers/QueryProvider";
 
 const inter = Inter({
   subsets: ["latin"],
@@ -20,15 +22,10 @@ export const metadata: Metadata = {
   },
 };
 
-import type { Viewport } from 'next';
 export const viewport: Viewport = {
-  width: 'device-width',
+  width: "device-width",
   initialScale: 1,
-  maximumScale: 1,
 };
-
-import { ToastProvider } from "@/components/common/ToastProvider";
-import { QueryProvider } from "@/providers/QueryProvider";
 
 export default function RootLayout({
   children,

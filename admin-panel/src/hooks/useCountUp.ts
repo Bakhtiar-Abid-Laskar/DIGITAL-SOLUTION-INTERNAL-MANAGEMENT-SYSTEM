@@ -20,14 +20,10 @@ export function useCountUp(
   const isNumber = !isNaN(numericTarget) && typeof targetValue !== 'boolean';
 
   const [currentValue, setCurrentValue] = useState<number>(isNumber ? numericTarget : 0);
+  const reducedMotion = prefersReducedMotion();
 
   useEffect(() => {
-    if (!isNumber) return;
-
-    if (prefersReducedMotion()) {
-      setCurrentValue(numericTarget);
-      return;
-    }
+    if (!isNumber || reducedMotion) return;
 
     let startTimestamp: number | null = null;
     const startValue = currentValue;
@@ -60,8 +56,9 @@ export function useCountUp(
         cancelAnimationFrame(animationFrameId);
       }
     };
-  }, [numericTarget, isNumber, duration]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [numericTarget, isNumber, duration, reducedMotion]);
 
   if (!isNumber) return targetValue;
-  return currentValue;
+  return reducedMotion ? numericTarget : currentValue;
 }

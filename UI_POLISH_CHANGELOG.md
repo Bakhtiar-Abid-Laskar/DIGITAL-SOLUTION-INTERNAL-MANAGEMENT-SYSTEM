@@ -112,3 +112,16 @@ Base Reference: `ui-ux-discovery/01–09` & `ui-ux-discovery/design-tokens.json`
 - **Verification:**
   - `admin-panel` `npx tsc --noEmit`: `exit 0`.
   - `RepairShopApp` `npm run lint` (`eslint src && tsc --noEmit`): `0` errors (`32` pre-existing warnings), `tsc --noEmit` `exit 0`.
+
+
+### Phase H — Final Verification, Discovery Docs Update & Report
+- **Files Changed:**
+  - *Unit Tests & Helpers:* `admin-panel/src/utils/saleLineTotals.ts`, `admin-panel/src/utils/saleLineTotals.test.ts` (strict types in `SaleLineEditor.tsx`)
+  - *Viewport & Portal Hygiene:* `admin-panel/src/app/layout.tsx` (removed `maximumScale: 1`), `admin-panel/src/app/feedback/layout.tsx` (`bg-admin-accent` / Gravitas surface tokens)
+  - *Playwright Evidence (`ui-ux-discovery/evidence/after/`):* `login-{desktop-1440,tablet-768,mobile-390,forgot-modal-1440}.png`, `reset-password-{desktop-1440,mobile-390}.png`, `feedback-invalid-{desktop-1440,mobile-390}.png`
+  - *Discovery Reconciliation:* Updated `ui-ux-discovery/{02_design_system,03_component_library,05_motion_catalog,07_a11y_responsive_perf,08_findings_and_recommendations}.md` and authored `UI_POLISH_REPORT.md`
+- **Verification:**
+  - `npm run check:ui`: `18/18` WCAG 2.2 AA contrast PASS (`0` failures), `0` raw hex literals, `0` Web touch target hits, `0` Mobile touch target hits.
+  - `admin-panel`: `npx tsc --noEmit` `exit 0`; Jest (`publicRoutes.test.ts`, `tokensSync.test.ts`, `saleLineTotals.test.ts`): `3/3` suites (`10/10` tests) passed; targeted ESLint on Phase H files `0` errors / `0` warnings.
+  - `RepairShopApp`: `npm run lint` (`eslint src && tsc --noEmit`): `0` errors (`32` pre-existing exhaustive-deps warnings), `tsc --noEmit` `exit 0`.
+  - Live Browser & `axe-core` (`http://localhost:3000`): `0` horizontal overflows, `0` uncaught page errors, `0` `axe-core` (`wcag2a`, `wcag2aa`, `wcag21a`, `wcag21aa`, `wcag22aa`) violations across all 7 tested route/viewport pairs, `<Modal>` `Escape` & focus restoration verified, and `@media (prefers-reduced-motion: reduce)` verified at `1e-05s`.

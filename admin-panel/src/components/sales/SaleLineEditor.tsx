@@ -4,56 +4,25 @@ import React from "react";
 import { PlusCircle, Search, Package, Trash2, X } from "lucide-react";
 import {
   formatCurrency,
-  forwardCalcLine,
   reverseCalcLineFromTotal,
   roundMoney,
 } from "@repairshop/shared";
 import { Input } from "@/components/common/Input";
 import { SerialSelectionDropdown } from "@/components/inventory/SerialSelectionDropdown";
+import { computeSaleLineTotals, type SaleInvoiceLineForm } from "@/utils/saleLineTotals";
 
-export interface SaleInvoiceLineForm {
-  inventory_id: string;
-  product_id: string | null;
-  item_name: string;
-  quantity: number;
-  rate_input: string;
-  amount_input: string;
-  line_total_input?: string;
-  serial_number: string;
-  selected_serial_ids?: string[];
-  selected_serial_numbers?: string[];
-  hsn_code: string;
-  tax_percent: number;
-  tax_mode: "exclusive" | "inclusive";
-  is_rate_auto_derived?: boolean;
-}
+export { computeSaleLineTotals, type SaleInvoiceLineForm };
 
-export function computeSaleLineTotals(item: Pick<SaleInvoiceLineForm, "quantity" | "rate_input" | "tax_percent" | "tax_mode">) {
-  const qty = Math.max(0, Number(item.quantity) || 1);
-  const price = Math.max(0, Number(item.rate_input) || 0);
-  const taxRate = Math.max(0, Number(item.tax_percent) ?? 18);
-
-  if (item.tax_mode === "inclusive") {
-    const lineTotal = roundMoney(qty * price);
-    const subtotal = roundMoney(lineTotal / (1 + taxRate / 100));
-    const taxAmount = roundMoney(Math.max(0, lineTotal - subtotal));
-    return { subtotal, taxAmount, lineTotal, taxRate, qty, price };
-  }
-
-  const calc = forwardCalcLine({
-    id: "line",
-    qty,
-    rate: price,
-    taxPct: taxRate,
-  });
-  return {
-    subtotal: calc.subtotal,
-    taxAmount: calc.taxAmount,
-    lineTotal: calc.lineTotal,
-    taxRate,
-    qty,
-    price,
-  };
+export interface CatalogSearchEntry {
+  id?: string;
+  selling_rate?: number;
+  purchase_rate?: number;
+  name?: string;
+  item_name?: string;
+  sku?: string;
+  quantity?: number;
+  current_quantity?: number;
+  [key: string]: unknown;
 }
 
 interface CatalogSearchProps {
@@ -62,16 +31,16 @@ interface CatalogSearchProps {
   error?: boolean;
   isSelectedFromCatalog: boolean;
   isActiveSearch: boolean;
-  searchResults: any[];
+  searchResults: CatalogSearchEntry[];
   isSearching: boolean;
   focusedResultIndex: number;
   setActiveItemSearchIndex: (idx: number | null) => void;
   setFocusedResultIndex: React.Dispatch<React.SetStateAction<number>>;
   onUpdateItem: (index: number, updates: Partial<SaleInvoiceLineForm>) => void;
-  onSelectCatalogProduct: (index: number, inv: any) => void;
-  getProductName: (inv: any) => string;
-  getProductSKU: (inv: any) => string;
-  getProductStock: (inv: any) => number;
+  onSelectCatalogProduct: (index: number, inv: CatalogSearchEntry | null) => void;
+  getProductName: (inv: CatalogSearchEntry) => string;
+  getProductSKU: (inv: CatalogSearchEntry) => string;
+  getProductStock: (inv: CatalogSearchEntry) => number;
 }
 
 function CatalogItemSearchInput({
@@ -180,7 +149,7 @@ function CatalogItemSearchInput({
                 const isFocused = i === focusedResultIndex;
                 return (
                   <button
-                    key={inv.id}
+                    key={inv.id ?? i}
                     type="button"
                     className={`w-full px-3 py-2.5 text-left flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-sm transition-colors cursor-pointer ${
                       isFocused
@@ -260,17 +229,17 @@ interface SaleLineEditorProps {
   items: SaleInvoiceLineForm[];
   errors: Record<string, string>;
   activeItemSearchIndex: number | null;
-  searchResults: any[];
+  searchResults: CatalogSearchEntry[];
   isSearching: boolean;
   focusedResultIndex: number;
   setActiveItemSearchIndex: (idx: number | null) => void;
   setFocusedResultIndex: React.Dispatch<React.SetStateAction<number>>;
   onUpdateItem: (index: number, updates: Partial<SaleInvoiceLineForm>) => void;
-  onSelectCatalogProduct: (index: number, inv: any) => void;
+  onSelectCatalogProduct: (index: number, inv: CatalogSearchEntry | null) => void;
   onRemoveItem: (index: number) => void;
-  getProductName: (inv: any) => string;
-  getProductSKU: (inv: any) => string;
-  getProductStock: (inv: any) => number;
+  getProductName: (inv: CatalogSearchEntry) => string;
+  getProductSKU: (inv: CatalogSearchEntry) => string;
+  getProductStock: (inv: CatalogSearchEntry) => number;
 }
 
 export function SaleLineEditor({

@@ -12,22 +12,22 @@ export const metadata: Metadata = {
 
 export default function FeedbackLayout({ children }: { children: React.ReactNode }) {
   return (
-    <div className="min-h-screen bg-slate-50 text-slate-900 flex flex-col">
-      <header className="border-b border-slate-200 bg-white">
+    <div className="min-h-screen bg-admin-bg-base text-admin-text-primary flex flex-col">
+      <header className="border-b border-admin-border bg-admin-bg-surface">
         <div className="mx-auto flex max-w-xl items-center justify-between px-4 py-4">
           <div className="flex items-center gap-2.5">
-            <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-blue-600 text-white font-bold text-sm shadow-sm">
+            <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-admin-accent text-white font-bold text-sm">
               DS
             </div>
             <div>
-              <p className="text-sm font-bold text-slate-900 leading-tight">Digital Solution</p>
-              <p className="text-xs text-slate-500">Customer Service Feedback</p>
+              <p className="text-sm font-bold text-admin-text-primary leading-tight">Digital Solution</p>
+              <p className="text-xs text-admin-text-secondary">Customer Service Feedback</p>
             </div>
           </div>
         </div>
       </header>
       <main className="mx-auto w-full max-w-xl flex-1 px-4 py-6 sm:py-10">{children}</main>
-      <footer className="border-t border-slate-200 bg-white py-4 text-center text-xs text-slate-500">
+      <footer className="border-t border-admin-border bg-admin-bg-surface py-4 text-center text-xs text-admin-text-muted">
         Thank you for choosing Digital Solution
       </footer>
     </div>
