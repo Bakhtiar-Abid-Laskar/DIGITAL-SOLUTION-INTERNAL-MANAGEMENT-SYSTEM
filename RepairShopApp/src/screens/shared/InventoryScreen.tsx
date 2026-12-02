@@ -424,7 +424,7 @@ export default function InventoryScreen() {
   return (
     <View style={styles.container}>
       <AppHeader
-        title="Inventory & Purchases"
+        title="Inventory"
         showBack={false}
         rightLabel={isAdmin ? 'Log purchase' : undefined}
         rightIcon={isAdmin ? <Plus size={15} color={colors.textInverse} /> : undefined}

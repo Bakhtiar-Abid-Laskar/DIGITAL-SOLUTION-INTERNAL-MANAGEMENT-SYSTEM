@@ -44,38 +44,6 @@
   - `admin-panel`: `npx jest src/lib/tokensSync.test.ts` -> **4/4** PASS (Web tokens untouched & synced).
   - `RepairShopApp`: `npm run lint` (`eslint src && tsc --noEmit`) -> **0 errors** (32 pre-existing warnings).
 
-### Phase 3C — Inventory & Purchase History
-- **Files Changed:**
-  - `RepairShopApp/src/components/inventory/InventoryRow.tsx`
-  - `RepairShopApp/src/screens/shared/InventoryScreen.tsx`
-  - `RepairShopApp/src/components/inventory/PurchaseDetailModalMobile.tsx`
-- **Before / After:**
-  - **Duplicate FAB Removed:** Removed the bottom-right floating `+` FAB in `InventoryScreen` (keeping the single center `+` tab FAB) and moved `"Log purchase"` to `AppHeader`'s `44dp` `rightLabel` pill action plus the empty-state CTA.
-  - **Segmented Control & Pills:** Updated `Stock (N) | Purchase History` track to `colors.tintBlue` (`#E8F0FE`), active segment `#1E56CC`, `44dp` touch height; updated `All / Low Stock / Out of Stock` pills to `#1E56CC` active fill.
-  - **Stock Row Polish & Overflow Action Sheet:** Added shared `formatQty` helper (`8 pcs in stock`, `3 pcs left`, `Out of stock` — eliminating `"0 Pcs In Stock"` contradiction), formatted cost with `formatCurrency` + `tabular-nums`, tinted category icons by stock health, and replaced inline Edit/Trash buttons with a single `44dp` `MoreVertical` overflow trigger opening a `BottomSheet` (`Edit item details`, `Add stock`, destructive `Delete item` with product-name confirmation).
-  - **Purchase History Unit-Rate Fix:** Root-caused multi-item POs where `get_purchase_history` returns `pu.purchase_rate = NULL` (which rendered as `@ ₹0.00` beside non-zero `total_amount`). List cards now display `purchase_rate` when `> 0`, derived unit/average rate `(subtotal || total_amount) / quantity` when positive, or an amber `"Rate not recorded"` badge when both are unset. Restyled PO badge (`tintBlue`/`#1E56CC`), right-aligned bold `#1E56CC` totals, and `PurchaseDetailModalMobile` `44dp` controls.
-- **Phase 3C Verification:**
-  - `npm run check:ui`: **48/48** contrast PASS, `0` raw hexes, `0` Web/Mobile touch hits.
-  - `RepairShopApp`: `npm run lint` (`eslint src && tsc --noEmit`) -> **0 errors** (warnings down from 32 to 31).
-
-### Phase 3D — Remaining Mobile Screens Sweep
-- **Files Changed:**
-  - `RepairShopApp/src/screens/technician/UpdateWorkScreen.tsx`
-  - `RepairShopApp/src/screens/receptionist/NewSaleScreen.tsx`
-  - `RepairShopApp/src/components/inventory/PurchaseIntakeModalMobile.tsx`
-  - `RepairShopApp/src/screens/technician/AllottedMaterialsScreen.tsx`
-  - `RepairShopApp/src/screens/receptionist/CustomersScreen.tsx`
-  - `RepairShopApp/src/screens/shared/PendingPaymentsScreen.tsx`
-  - `RepairShopApp/src/screens/shared/NotificationsScreen.tsx`
-- **Before / After:**
-  - Updated Customer Completion PIN card border in `UpdateWorkScreen` to `colors.primary` (`#1E56CC`).
-  - Replaced unformatted `₹...toFixed(2)` displays in `NewSaleScreen` (`Pay Full`) and `PurchaseIntakeModalMobile` (`Subtotal`, `GST`, `Grand Total`) with `@repairshop/shared`'s `formatCurrency` + `tabular-nums`, and replaced raw `rgba(59, 130, 246, ...)` fills with `colors.tintBlue`/`colors.borderBlueTint`.
-  - Replaced hex-alpha string concatenations (`+ '15'`, `+ '30'`) in `AllottedMaterialsScreen` with `colors.tintBlue`/`colors.borderBlueTint` and `colors.statusCompletedBg`/`colors.statusCompletedBorder`.
-  - Wired `useBottomInsetPadding('nav')` (clearing bottom tab bar + center FAB), `44dp` close/search-clear/filter touch targets, `colors.tintBlue` avatars, and `radius.card` across `AllottedMaterialsScreen`, `CustomersScreen`, `PendingPaymentsScreen`, and `NotificationsScreen`.
-- **Phase 3D Verification:**
-  - `npm run check:ui`: **48/48** contrast PASS, `0` raw hexes, `0` Web/Mobile touch hits.
-  - `RepairShopApp`: `npm run lint` (`eslint src && tsc --noEmit`) -> **0 errors** (`31` pre-existing warnings).
-
 ### Phase 3A — Mobile Dashboards (`RoleDashboard`, Admin `OverviewScreen`, Receptionist & Technician Dashboards)
 - **Files Changed:**
   - `RepairShopApp/src/components/shared/RoleDashboard.tsx`
@@ -97,8 +65,8 @@
   - `RepairShopApp/src/components/jobs/JobList.tsx`
   - `RepairShopApp/src/screens/shared/SalesListScreen.tsx`
 - **Before / After:**
-  - **Jobs:** Added right-edge `LinearGradient` fade-out masks on horizontal filter chip bars (`#1E56CC` active chips, `44dp` target height), `4dp` status-colored left stripe, `colors.tintBlue` press highlight, separate static `PriorityBadge` (`Urgent`/`High`) + `StatusBadge` (no longer masking `In Progress` as `"Urgent"`), technician tinted avatar-initial badge + relative timestamp in footer, and `44dp` `#047857` `"Mark as Delivered"` CTA.
-  - **Sales:** Rewrote `SaleListItem` & `SalesListScreen` with single `40dp` status-tinted receipt icon badge (`categories`/`status` fills) + `4dp` left status stripe, `formatCurrency` + `tabular-nums` (replacing unformatted `₹...toFixed(2)`), explicit invoice status pills (`PAID`, `PARTIAL`, `UNPAID`, `DRAFT`, `CANCELLED` instead of job-status `"Waiting"`/`"Urgent"`), cancelled strikethrough totals, `SectionList` with sticky month headers (`"December 2026"`), horizontal status filter chips (`All`, `Paid`, `Unpaid`, `Draft`), and `useBottomInsetPadding('nav')`.
+  - **Jobs:** Added right-edge `LinearGradient` fade-out masks on horizontal filter chip bars (`#1E56CC` active chips, `44dp` target height), `4dp` status-colored left stripe, `colors.tintBlue` press highlight, separate static `PriorityBadge` (`Urgent`/`High`) + `StatusBadge` (no longer masking `In Progress` as `"Urgent"`), technician tinted avatar-initial badge + relative timestamp in footer, and `44dp` `#047857` `"Mark as Delivered"` CTA. Allowed `JobCard` header row to wrap cleanly so long job codes (`DS-2026-0191`) never truncate beside both badges.
+  - **Sales:** Rewrote `SaleListItem` & `SalesListScreen` with single `40dp` status-tinted receipt icon badge + `4dp` left status stripe, `formatCurrency` + `tabular-nums` (replacing unformatted `₹...toFixed(2)`), explicit invoice status pills (`PAID`, `PARTIAL`, `UNPAID`, `DRAFT`, `CANCELLED` instead of job-status `"Waiting"`/`"Urgent"`), cancelled strikethrough totals, `SectionList` with sticky month headers (`"December 2026"`), horizontal status filter chips (`All`, `Paid`, `Unpaid`, `Draft`), and `useBottomInsetPadding('nav')`.
 - **Phase 3B Verification:**
   - `npm run check:ui`: **48/48** contrast PASS, `0` raw hexes, `0` Web/Mobile touch hits.
   - `RepairShopApp`: `npm run lint` (`eslint src && tsc --noEmit`) -> **0 errors** (32 pre-existing warnings).
@@ -109,15 +77,15 @@
   - `RepairShopApp/src/screens/shared/InventoryScreen.tsx`
   - `RepairShopApp/src/components/inventory/PurchaseDetailModalMobile.tsx`
 - **Before / After:**
-  - **Duplicate FAB Removed:** Removed the bottom-right floating `+` FAB in `InventoryScreen` (keeping the single center `+` tab FAB) and moved `"Log purchase"` to `AppHeader`'s `44dp` `rightLabel` pill action plus the empty-state CTA.
+  - **Duplicate FAB Removed:** Removed the bottom-right floating `+` FAB in `InventoryScreen` (keeping the single center `+` tab FAB) and moved `"Log purchase"` to `AppHeader`'s `44dp` `rightLabel` pill action (with header title `"Inventory"` to avoid 390dp ellipsis) plus the empty-state CTA.
   - **Segmented Control & Pills:** Updated `Stock (N) | Purchase History` track to `colors.tintBlue` (`#E8F0FE`), active segment `#1E56CC`, `44dp` touch height; updated `All / Low Stock / Out of Stock` pills to `#1E56CC` active fill.
-  - **Stock Row Polish & Overflow Action Sheet:** Added shared `formatQty` helper (`8 pcs in stock`, `3 pcs left`, `Out of stock` — eliminating `"0 Pcs In Stock"` contradiction), formatted cost with `formatCurrency` + `tabular-nums`, tinted category icons by stock health, and replaced inline Edit/Trash buttons with a single `44dp` `MoreVertical` overflow trigger opening a `BottomSheet` (`Edit item details`, `Add stock`, destructive `Delete item` with product-name confirmation).
+  - **Stock Row Polish & Overflow Action Sheet:** Added shared `formatQty` helper (`8 pcs in stock`, `2 pcs left`, `Out of stock` — eliminating `"0 Pcs In Stock"` contradiction), formatted cost with `formatCurrency` + `tabular-nums`, tinted category icons by stock health, and replaced inline Edit/Trash buttons with a single `44dp` `MoreVertical` overflow trigger opening a `BottomSheet` (`Edit item details`, `Add stock`, destructive `Delete item` with product-name confirmation).
   - **Purchase History Unit-Rate Fix:** Root-caused multi-item POs where `get_purchase_history` returns `pu.purchase_rate = NULL` (which rendered as `@ ₹0.00` beside non-zero `total_amount`). List cards now display `purchase_rate` when `> 0`, derived unit/average rate `(subtotal || total_amount) / quantity` when positive, or an amber `"Rate not recorded"` badge when both are unset. Restyled PO badge (`tintBlue`/`#1E56CC`), right-aligned bold `#1E56CC` totals, and `PurchaseDetailModalMobile` `44dp` controls.
 - **Phase 3C Verification:**
   - `npm run check:ui`: **48/48** contrast PASS, `0` raw hexes, `0` Web/Mobile touch hits.
   - `RepairShopApp`: `npm run lint` (`eslint src && tsc --noEmit`) -> **0 errors** (warnings down from 32 to 31).
 
-### Phase 3D — Remaining Mobile Screens Sweep
+### Phase 3D — Remaining Mobile Screens Sweep & Visual Verification
 - **Files Changed:**
   - `RepairShopApp/src/screens/technician/UpdateWorkScreen.tsx`
   - `RepairShopApp/src/screens/receptionist/NewSaleScreen.tsx`
@@ -130,7 +98,6 @@
   - Updated Customer Completion PIN card border in `UpdateWorkScreen` to `colors.primary` (`#1E56CC`).
   - Replaced unformatted `₹...toFixed(2)` displays in `NewSaleScreen` (`Pay Full`) and `PurchaseIntakeModalMobile` (`Subtotal`, `GST`, `Grand Total`) with `@repairshop/shared`'s `formatCurrency` + `tabular-nums`, and replaced raw `rgba(59, 130, 246, ...)` fills with `colors.tintBlue`/`colors.borderBlueTint`.
   - Replaced hex-alpha string concatenations (`+ '15'`, `+ '30'`) in `AllottedMaterialsScreen` with `colors.tintBlue`/`colors.borderBlueTint` and `colors.statusCompletedBg`/`colors.statusCompletedBorder`.
-  - Wired `useBottomInsetPadding('nav')` (clearing bottom tab bar + center FAB), `44dp` close/search-clear/filter touch targets, `colors.tintBlue` avatars, and `radius.card` across `AllottedMaterialsScreen`, `CustomersScreen`, `PendingPaymentsScreen`, and `NotificationsScreen`.
-- **Phase 3D Verification:**
-  - `npm run check:ui`: **48/48** contrast PASS, `0` raw hexes, `0` Web/Mobile touch hits.
-  - `RepairShopApp`: `npm run lint` (`eslint src && tsc --noEmit`) -> **0 errors** (`31` pre-existing warnings).
+  - Wired `useBottomInsetPadding('nav')`, `44dp` close/search-clear/filter touch targets, `colors.tintBlue` avatars, and `radius.card` across `AllottedMaterialsScreen`, `CustomersScreen`, `PendingPaymentsScreen`, and `NotificationsScreen`.
+- **Visual Capture Verification:**
+  - Exported production web bundle via `npx expo export --platform web` (3313 modules, 0 errors) and captured `390×844` Playwright screenshots (`mobile-login.png`, `mobile-dashboard.png`, `mobile-jobs.png`, `mobile-sales.png`, `mobile-inventory-stock.png`, `mobile-inventory-purchases.png`) in `ui-ux-discovery/evidence/restore-phase3/` with `0` page errors.
