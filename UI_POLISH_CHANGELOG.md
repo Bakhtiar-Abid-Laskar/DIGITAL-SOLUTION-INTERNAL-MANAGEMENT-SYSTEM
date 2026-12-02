@@ -22,4 +22,10 @@ Base Reference: `ui-ux-discovery/01–09` & `ui-ux-discovery/design-tokens.json`
 
 ## Change Entries
 
-*(Entries added incrementally per Phase B–H with Issue ID, changed files, before/after evidence, and verification command output.)*
+### Phase B — Public Route Whitelisting (`ISS-01`, Critical)
+- **Files Changed:** `admin-panel/src/lib/publicRoutes.ts`, `admin-panel/src/lib/publicRoutes.test.ts`, `admin-panel/src/context/AuthContext.tsx`
+- **Before / After:** Unauthenticated requests to `/feedback/[token]` and `/reset-password` previously redirected to `/login`. Extracted `isPublicRoute` + `hasRecoveryTokenInUrl` + `shouldRedirectUnauthenticated` helper whitelisting `/login`, `/reset-password`, `/feedback/*`, `/api/*`, and URL recovery callbacks (`?code=`, `#access_token=`, `type=recovery`).
+- **Verification:**
+  - `npx jest src/lib/publicRoutes.test.ts`: `3/3` passed.
+  - `npx tsc --noEmit`: `exit 0`.
+  - Live Chrome Playwright (`1440px`, `768px`, `390px`): `/login`, `/feedback/probe-invalid-token`, `/reset-password`, and `/reset-password?code=dummy-token` all remained on their expected paths (`stayedOnRoute: true`) with `overflowX: false`; evidence saved in `ui-ux-discovery/evidence/phase-b/`.

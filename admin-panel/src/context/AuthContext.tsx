@@ -5,6 +5,7 @@ import { supabase } from '@/lib/supabase';
 import { User as SupabaseUser } from '@supabase/supabase-js';
 import { User, Role } from '@repairshop/shared';
 import { useRouter, usePathname } from 'next/navigation';
+import { shouldRedirectUnauthenticated } from '@/lib/publicRoutes';
 
 interface AuthContextType {
   sessionUser: SupabaseUser | null;
@@ -40,6 +41,14 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   useEffect(() => {
     let mounted = true;
 
+    const redirectIfProtectedRoute = () => {
+      if (typeof window === 'undefined') return;
+      const { pathname: currentPath, search, hash } = window.location;
+      if (shouldRedirectUnauthenticated(currentPath, search, hash)) {
+        router.push('/login');
+      }
+    };
+
     async function loadSession() {
       setIsLoading(true);
       try {
@@ -52,9 +61,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
           if (mounted) {
             setSessionUser(null);
             setProfile(null);
-            if (window.location.pathname !== '/login') {
-              router.push('/login');
-            }
+            redirectIfProtectedRoute();
           }
         }
       } catch (err) {
@@ -95,9 +102,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
           if (mounted) {
             setSessionUser(null);
             setProfile(null);
-            if (window.location.pathname !== '/login') {
-              router.push('/login');
-            }
+            redirectIfProtectedRoute();
           }
         }
       } catch (err) {
