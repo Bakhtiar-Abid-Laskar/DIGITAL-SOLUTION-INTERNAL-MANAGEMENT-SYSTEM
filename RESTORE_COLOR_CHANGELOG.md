@@ -43,3 +43,18 @@
   - `npm run check:ui`: **48/48** contrast pairs PASS (`0 failures`), `0` raw hexes, `0` Web/Mobile touch hits.
   - `admin-panel`: `npx jest src/lib/tokensSync.test.ts` -> **4/4** PASS (Web tokens untouched & synced).
   - `RepairShopApp`: `npm run lint` (`eslint src && tsc --noEmit`) -> **0 errors** (32 pre-existing warnings).
+
+### Phase 3A — Mobile Dashboards (`RoleDashboard`, Admin `OverviewScreen`, Receptionist & Technician Dashboards)
+- **Files Changed:**
+  - `RepairShopApp/src/components/shared/RoleDashboard.tsx`
+  - `RepairShopApp/src/screens/admin/OverviewScreen.tsx`
+  - `RepairShopApp/src/screens/receptionist/DashboardScreen.tsx`
+  - `RepairShopApp/src/screens/technician/TechnicianDashboardScreen.tsx`
+- **Before / After:**
+  - Added navy-to-blue (`#0A1A3A -> #1E56CC`) `LinearGradient` hero panel below `AppHeader` with uppercase date, white greeting, avatar/role badge, and tappable red Urgent attention pill (`#FEE2E2` fill, `#B91C1C` text) jumping to Urgent jobs.
+  - Reordered Admin Overview so KPI cards (`Today's Revenue`, `Active Jobs`, `Low Stock`, `Staff Present`) render **first** overlapping the hero bottom (`-20dp`), with top category stripe + tinted icon badge + `tabular-nums`, removing duplicate lower KPI cards.
+  - Fixed `QuickActionTile` ignoring `action.bgColor`/`action.iconColor` so all role tiles display `44dp` category-colored icon chips (`categories.*`), and made odd trailing Admin tiles (`Expenditure`) full-width (`actionTileFull`) to eliminate the half-empty last-row gap.
+  - Fixed unread Bell badge rendering on the dashboard header left icon (`headerLeftBadge`) and white inverse icon colors on navy `AppHeader`.
+- **Phase 3A Verification:**
+  - `npm run check:ui`: **48/48** contrast PASS, `0` raw hexes, `0` Web/Mobile touch hits.
+  - `RepairShopApp`: `npm run lint` -> **0 errors** (`tsc --noEmit` `exit 0`).

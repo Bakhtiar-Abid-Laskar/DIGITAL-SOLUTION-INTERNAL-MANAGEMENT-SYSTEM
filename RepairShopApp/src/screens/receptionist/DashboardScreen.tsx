@@ -11,7 +11,7 @@ import { useToast } from '../../context/ToastContext';
 import BottomSheet from '../../components/common/BottomSheet';
 import Button from '../../components/common/Button';
 import EmptyState from '../../components/common/EmptyState';
-import { typography, spacing, radius, colors, QUICK_ACTION_COLORS } from '../../tokens';
+import { typography, spacing, radius, colors, categories } from '../../tokens';
 import { useRealtimeSubscription } from '../../hooks/useRealtimeSubscription';
 // Helper for formatting time
 const formatTime = (isoString: string) => {
@@ -120,14 +120,14 @@ export default function DashboardScreen() {
   };
 
   const quickActions: QuickAction[] = [
-    { id: 'new_job', label: 'New Job', icon: PlusSquare, bgColor: QUICK_ACTION_COLORS.blueTile.bg, iconColor: QUICK_ACTION_COLORS.blueTile.fg, onPress: () => navigation.navigate('CustomerIntake') },
-    { id: 'new_sale', label: 'New Sale', icon: Receipt, bgColor: QUICK_ACTION_COLORS.greenTile.bg, iconColor: QUICK_ACTION_COLORS.greenTile.fg, onPress: () => navigation.navigate('NewSaleScreen') },
-    { id: 'sales', label: 'Sales', icon: Receipt, bgColor: QUICK_ACTION_COLORS.tealTile.bg, iconColor: QUICK_ACTION_COLORS.tealTile.fg, onPress: () => navigation.navigate('SalesList') },
-    { id: 'pending_payments', label: 'Pending Payments', icon: CreditCard, bgColor: QUICK_ACTION_COLORS.orangeTile.bg, iconColor: QUICK_ACTION_COLORS.orangeTile.fg, onPress: () => navigation.navigate('PendingPayments') },
-    { id: 'allotted_materials', label: 'Allotted Materials', icon: Package, bgColor: QUICK_ACTION_COLORS.orangeTile.bg, iconColor: QUICK_ACTION_COLORS.orangeTile.fg, onPress: () => navigation.navigate('AllottedMaterialsScreen', { mode: 'all' }) },
-    { id: 'customers', label: 'Customers', icon: Users, bgColor: QUICK_ACTION_COLORS.purpleTile.bg, iconColor: QUICK_ACTION_COLORS.purpleTile.fg, onPress: () => navigation.navigate('Customers') },
-    { id: 'analytics', label: 'Analytics', icon: BarChart3, bgColor: QUICK_ACTION_COLORS.redTile.bg, iconColor: QUICK_ACTION_COLORS.redTile.fg, onPress: () => navigation.navigate('AnalyticsScreen') },
-    { id: 'inventory', label: 'Inventory', icon: Package, bgColor: colors.surface, iconColor: colors.textPrimary, onPress: () => navigation.navigate('InventoryScreen') },
+    { id: 'new_job', label: 'New Job', icon: PlusSquare, bgColor: categories.jobs.bg, iconColor: categories.jobs.fg, onPress: () => navigation.navigate('CustomerIntake') },
+    { id: 'new_sale', label: 'New Sale', icon: Receipt, bgColor: categories.sales.bg, iconColor: categories.sales.fg, onPress: () => navigation.navigate('NewSaleScreen') },
+    { id: 'pending_payments', label: 'Pending Payments', icon: CreditCard, bgColor: categories.paymentsDue.bg, iconColor: categories.paymentsDue.fg, onPress: () => navigation.navigate('PendingPayments') },
+    { id: 'customers', label: 'Customers', icon: Users, bgColor: categories.people.bg, iconColor: categories.people.fg, onPress: () => navigation.navigate('Customers') },
+    { id: 'allotted_materials', label: 'Allotted Materials', icon: Package, bgColor: categories.materials.bg, iconColor: categories.materials.fg, onPress: () => navigation.navigate('AllottedMaterialsScreen', { mode: 'all' }) },
+    { id: 'sales', label: 'Sales', icon: Receipt, bgColor: categories.sales.bg, iconColor: categories.sales.fg, onPress: () => navigation.navigate('SalesList') },
+    { id: 'inventory', label: 'Inventory', icon: Package, bgColor: categories.materials.bg, iconColor: categories.materials.fg, onPress: () => navigation.navigate('InventoryScreen') },
+    { id: 'analytics', label: 'Analytics', icon: BarChart3, bgColor: categories.insight.bg, iconColor: categories.insight.fg, onPress: () => navigation.navigate('AnalyticsScreen') },
   ];
 
   const stats: StatCard[] = [
@@ -143,14 +143,16 @@ export default function DashboardScreen() {
         roleTitle="Receptionist"
         userName={displayName}
         workloadText={statsData.urgentPending > 0 ? `${statsData.urgentPending} urgent jobs need attention` : 'All caught up'}
-        bannerColor={colors.primary}
+        isAlertWorkload={statsData.urgentPending > 0}
+        onWorkloadPress={() => navigateToJobs('Urgent')}
+        bannerColor={colors.brand.blueDark}
         avatarUrl={avatarUrl}
         avatarElement={<User color={colors.textInverse} size={24} />}
         quickActions={quickActions}
         stats={stats}
-        headerLeftIcon={<Bell size={22} color={colors.textSecondary} />}
+        headerLeftIcon={<Bell size={22} color={colors.textInverse} />}
         onHeaderLeftPress={() => setNotificationsVisible(true)}
-        headerRightIcon={<Menu size={22} color={colors.textSecondary} />}
+        headerRightIcon={<Menu size={22} color={colors.textInverse} />}
         onHeaderRightPress={() => setMenuVisible(true)}
         unreadCount={unreadCount}
       />
@@ -159,10 +161,13 @@ export default function DashboardScreen() {
       <BottomSheet visible={notificationsVisible} onClose={() => setNotificationsVisible(false)}>
         <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: spacing.md, paddingHorizontal: spacing.md }}>
           <Text style={typography.h2}>Notifications</Text>
-          <AppPressable onPress={() => {
-            setNotificationsVisible(false);
-            navigation.navigate('Notifications');
-          }}>
+          <AppPressable
+            style={{ minHeight: 44, justifyContent: 'center', paddingHorizontal: spacing.sm }}
+            onPress={() => {
+              setNotificationsVisible(false);
+              navigation.navigate('Notifications');
+            }}
+          >
             <Text style={{ ...typography.bodyBold, color: colors.primary }}>See All</Text>
           </AppPressable>
         </View>
@@ -269,9 +274,10 @@ const styles = StyleSheet.create({
   menuItem: {
     flexDirection: 'row',
     alignItems: 'center',
+    minHeight: 48,
     paddingVertical: spacing.md,
     borderBottomWidth: 1,
-    borderBottomColor: colors.border,
+    borderBottomColor: colors.borderSubtle,
   },
   menuItemText: {
     ...typography.body,
@@ -282,14 +288,14 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     paddingVertical: spacing.md,
     borderBottomWidth: 1,
-    borderBottomColor: colors.border,
+    borderBottomColor: colors.borderSubtle,
     alignItems: 'flex-start',
   },
   notificationIcon: {
     width: 40,
     height: 40,
     borderRadius: 20,
-    backgroundColor: colors.backgroundAlt,
+    backgroundColor: colors.tintBlue,
     alignItems: 'center',
     justifyContent: 'center',
     marginRight: spacing.md,

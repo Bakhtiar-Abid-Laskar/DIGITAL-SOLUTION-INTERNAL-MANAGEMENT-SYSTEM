@@ -38,8 +38,8 @@ import {
   TechnicianPerformanceSummary,
   parseInventorySummary,
 } from '@repairshop/shared';
-import { colors, radius, spacing, typography, shadow, QUICK_ACTION_COLORS } from '../../tokens';
-import RoleDashboard, { StatCard, QuickAction, KpiCard } from '../../components/shared/RoleDashboard';
+import { colors, categories, radius, spacing, typography, shadow } from '../../tokens';
+import RoleDashboard, { StatCard, QuickAction } from '../../components/shared/RoleDashboard';
 import BottomSheet from '../../components/common/BottomSheet';
 import Button from '../../components/common/Button';
 import EmptyState from '../../components/common/EmptyState';
@@ -170,24 +170,24 @@ export default function OverviewScreen() {
   };
 
   const stats: StatCard[] = [
-    { id: 'jobs', label: 'Active Jobs', value: activeJobs, type: 'total', icon: ClipboardList, onPress: () => navigation.navigate('Jobs') },
-    { id: 'staff', label: 'Staff Present', value: staffPresent, type: 'progress', icon: Users, onPress: () => navigation.navigate('StaffAttendanceOverview') },
-    { id: 'stock', label: 'Low Stock', value: lowStockCount, type: 'urgent', icon: AlertTriangle, onPress: () => navigation.navigate('Inventory') },
     { id: 'rev', label: "Today's Revenue", value: formatCurrency(revenue), type: 'completed', icon: CheckCircle2, onPress: () => navigation.navigate('SalesList') },
+    { id: 'jobs', label: 'Active Jobs', value: activeJobs, type: 'total', icon: ClipboardList, onPress: () => navigation.navigate('Jobs') },
+    { id: 'stock', label: 'Low Stock', value: lowStockCount, type: 'urgent', icon: AlertTriangle, onPress: () => navigation.navigate('Inventory') },
+    { id: 'staff', label: 'Staff Present', value: staffPresent, type: 'progress', icon: Users, onPress: () => navigation.navigate('StaffAttendanceOverview') },
   ];
 
   const quickActions: QuickAction[] = [
-    { id: 'new_job', label: 'New Job', icon: PlusSquare, bgColor: QUICK_ACTION_COLORS.blueTile.bg, iconColor: QUICK_ACTION_COLORS.blueTile.fg, onPress: () => navigation.navigate('CustomerIntake') },
-    { id: 'new_sale', label: 'New Sale', icon: Receipt, bgColor: QUICK_ACTION_COLORS.greenTile.bg, iconColor: QUICK_ACTION_COLORS.greenTile.fg, onPress: () => navigation.navigate('NewSaleScreen') },
-    { id: 'pending_payments', label: 'Pending Payments', icon: CreditCard, bgColor: QUICK_ACTION_COLORS.orangeTile.bg, iconColor: QUICK_ACTION_COLORS.orangeTile.fg, onPress: () => navigation.navigate('PendingPayments') },
-    { id: 'customers', label: 'Customers', icon: Users, bgColor: QUICK_ACTION_COLORS.purpleTile.bg, iconColor: QUICK_ACTION_COLORS.purpleTile.fg, onPress: () => navigation.navigate('Customers') },
-    { id: 'allotted_materials', label: 'Allotted Materials', icon: Package, bgColor: QUICK_ACTION_COLORS.orangeTile.bg, iconColor: QUICK_ACTION_COLORS.orangeTile.fg, onPress: () => navigation.navigate('AllottedMaterialsScreen', { mode: 'all' }) },
-    { id: 'attendance', label: 'Attendance', icon: UserCheck, bgColor: QUICK_ACTION_COLORS.tealTile.bg, iconColor: QUICK_ACTION_COLORS.tealTile.fg, onPress: () => navigation.navigate('StaffAttendanceOverview') },
-    { id: 'salary', label: 'Payroll', icon: Banknote, bgColor: QUICK_ACTION_COLORS.blueTile.bg, iconColor: QUICK_ACTION_COLORS.blueTile.fg, onPress: () => navigation.navigate('Salary') },
-    { id: 'users', label: 'Staff', icon: Users, bgColor: QUICK_ACTION_COLORS.tealTile.bg, iconColor: QUICK_ACTION_COLORS.tealTile.fg, onPress: () => navigation.navigate('Users') },
-    { id: 'inventory', label: 'Inventory', icon: Package, bgColor: QUICK_ACTION_COLORS.orangeTile.bg, iconColor: QUICK_ACTION_COLORS.orangeTile.fg, onPress: () => navigation.navigate('Inventory') },
-    { id: 'reports', label: 'Reports', icon: BarChart3, bgColor: QUICK_ACTION_COLORS.purpleTile.bg, iconColor: QUICK_ACTION_COLORS.purpleTile.fg, onPress: () => navigation.navigate('Reports') },
-    { id: 'expenditure', label: 'Expenditure', icon: TrendingDown, bgColor: QUICK_ACTION_COLORS.redTile.bg, iconColor: QUICK_ACTION_COLORS.redTile.fg, onPress: () => navigation.navigate('Expenditure') },
+    { id: 'new_job', label: 'New Job', icon: PlusSquare, bgColor: categories.jobs.bg, iconColor: categories.jobs.fg, onPress: () => navigation.navigate('CustomerIntake') },
+    { id: 'new_sale', label: 'New Sale', icon: Receipt, bgColor: categories.sales.bg, iconColor: categories.sales.fg, onPress: () => navigation.navigate('NewSaleScreen') },
+    { id: 'pending_payments', label: 'Pending Payments', icon: CreditCard, bgColor: categories.paymentsDue.bg, iconColor: categories.paymentsDue.fg, onPress: () => navigation.navigate('PendingPayments') },
+    { id: 'customers', label: 'Customers', icon: Users, bgColor: categories.people.bg, iconColor: categories.people.fg, onPress: () => navigation.navigate('Customers') },
+    { id: 'allotted_materials', label: 'Allotted Materials', icon: Package, bgColor: categories.materials.bg, iconColor: categories.materials.fg, onPress: () => navigation.navigate('AllottedMaterialsScreen', { mode: 'all' }) },
+    { id: 'attendance', label: 'Attendance', icon: UserCheck, bgColor: categories.time.bg, iconColor: categories.time.fg, onPress: () => navigation.navigate('StaffAttendanceOverview') },
+    { id: 'inventory', label: 'Inventory', icon: Package, bgColor: categories.materials.bg, iconColor: categories.materials.fg, onPress: () => navigation.navigate('Inventory') },
+    { id: 'reports', label: 'Reports', icon: BarChart3, bgColor: categories.insight.bg, iconColor: categories.insight.fg, onPress: () => navigation.navigate('Reports') },
+    { id: 'salary', label: 'Payroll', icon: Banknote, bgColor: categories.financeOut.bg, iconColor: categories.financeOut.fg, onPress: () => navigation.navigate('Salary') },
+    { id: 'users', label: 'Staff', icon: Users, bgColor: categories.people.bg, iconColor: categories.people.fg, onPress: () => navigation.navigate('Users') },
+    { id: 'expenditure', label: 'Expenditure', icon: TrendingDown, bgColor: categories.financeOut.bg, iconColor: categories.financeOut.fg, onPress: () => navigation.navigate('Expenditure') },
   ];
 
   return (
@@ -196,58 +196,32 @@ export default function OverviewScreen() {
         roleTitle="Admin Dashboard"
         userName={displayName || 'Admin'}
         workloadText={urgentJobsCount > 0 ? `${urgentJobsCount} urgent jobs need attention` : 'All systems normal'}
-        bannerColor={colors.accentBlue}
+        isAlertWorkload={urgentJobsCount > 0}
+        onWorkloadPress={() => navigation.navigate('Jobs', { screen: 'JobList', params: { filter: 'Urgent' } })}
+        bannerColor={colors.brand.blueDark}
         avatarUrl={avatarUrl}
         avatarElement={<BarChart3 size={24} color={colors.textInverse} />}
+        stats={stats}
         quickActions={quickActions}
-        headerLeftIcon={<Bell size={22} color={colors.textSecondary} />}
+        headerLeftIcon={<Bell size={22} color={colors.textInverse} />}
         onHeaderLeftPress={() => setNotificationsVisible(true)}
-        headerRightIcon={<Menu size={22} color={colors.textSecondary} />}
+        headerRightIcon={<Menu size={22} color={colors.textInverse} />}
         onHeaderRightPress={() => setMenuVisible(true)}
         unreadCount={unreadCount}
       >
-        {/* BIG TOP STATS */}
-        <View style={{ flexDirection: 'row', gap: spacing.md, marginBottom: spacing.md }}>
-          <AppPressable style={{ flex: 1, backgroundColor: colors.surface, padding: spacing.lg, borderRadius: radius.md, borderWidth: 1, borderColor: colors.border, minHeight: 44 }} onPress={() => navigation.navigate('SalesList')}>
-            <Text style={{ ...typography.caption, fontWeight: '600', color: colors.textSecondary }}>Today&apos;s Revenue</Text>
-            <Text style={{ ...typography.h1, fontVariant: ['tabular-nums'], color: colors.textPrimary, marginTop: spacing.xs }}>{formatCurrency(revenue)}</Text>
-          </AppPressable>
-          <AppPressable style={{ flex: 1, backgroundColor: colors.surface, padding: spacing.lg, borderRadius: radius.md, borderWidth: 1, borderColor: colors.border, minHeight: 44 }} onPress={() => navigation.navigate('Jobs')}>
-            <Text style={{ ...typography.caption, fontWeight: '600', color: colors.textSecondary }}>Active Jobs</Text>
-            <Text style={{ ...typography.h1, fontVariant: ['tabular-nums'], color: colors.textPrimary, marginTop: spacing.xs }}>{activeJobs}</Text>
-          </AppPressable>
-        </View>
-        {/* SMALL BOTTOM STATS */}
-        <View style={{ flexDirection: 'row', gap: spacing.md, marginBottom: spacing.xl }}>
-          <AppPressable style={{ flex: 1, backgroundColor: colors.surface, padding: spacing.md, borderRadius: radius.md, borderWidth: 1, borderColor: colors.border, minHeight: 44 }} onPress={() => navigation.navigate('Inventory')}>
-            <Text style={{ ...typography.caption, color: colors.textSecondary }}>Low Stock</Text>
-            <Text style={{ ...typography.h2, fontVariant: ['tabular-nums'], color: lowStockCount > 0 ? colors.warning : colors.textPrimary, marginTop: spacing.xs }}>{lowStockCount}</Text>
-          </AppPressable>
-          <AppPressable style={{ flex: 1, backgroundColor: colors.surface, padding: spacing.md, borderRadius: radius.md, borderWidth: 1, borderColor: colors.border, minHeight: 44 }} onPress={() => navigation.navigate('StaffAttendanceOverview')}>
-            <Text style={{ ...typography.caption, color: colors.textSecondary }}>Staff Present</Text>
-            <Text style={{ ...typography.h2, fontVariant: ['tabular-nums'], color: colors.textPrimary, marginTop: spacing.xs }}>{staffPresent}</Text>
-          </AppPressable>
-        </View>
         {perfSummary && (
           <AppPressable
-            style={{
-              backgroundColor: colors.surface,
-              padding: spacing.md,
-              borderRadius: radius.md,
-              borderWidth: 1,
-              borderColor: colors.border,
-              marginBottom: spacing.xl,
-            }}
+            style={styles.feedbackCard}
             onPress={() => navigation.navigate('Reports')}
           >
             <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: spacing.sm }}>
               <Text style={{ ...typography.bodyBold, color: colors.textPrimary }}>Technician Feedback</Text>
-              <Text style={{ ...typography.caption, color: colors.primary }}>View Reports →</Text>
+              <Text style={{ ...typography.caption, fontWeight: '600', color: colors.primary }}>View Reports →</Text>
             </View>
             <View style={{ flexDirection: 'row', justifyContent: 'space-between', gap: spacing.sm }}>
               <View style={{ flex: 1 }}>
                 <Text style={{ ...typography.caption, color: colors.textSecondary }}>Avg Rating</Text>
-                <Text style={{ ...typography.bodyBold, color: colors.textPrimary }}>{perfSummary.avg_technician_rating.toFixed(1)} ★ ({perfSummary.total_reviews})</Text>
+                <Text style={{ ...typography.bodyBold, fontVariant: ['tabular-nums'], color: colors.textPrimary }}>{perfSummary.avg_technician_rating.toFixed(1)} ★ ({perfSummary.total_reviews})</Text>
               </View>
               <View style={{ flex: 1 }}>
                 <Text style={{ ...typography.caption, color: colors.textSecondary }}>Response Rate</Text>
@@ -298,6 +272,7 @@ export default function OverviewScreen() {
         <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: spacing.md, paddingHorizontal: spacing.md }}>
           <Text style={typography.h2}>Notifications</Text>
           <AppPressable
+            style={{ minHeight: 44, justifyContent: 'center', paddingHorizontal: spacing.sm }}
             onPress={() => {
               setNotificationsVisible(false);
               navigation.navigate('Notifications');
@@ -405,12 +380,21 @@ const styles = StyleSheet.create({
     backgroundColor: colors.background,
   },
   alertsSection: {
-    marginTop: spacing.xl,
+    marginTop: spacing.sm,
+  },
+  feedbackCard: {
+    backgroundColor: colors.surface,
+    padding: spacing.lg,
+    borderRadius: radius.card,
+    borderWidth: 1,
+    borderColor: colors.borderSubtle,
+    marginBottom: spacing.lg,
+    ...shadow.card,
   },
   sectionTitle: {
     ...typography.h3,
     color: colors.textPrimary,
-    marginBottom: spacing.lg,
+    marginBottom: spacing.md,
   },
   alertsContainer: {
     gap: spacing.md,
@@ -420,15 +404,15 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     backgroundColor: colors.surface,
     padding: spacing.lg,
-    borderRadius: radius.md,
+    borderRadius: radius.card,
     borderWidth: 1,
-    borderColor: colors.border,
+    borderColor: colors.borderSubtle,
     ...shadow.card,
   },
   alertIconBox: {
     width: 40,
     height: 40,
-    borderRadius: radius.sm,
+    borderRadius: radius.md,
     justifyContent: 'center',
     alignItems: 'center',
     marginRight: spacing.md,
@@ -441,9 +425,10 @@ const styles = StyleSheet.create({
   menuItem: {
     flexDirection: 'row',
     alignItems: 'center',
+    minHeight: 48,
     paddingVertical: spacing.md,
     borderBottomWidth: 1,
-    borderBottomColor: colors.border,
+    borderBottomColor: colors.borderSubtle,
   },
   menuItemText: {
     ...typography.body,

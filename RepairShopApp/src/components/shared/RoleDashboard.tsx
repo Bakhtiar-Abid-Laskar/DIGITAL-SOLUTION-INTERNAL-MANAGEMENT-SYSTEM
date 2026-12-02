@@ -1,6 +1,7 @@
 import React from 'react';
 import { View, Text, StyleSheet, ScrollView, StyleProp, ViewStyle } from 'react-native';
 import { Image } from 'expo-image';
+import { LinearGradient } from 'expo-linear-gradient';
 import { useNavigation } from '@react-navigation/native';
 import { AppPressable } from '../common/AppPressable';
 import { LucideIcon, ChevronRight } from 'lucide-react-native';
@@ -30,7 +31,9 @@ interface RoleDashboardProps {
   roleTitle: string;
   userName: string;
   workloadText?: string;
-  bannerColor: string; // Kept for API compat, but unused in flat design
+  isAlertWorkload?: boolean;
+  onWorkloadPress?: () => void;
+  bannerColor: string;
   avatarUrl?: string | null;
   avatarElement?: React.ReactNode;
   onPressAvatar?: () => void;
@@ -48,37 +51,50 @@ interface RoleDashboardProps {
   unreadCount?: number;
 }
 
-function QuickActionTile({ action }: { action: QuickAction }) {
+function QuickActionTile({ action, isFullWidth }: { action: QuickAction; isFullWidth?: boolean }) {
   const Icon = action.icon;
   return (
     <AppPressable
-      style={styles.actionTile}
+      style={[styles.actionTile, isFullWidth && styles.actionTileFull]}
       onPress={action.onPress}
       accessibilityRole="button"
       accessibilityLabel={action.label}
     >
-      <View style={[styles.tileIconBox, { backgroundColor: colors.backgroundAlt }]}>
-        <Icon size={18} color={colors.textSecondary} strokeWidth={2} />
+      <View style={[styles.tileIconBox, { backgroundColor: action.bgColor || colors.tintBlue }]}>
+        <Icon size={20} color={action.iconColor || colors.primary} strokeWidth={2} />
       </View>
       <Text style={styles.actionLabel} numberOfLines={2}>{action.label}</Text>
+      {isFullWidth ? <ChevronRight size={18} color={colors.textMuted} /> : null}
     </AppPressable>
   );
 }
 
 export function KpiCard({ stat }: { stat: StatCard }) {
   const Icon = stat.icon;
+  const accent = kpiAccents[stat.type] ?? kpiAccents.total;
+  const isUrgentActive = stat.type === 'urgent' && Number(stat.value) > 0;
 
   const content = (
     <View style={styles.statCard}>
+      <View style={[styles.statTopStripe, { backgroundColor: accent.stripe }]} />
       <View style={styles.statHeaderRow}>
-        <Text style={styles.statLabel}>{stat.label}</Text>
-        <View style={styles.statIconBadge}>
-          <Icon size={16} color={colors.textSecondary} strokeWidth={2} />
+        <Text style={styles.statLabel} numberOfLines={2}>{stat.label}</Text>
+        <View style={[styles.statIconBadge, { backgroundColor: accent.fill }]}>
+          <Icon size={16} color={accent.ink} strokeWidth={2.2} />
         </View>
       </View>
       <View style={styles.statFooterRow}>
-        <Text style={styles.statValue}>{stat.value}</Text>
-        {stat.onPress && <ChevronRight size={18} color={colors.textMuted} />}
+        <Text
+          style={[
+            styles.statValue,
+            isUrgentActive && { color: colors.error },
+          ]}
+          numberOfLines={1}
+          adjustsFontSizeToFit
+        >
+          {stat.value}
+        </Text>
+        {stat.onPress && <ChevronRight size={16} color={colors.textMuted} />}
       </View>
     </View>
   );
@@ -100,15 +116,15 @@ export function KpiCard({ stat }: { stat: StatCard }) {
 }
 
 export default function RoleDashboard({
-  roleTitle,
   userName,
   workloadText,
+  isAlertWorkload = false,
+  onWorkloadPress,
   bannerColor,
   avatarUrl,
   avatarElement,
   onPressAvatar,
   quickActionsTitle = "Quick Actions",
-  statsTitle = "Overview",
   quickActions = [],
   stats = [],
   headerLeftIcon,
@@ -122,7 +138,7 @@ export default function RoleDashboard({
 }: RoleDashboardProps) {
   const navigation = useNavigation<any>();
   const bottomPadding = useBottomInsetPadding('nav');
-  
+
   const hour = new Date().getHours();
   const greetingTime = hour < 12 ? 'Good Morning' : hour < 18 ? 'Good Afternoon' : 'Good Evening';
   const dateStr = new Date().toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' });
@@ -135,65 +151,146 @@ export default function RoleDashboard({
     }
   };
 
+  const renderedLeftIcon = headerLeftIcon ? (
+    <View>
+      {React.isValidElement(headerLeftIcon)
+        ? React.cloneElement(headerLeftIcon as React.ReactElement<{ color?: string }>, { color: colors.textInverse })
+        : headerLeftIcon}
+      {unreadCount > 0 ? (
+        <View style={styles.headerLeftBadge}>
+          {unreadCount > 1 ? (
+            <Text style={styles.headerLeftBadgeText}>{unreadCount > 9 ? '9+' : unreadCount}</Text>
+          ) : null}
+        </View>
+      ) : null}
+    </View>
+  ) : undefined;
+
+  const hasStats = Boolean(stats && stats.length > 0);
+  const isOddQuickActions = quickActions.length % 2 === 1;
+
   return (
     <View style={styles.container}>
       <AppHeader
         title=""
         isDashboard={true}
-        leftIcon={headerLeftIcon}
+        leftIcon={renderedLeftIcon}
         onLeftPress={onHeaderLeftPress}
+        leftAccessibilityLabel="Notifications"
         rightIcon={headerRightIcon}
         onRightPress={onHeaderRightPress ?? onNotificationPress}
+        rightAccessibilityLabel="Open menu"
         unreadCount={unreadCount}
       />
-      
-      <ScrollView contentContainerStyle={[styles.scrollContent, { paddingBottom: bottomPadding }, contentContainerStyle]} showsVerticalScrollIndicator={false}>
-        {/* Flat Header Section (Replaces heavy colored banner) */}
-        <View style={styles.headerSection}>
-          <View style={styles.headerTextContainer}>
-            <Text style={styles.dateText}>{dateStr.toUpperCase()}</Text>
-            <Text style={styles.greetingText}>{greetingTime}, {userName}</Text>
-            {workloadText && (
-              <View style={styles.workloadBadge}>
-                <View style={styles.workloadDot} />
-                <Text style={styles.workloadText}>{workloadText}</Text>
-              </View>
-            )}
-          </View>
-          
-          <AppPressable
-            style={styles.avatarContainer}
-            onPress={handleAvatarPress}
-            activeOpacity={0.8}
-            accessibilityRole="button"
-            accessibilityLabel="View profile"
-          >
-            {avatarUrl ? (
-              <Image 
-                source={{ uri: avatarUrl }} 
-                style={styles.avatarImage} 
-                contentFit="cover" 
-                transition={200}
-                cachePolicy="memory-disk"
-              />
-            ) : (
-              <View style={[styles.fallbackAvatar, { backgroundColor: bannerColor || colors.primary }]}>
-                {avatarElement ? (
-                  avatarElement
-                ) : (
-                  <Text style={styles.initialsText}>
-                    {(userName || 'U').charAt(0).toUpperCase()}
-                  </Text>
-                )}
-              </View>
-            )}
-          </AppPressable>
-        </View>
 
-        {/* Stats Grid (White cards, 1px border) */}
-        {stats && stats.length > 0 && (
-          <View style={styles.section}>
-            <Text style={styles.sectionTitle}>{statsTitle}</Text>
+      <ScrollView
+        contentContainerStyle={[styles.scrollContent, { paddingBottom: bottomPadding }, contentContainerStyle]}
+        showsVerticalScrollIndicator={false}
+      >
+        {/* Brand Navy-to-Blue Hero Panel */}
+        <LinearGradient
+          colors={[colors.brand.navyDark, colors.brand.blue]}
+          start={{ x: 0, y: 0 }}
+          end={{ x: 1, y: 1 }}
+          style={[styles.heroPanel, hasStats && styles.heroPanelWithOverlap]}
+        >
+          <View style={styles.heroRow}>
+            <View style={styles.headerTextContainer}>
+              <Text style={styles.dateText}>{dateStr.toUpperCase()}</Text>
+              <Text style={styles.greetingText} numberOfLines={2}>
+                {greetingTime}, {userName || 'Team'}
+              </Text>
+              {workloadText ? (
+                onWorkloadPress ? (
+                  <AppPressable
+                    onPress={onWorkloadPress}
+                    accessibilityRole="button"
+                    accessibilityLabel={workloadText}
+                    style={[
+                      styles.workloadPillTouchable,
+                      isAlertWorkload ? styles.workloadBadgeUrgent : styles.workloadBadgeCalm,
+                    ]}
+                  >
+                    <View
+                      style={[
+                        styles.workloadDot,
+                        { backgroundColor: isAlertWorkload ? colors.statusUrgentFg : colors.brand.sky },
+                      ]}
+                    />
+                    <Text
+                      style={[
+                        styles.workloadText,
+                        isAlertWorkload ? styles.workloadTextUrgent : styles.workloadTextCalm,
+                      ]}
+                      numberOfLines={1}
+                    >
+                      {workloadText}
+                    </Text>
+                    <ChevronRight
+                      size={14}
+                      color={isAlertWorkload ? colors.statusUrgentFg : colors.textInverse}
+                    />
+                  </AppPressable>
+                ) : (
+                  <View
+                    style={[
+                      styles.workloadBadgeStatic,
+                      isAlertWorkload ? styles.workloadBadgeUrgent : styles.workloadBadgeCalm,
+                    ]}
+                  >
+                    <View
+                      style={[
+                        styles.workloadDot,
+                        { backgroundColor: isAlertWorkload ? colors.statusUrgentFg : colors.brand.sky },
+                      ]}
+                    />
+                    <Text
+                      style={[
+                        styles.workloadText,
+                        isAlertWorkload ? styles.workloadTextUrgent : styles.workloadTextCalm,
+                      ]}
+                      numberOfLines={1}
+                    >
+                      {workloadText}
+                    </Text>
+                  </View>
+                )
+              ) : null}
+            </View>
+
+            <AppPressable
+              style={styles.avatarContainer}
+              onPress={handleAvatarPress}
+              activeOpacity={0.8}
+              accessibilityRole="button"
+              accessibilityLabel="View profile"
+            >
+              {avatarUrl ? (
+                <Image
+                  source={{ uri: avatarUrl }}
+                  style={styles.avatarImage}
+                  contentFit="cover"
+                  transition={200}
+                  cachePolicy="memory-disk"
+                />
+              ) : (
+                <View style={[styles.fallbackAvatar, { backgroundColor: bannerColor || colors.brand.blueDark }]}>
+                  {avatarElement ? (
+                    avatarElement
+                  ) : (
+                    <Text style={styles.initialsText}>
+                      {(userName || 'U').charAt(0).toUpperCase()}
+                    </Text>
+                  )}
+                </View>
+              )}
+            </AppPressable>
+          </View>
+        </LinearGradient>
+
+        {/* KPI Cards First (Overlapping hero bottom edge by 16dp) */}
+        {hasStats && (
+          <View style={styles.statsOverlapSection}>
             <View style={styles.statsGrid}>
               {stats.map((stat) => (
                 <KpiCard key={stat.id} stat={stat} />
@@ -202,19 +299,23 @@ export default function RoleDashboard({
           </View>
         )}
 
-        {/* Quick Actions (Dense 2-col list) */}
+        {/* Quick Actions Second (Category-colored 44dp icon chips) */}
         {quickActions && quickActions.length > 0 && (
-          <View style={styles.section}>
+          <View style={[styles.section, !hasStats && { marginTop: spacing.lg }]}>
             <Text style={styles.sectionTitle}>{quickActionsTitle}</Text>
             <View style={styles.quickActionsGrid}>
-              {quickActions.map((action) => (
-                <QuickActionTile key={action.id} action={action} />
+              {quickActions.map((action, idx) => (
+                <QuickActionTile
+                  key={action.id}
+                  action={action}
+                  isFullWidth={isOddQuickActions && idx === quickActions.length - 1}
+                />
               ))}
             </View>
           </View>
         )}
-        
-        {children}
+
+        <View style={styles.childrenWrapper}>{children}</View>
       </ScrollView>
     </View>
   );
@@ -223,67 +324,93 @@ export default function RoleDashboard({
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: colors.backgroundAlt,
+    backgroundColor: colors.background,
   },
   scrollContent: {
-    padding: spacing.lg,
+    flexGrow: 1,
   },
-  headerSection: {
+  heroPanel: {
+    paddingHorizontal: spacing.lg,
+    paddingTop: spacing.lg,
+    paddingBottom: spacing.xl,
+  },
+  heroPanelWithOverlap: {
+    paddingBottom: spacing.xxxl + 4,
+  },
+  heroRow: {
     flexDirection: 'row',
     alignItems: 'flex-start',
     justifyContent: 'space-between',
-    marginBottom: spacing.xl,
-    paddingVertical: spacing.sm,
   },
   headerTextContainer: {
     flex: 1,
-    paddingRight: spacing.lg,
+    paddingRight: spacing.md,
   },
   dateText: {
     ...typography.label,
-    color: colors.textMuted,
+    color: colors.statusInProgressBg,
     marginBottom: spacing.xs,
   },
   greetingText: {
     ...typography.h1,
-    color: colors.textPrimary,
-    letterSpacing: -0.5,
-    marginBottom: spacing.sm,
+    color: colors.textInverse,
+    letterSpacing: -0.4,
+    marginBottom: spacing.md,
   },
-  workloadBadge: {
+  workloadPillTouchable: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: colors.surface,
-    borderWidth: 1,
-    borderColor: colors.border,
-    paddingHorizontal: spacing.sm,
+    alignSelf: 'flex-start',
+    minHeight: 44,
+    paddingHorizontal: spacing.md,
     paddingVertical: spacing.xs,
     borderRadius: radius.pill,
+    gap: spacing.xs,
+  },
+  workloadBadgeStatic: {
+    flexDirection: 'row',
+    alignItems: 'center',
     alignSelf: 'flex-start',
+    paddingHorizontal: spacing.md,
+    paddingVertical: spacing.xs + 2,
+    borderRadius: radius.pill,
+    gap: spacing.xs,
+  },
+  workloadBadgeUrgent: {
+    backgroundColor: colors.statusUrgentBg,
+    borderWidth: 1,
+    borderColor: colors.statusUrgentBorder,
+  },
+  workloadBadgeCalm: {
+    backgroundColor: 'rgba(255, 255, 255, 0.14)',
+    borderWidth: 1,
+    borderColor: 'rgba(255, 255, 255, 0.24)',
   },
   workloadDot: {
-    width: 6,
-    height: 6,
-    borderRadius: 3,
-    backgroundColor: colors.primary,
-    marginRight: spacing.xs,
+    width: 7,
+    height: 7,
+    borderRadius: 4,
   },
   workloadText: {
     ...typography.caption,
-    color: colors.textSecondary,
-    fontWeight: '500',
+    fontWeight: '600',
+  },
+  workloadTextUrgent: {
+    color: colors.statusUrgentFg,
+  },
+  workloadTextCalm: {
+    color: colors.textInverse,
   },
   avatarContainer: {
-    width: 54,
-    height: 54,
-    borderRadius: 27,
-    backgroundColor: colors.surface,
+    width: 52,
+    height: 52,
+    borderRadius: 26,
+    backgroundColor: colors.brand.blueDark,
     borderWidth: 2,
-    borderColor: colors.border,
+    borderColor: 'rgba(255, 255, 255, 0.35)',
     justifyContent: 'center',
     alignItems: 'center',
     overflow: 'hidden',
-    ...shadow.card,
   },
   avatarImage: {
     width: '100%',
@@ -295,91 +422,80 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  initialsAvatar: {
-    width: '100%',
-    height: '100%',
-    backgroundColor: colors.primary,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
   initialsText: {
     ...typography.h2,
     color: colors.textInverse,
     fontWeight: '800',
     fontSize: 22,
   },
-  section: {
-    marginBottom: spacing.xxl,
-  },
-  sectionTitle: {
-    ...typography.h3,
-    color: colors.textPrimary,
-    marginBottom: spacing.md,
-  },
-  // 2-col grid for Quick Actions
-  quickActionsGrid: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: spacing.md,
-  },
-  actionTile: {
-    width: '47.5%', // Slightly less than 50% to account for gap
-    minHeight: 48,
-    flexDirection: 'row',
-    alignItems: 'center',
-    backgroundColor: colors.surface,
-    borderWidth: 1,
-    borderColor: colors.border,
-    borderRadius: radius.md,
-    padding: spacing.sm,
-  },
-  tileIconBox: {
-    width: 32,
-    height: 32,
-    borderRadius: radius.sm,
+  headerLeftBadge: {
+    position: 'absolute',
+    top: -5,
+    right: -6,
+    minWidth: 18,
+    height: 18,
+    borderRadius: 9,
+    backgroundColor: colors.error,
+    borderWidth: 1.5,
+    borderColor: colors.brand.navyDark,
     justifyContent: 'center',
     alignItems: 'center',
-    marginRight: spacing.sm,
+    paddingHorizontal: 3,
   },
-  actionLabel: {
-    ...typography.bodyBold,
-    color: colors.textPrimary,
-    flex: 1,
+  headerLeftBadgeText: {
+    fontSize: 10,
+    lineHeight: 12,
+    color: colors.textInverse,
+    fontWeight: '700',
   },
-  // 2-col stat grid
+  statsOverlapSection: {
+    marginTop: -20,
+    paddingHorizontal: spacing.lg,
+    marginBottom: spacing.xl,
+  },
   statsGrid: {
     flexDirection: 'row',
     flexWrap: 'wrap',
     gap: spacing.md,
   },
   statWrapper: {
-    width: '47.5%',
+    width: '48%',
   },
   statCard: {
     backgroundColor: colors.surface,
     borderWidth: 1,
-    borderColor: colors.border,
+    borderColor: colors.borderSubtle,
     padding: spacing.md,
-    borderRadius: radius.md,
+    paddingTop: spacing.md + 2,
+    borderRadius: radius.card,
     flex: 1,
+    overflow: 'hidden',
+    ...shadow.card,
+  },
+  statTopStripe: {
+    position: 'absolute',
+    top: 0,
+    left: 0,
+    right: 0,
+    height: 3,
   },
   statHeaderRow: {
     flexDirection: 'row',
     justifyContent: 'space-between',
-    alignItems: 'flex-start',
-    marginBottom: spacing.md,
+    alignItems: 'center',
+    marginBottom: spacing.sm,
   },
   statLabel: {
     ...typography.caption,
+    fontWeight: '600',
     color: colors.textSecondary,
     flex: 1,
     paddingRight: spacing.xs,
   },
   statIconBadge: {
-    width: 28,
-    height: 28,
+    width: 30,
+    height: 30,
     borderRadius: radius.sm,
-    backgroundColor: colors.backgroundAlt,
     justifyContent: 'center',
     alignItems: 'center',
   },
@@ -390,7 +506,56 @@ const styles = StyleSheet.create({
   },
   statValue: {
     ...typography.stat,
+    fontSize: 22,
+    lineHeight: 28,
     color: colors.textPrimary,
-    letterSpacing: -0.5,
+    letterSpacing: -0.4,
+    flex: 1,
+  },
+  section: {
+    paddingHorizontal: spacing.lg,
+    marginBottom: spacing.xl,
+  },
+  sectionTitle: {
+    ...typography.h3,
+    color: colors.textPrimary,
+    marginBottom: spacing.md,
+  },
+  quickActionsGrid: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: spacing.md,
+  },
+  actionTile: {
+    width: '48%',
+    minHeight: 64,
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: colors.surface,
+    borderWidth: 1,
+    borderColor: colors.borderSubtle,
+    borderRadius: radius.card,
+    paddingHorizontal: spacing.md,
+    paddingVertical: spacing.sm,
+    ...shadow.card,
+  },
+  actionTileFull: {
+    width: '100%',
+  },
+  tileIconBox: {
+    width: 44,
+    height: 44,
+    borderRadius: radius.md,
+    justifyContent: 'center',
+    alignItems: 'center',
+    marginRight: spacing.md,
+  },
+  actionLabel: {
+    ...typography.bodyBold,
+    color: colors.textPrimary,
+    flex: 1,
+  },
+  childrenWrapper: {
+    paddingHorizontal: spacing.lg,
   },
 });

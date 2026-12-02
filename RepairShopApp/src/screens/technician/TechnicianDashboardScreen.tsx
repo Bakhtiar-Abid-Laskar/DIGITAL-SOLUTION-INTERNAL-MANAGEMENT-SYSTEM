@@ -9,7 +9,7 @@ import { useAuth } from '../../context/AuthContext';
 import { playNotificationSound } from '../../utils/playNotificationSound';
 import RoleDashboard, { QuickAction, StatCard } from '../../components/shared/RoleDashboard';
 import JobCard from '../../components/jobs/JobCard';
-import { colors, QUICK_ACTION_COLORS, typography, spacing } from '../../tokens';
+import { colors, categories, typography, spacing } from '../../tokens';
 import {
   ClipboardList,
   CalendarCheck,
@@ -231,8 +231,8 @@ export default function TechnicianDashboardScreen() {
   };
 
   const quickActions: QuickAction[] = [
-    { id: 'materials', label: 'My Materials', icon: Package, bgColor: QUICK_ACTION_COLORS.orangeTile.bg, iconColor: QUICK_ACTION_COLORS.orangeTile.fg, onPress: () => navigation.navigate('AllottedMaterialsScreen', { mode: 'scoped' }) },
-    { id: 'reports', label: 'Reports', icon: BarChart3, bgColor: QUICK_ACTION_COLORS.purpleTile.bg, iconColor: QUICK_ACTION_COLORS.purpleTile.fg, onPress: () => navigation.navigate('TechnicianReports') },
+    { id: 'materials', label: 'My Materials', icon: Package, bgColor: categories.materials.bg, iconColor: categories.materials.fg, onPress: () => navigation.navigate('AllottedMaterialsScreen', { mode: 'scoped' }) },
+    { id: 'reports', label: 'Reports', icon: BarChart3, bgColor: categories.insight.bg, iconColor: categories.insight.fg, onPress: () => navigation.navigate('TechnicianReports') },
   ];
 
   const stats: StatCard[] = [
@@ -260,14 +260,16 @@ export default function TechnicianDashboardScreen() {
         roleTitle="Technician Dashboard"
         userName={displayName}
         workloadText={loading ? 'Checking workload…' : statsData.urgentPending > 0 ? `${statsData.urgentPending} urgent jobs pending` : 'All caught up'}
-        bannerColor={colors.accentGreen}
+        isAlertWorkload={!loading && statsData.urgentPending > 0}
+        onWorkloadPress={() => navigateToJobs('Urgent')}
+        bannerColor={colors.brand.blueDark}
         avatarUrl={avatarUrl}
         avatarElement={<Wrench color={colors.textInverse} size={24} />}
         quickActions={quickActions}
         stats={stats}
-        headerLeftIcon={<Bell size={22} color={colors.textSecondary} />}
+        headerLeftIcon={<Bell size={22} color={colors.textInverse} />}
         onHeaderLeftPress={() => setNotificationsVisible(true)}
-        headerRightIcon={<Menu size={22} color={colors.textSecondary} />}
+        headerRightIcon={<Menu size={22} color={colors.textInverse} />}
         onHeaderRightPress={() => setMenuVisible(true)}
         unreadCount={unreadCount}
       >
@@ -311,10 +313,13 @@ export default function TechnicianDashboardScreen() {
       <BottomSheet visible={notificationsVisible} onClose={() => setNotificationsVisible(false)}>
         <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: spacing.md, paddingHorizontal: spacing.md }}>
           <Text style={typography.h2}>Notifications</Text>
-          <AppPressable onPress={() => {
-            setNotificationsVisible(false);
-            navigation.navigate('Notifications');
-          }}>
+          <AppPressable
+            style={{ minHeight: 44, justifyContent: 'center', paddingHorizontal: spacing.sm }}
+            onPress={() => {
+              setNotificationsVisible(false);
+              navigation.navigate('Notifications');
+            }}
+          >
             <Text style={{ ...typography.bodyBold, color: colors.primary }}>See All</Text>
           </AppPressable>
         </View>
@@ -417,9 +422,10 @@ const styles = StyleSheet.create({
   menuItem: {
     flexDirection: 'row',
     alignItems: 'center',
+    minHeight: 48,
     paddingVertical: spacing.md,
     borderBottomWidth: 1,
-    borderBottomColor: colors.border,
+    borderBottomColor: colors.borderSubtle,
   },
   menuItemText: {
     ...typography.body,
@@ -430,14 +436,14 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     paddingVertical: spacing.md,
     borderBottomWidth: 1,
-    borderBottomColor: colors.border,
+    borderBottomColor: colors.borderSubtle,
     alignItems: 'flex-start',
   },
   notificationIcon: {
     width: 40,
     height: 40,
     borderRadius: 20,
-    backgroundColor: colors.backgroundAlt,
+    backgroundColor: colors.tintBlue,
     alignItems: 'center',
     justifyContent: 'center',
     marginRight: spacing.md,
