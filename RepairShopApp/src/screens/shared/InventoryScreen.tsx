@@ -12,25 +12,25 @@ import {
   Platform,
 } from 'react-native';
 import { useFocusEffect, useNavigation } from '@react-navigation/native';
-import { Search, Plus, PackageOpen, Layers, History, ExternalLink, Calendar, Building2, Package, ChevronRight } from 'lucide-react-native';
+import { Search, Plus, PackageOpen, Layers, History, Building2, ChevronRight, Edit2, PackagePlus, Trash2, AlertCircle } from 'lucide-react-native';
 import { supabase } from '../../lib/supabase';
 import { useAuth } from '../../context/AuthContext';
 import {
   InventoryStockViewRow,
   PurchaseWithDetails,
   getImageThumbnailUrl,
-  isGoogleDriveUrl,
   formatCurrency,
   formatDate,
   parseInventorySummary,
 } from '@repairshop/shared';
 import AppHeader from '../../components/common/AppHeader';
+import BottomSheet from '../../components/common/BottomSheet';
 import EmptyState from '../../components/common/EmptyState';
 import { SkeletonList } from '../../components/common/SkeletonCard';
 import { colors, radius, spacing, shadow, typography } from '../../tokens';
 import { useBottomInsetPadding } from '../../hooks/useBottomInsetPadding';
 import { useToast, showAlert } from '../../context/ToastContext';
-import { InventoryRow, InventoryItem } from '../../components/inventory/InventoryRow';
+import { InventoryRow, InventoryItem, formatQty } from '../../components/inventory/InventoryRow';
 import { InventoryFormSheet } from '../../components/inventory/InventoryFormSheet';
 import { PurchaseDetailModalMobile } from '../../components/inventory/PurchaseDetailModalMobile';
 
@@ -67,6 +67,7 @@ export default function InventoryScreen() {
   // Modals
   const [modalVisible, setModalVisible]   = useState(false);
   const [editingItem, setEditingItem]     = useState<InventoryItem | null>(null);
+  const [actionItem, setActionItem]       = useState<InventoryItem | null>(null);
   const [counts, setCounts]               = useState<Record<string, number>>({ All: 0, 'Low Stock': 0, 'Out of Stock': 0 });
   const { showToast } = useToast();
 
@@ -343,17 +344,24 @@ export default function InventoryScreen() {
   };
 
   const renderInventoryItem = useCallback(({ item }: { item: InventoryItem }) => (
-    <InventoryRow item={item} isAdmin={isAdmin} onEdit={handleEdit} onDelete={confirmDelete} />
+    <InventoryRow item={item} isAdmin={isAdmin} onOpenActions={setActionItem} />
   ), [isAdmin]);
 
   const renderPurchaseCard = useCallback(({ item }: { item: PurchaseWithDetails }) => {
     const thumb = getImageThumbnailUrl(item.invoice_image_url, 150);
-    const isGDrive = isGoogleDriveUrl(item.invoice_image_url);
+    const rawRate = Number(item.purchase_rate);
+    const qty = Number(item.quantity) || 0;
+    const baseTotal = Number(item.subtotal) > 0 ? Number(item.subtotal) : Number(item.total_amount);
+    const hasExplicitRate = Number.isFinite(rawRate) && rawRate > 0;
+    const canDeriveRate = !hasExplicitRate && qty > 0 && Number.isFinite(baseTotal) && baseTotal > 0;
+    const derivedRate = canDeriveRate ? baseTotal / qty : 0;
 
     return (
       <AppPressable
         style={styles.purchaseCard}
         onPress={() => setSelectedPurchase(item)}
+        accessibilityRole="button"
+        accessibilityLabel={`Purchase order ${item.purchase_code}, ${item.product_name}, total ${formatCurrency(item.total_amount)}`}
       >
         <View style={styles.purchaseCardHeader}>
           <View style={styles.poBadge}>
@@ -364,18 +372,31 @@ export default function InventoryScreen() {
 
         <View style={styles.purchaseCardBody}>
           <View style={styles.purchaseMain}>
-            <Text style={styles.purchaseProductName} numberOfLines={1}>
+            <Text style={styles.purchaseProductName} numberOfLines={2}>
               {item.product_name}
             </Text>
             <View style={styles.purchaseSupplierRow}>
-              <Building2 size={12} color={colors.textMuted} />
+              <Building2 size={13} color={colors.textMuted} />
               <Text style={styles.purchaseSupplierName} numberOfLines={1}>
                 {item.supplier_name}
               </Text>
             </View>
-            <Text style={styles.purchaseQtyText}>
-              Qty: <Text style={styles.boldText}>{item.quantity} {item.product_unit}</Text> @ {formatCurrency(item.purchase_rate)}
-            </Text>
+            <View style={styles.purchaseMetaRow}>
+              <Text style={styles.purchaseQtyText}>
+                Qty: <Text style={styles.boldText}>{formatQty(qty, item.product_unit)}</Text>
+                {hasExplicitRate
+                  ? ` @ ${formatCurrency(rawRate)}`
+                  : canDeriveRate
+                  ? ` • ${item.product_id ? '@' : 'Avg'} ${formatCurrency(derivedRate)}`
+                  : ''}
+              </Text>
+              {!hasExplicitRate && !canDeriveRate ? (
+                <View style={styles.rateMissingBadge}>
+                  <AlertCircle size={11} color={colors.statusWaitingFg} />
+                  <Text style={styles.rateMissingText}>Rate not recorded</Text>
+                </View>
+              ) : null}
+            </View>
           </View>
 
           {item.invoice_image_url ? (
@@ -390,9 +411,11 @@ export default function InventoryScreen() {
         </View>
 
         <View style={styles.purchaseCardFooter}>
-          <Text style={styles.purchaseTotalLabel}>Total Amount:</Text>
-          <Text style={styles.purchaseTotalValue}>{formatCurrency(item.total_amount)}</Text>
-          <ChevronRight size={16} color={colors.textMuted} style={{ marginLeft: 4 }} />
+          <Text style={styles.purchaseTotalLabel}>Total Amount</Text>
+          <View style={styles.purchaseTotalRight}>
+            <Text style={styles.purchaseTotalValue}>{formatCurrency(item.total_amount)}</Text>
+            <ChevronRight size={16} color={colors.primary} />
+          </View>
         </View>
       </AppPressable>
     );
@@ -400,38 +423,51 @@ export default function InventoryScreen() {
 
   return (
     <View style={styles.container}>
-      <AppHeader title="Inventory & Purchases" showBack={false} />
+      <AppHeader
+        title="Inventory & Purchases"
+        showBack={false}
+        rightLabel={isAdmin ? 'Log purchase' : undefined}
+        rightIcon={isAdmin ? <Plus size={15} color={colors.textInverse} /> : undefined}
+        onRightPress={isAdmin ? () => navigation.navigate('PurchaseIntake') : undefined}
+        rightAccessibilityLabel="Log new purchase"
+      />
 
-      {/* Main Section Tabs */}
-      <View style={styles.mainNav}>
-        <AppPressable
-          style={[styles.mainNavTab, mainSection === 'stock' && styles.mainNavTabActive]}
-          onPress={() => setMainSection('stock')}
-        >
-          <Layers size={15} color={mainSection === 'stock' ? colors.textInverse : colors.textSecondary} />
-          <Text style={[styles.mainNavText, mainSection === 'stock' && styles.mainNavTextActive]}>
-            Stock ({counts.All || 0})
-          </Text>
-        </AppPressable>
+      {/* Segmented Control (tintBlue track + brand blue active segment) */}
+      <View style={styles.segmentedWrap}>
+        <View style={styles.mainNav}>
+          <AppPressable
+            style={[styles.mainNavTab, mainSection === 'stock' && styles.mainNavTabActive]}
+            onPress={() => setMainSection('stock')}
+            accessibilityRole="button"
+            accessibilityState={{ selected: mainSection === 'stock' }}
+          >
+            <Layers size={15} color={mainSection === 'stock' ? colors.textInverse : colors.textSecondary} />
+            <Text style={[styles.mainNavText, mainSection === 'stock' && styles.mainNavTextActive]}>
+              Stock ({counts.All || 0})
+            </Text>
+          </AppPressable>
 
-        <AppPressable
-          style={[styles.mainNavTab, mainSection === 'purchases' && styles.mainNavTabActive]}
-          onPress={() => setMainSection('purchases')}
-        >
-          <History size={15} color={mainSection === 'purchases' ? colors.textInverse : colors.textSecondary} />
-          <Text style={[styles.mainNavText, mainSection === 'purchases' && styles.mainNavTextActive]}>
-            Purchase History
-          </Text>
-        </AppPressable>
+          <AppPressable
+            style={[styles.mainNavTab, mainSection === 'purchases' && styles.mainNavTabActive]}
+            onPress={() => setMainSection('purchases')}
+            accessibilityRole="button"
+            accessibilityState={{ selected: mainSection === 'purchases' }}
+          >
+            <History size={15} color={mainSection === 'purchases' ? colors.textInverse : colors.textSecondary} />
+            <Text style={[styles.mainNavText, mainSection === 'purchases' && styles.mainNavTextActive]}>
+              Purchase History
+            </Text>
+          </AppPressable>
+        </View>
       </View>
 
       {/* Search Header */}
       <View style={styles.headerArea}>
         <View style={[styles.searchContainer, isSearchFocused && styles.searchFocused]}>
-          <Search size={16} color={isSearchFocused ? colors.textPrimary : colors.textMuted} style={styles.searchIcon} />
+          <Search size={16} color={isSearchFocused ? colors.primary : colors.textMuted} style={styles.searchIcon} />
           <TextInput
             style={styles.searchInput}
-            placeholder={mainSection === 'stock' ? "Search products..." : "Search POs, suppliers..."}
+            placeholder={mainSection === 'stock' ? 'Search products or SKU...' : 'Search POs, suppliers, products...'}
             placeholderTextColor={colors.textMuted}
             value={searchQuery}
             onChangeText={setSearchQuery}
@@ -443,7 +479,13 @@ export default function InventoryScreen() {
         {mainSection === 'stock' && (
           <View style={styles.tabsContainer}>
             {(['All', 'Low Stock', 'Out of Stock'] as TabValue[]).map((tab) => (
-              <AppPressable key={tab} style={[styles.tab, activeTab === tab && styles.tabActive]} onPress={() => setActiveTab(tab)}>
+              <AppPressable
+                key={tab}
+                style={[styles.tabPill, activeTab === tab && styles.tabPillActive]}
+                onPress={() => setActiveTab(tab)}
+                accessibilityRole="button"
+                accessibilityState={{ selected: activeTab === tab }}
+              >
                 <Text style={[styles.tabText, activeTab === tab && styles.tabTextActive]}>
                   {tab} ({counts[tab] || 0})
                 </Text>
@@ -459,8 +501,8 @@ export default function InventoryScreen() {
           <FlatList
             data={items}
             keyExtractor={item => item.id}
-            contentContainerStyle={[styles.listContent, { paddingBottom: bottomPadding + spacing.xl }]}
-            refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={colors.primary} />}
+            contentContainerStyle={[styles.listContent, { paddingBottom: bottomPadding }]}
+            refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={colors.primary} colors={[colors.primary]} />}
             onEndReached={onLoadMore}
             onEndReachedThreshold={0.5}
             ListFooterComponent={loadingMore ? <ActivityIndicator size="small" color={colors.primary} style={{ margin: spacing.md }} /> : null}
@@ -472,7 +514,9 @@ export default function InventoryScreen() {
               <EmptyState
                 icon={PackageOpen}
                 message={searchQuery ? 'No items found' : 'No inventory items'}
-                subMessage={searchQuery ? 'Try adjusting your search terms.' : 'Add items via Purchase Intake.'}
+                subMessage={searchQuery ? 'Try adjusting your search terms.' : 'Add items via Log purchase in the header.'}
+                ctaLabel={isAdmin && !searchQuery ? 'Log purchase' : undefined}
+                onCta={isAdmin && !searchQuery ? () => navigation.navigate('PurchaseIntake') : undefined}
               />
             }
             renderItem={renderInventoryItem}
@@ -483,8 +527,8 @@ export default function InventoryScreen() {
           <FlatList
             data={purchases}
             keyExtractor={item => item.purchase_id}
-            contentContainerStyle={[styles.listContent, { paddingBottom: bottomPadding + spacing.xl }]}
-            refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={colors.primary} />}
+            contentContainerStyle={[styles.listContent, { paddingBottom: bottomPadding }]}
+            refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={colors.primary} colors={[colors.primary]} />}
             initialNumToRender={10}
             maxToRenderPerBatch={5}
             windowSize={11}
@@ -493,7 +537,9 @@ export default function InventoryScreen() {
               <EmptyState
                 icon={History}
                 message={searchQuery ? 'No purchase records found' : 'No purchase history'}
-                subMessage={searchQuery ? 'Try adjusting your search terms.' : 'Log a purchase intake to see history.'}
+                subMessage={searchQuery ? 'Try adjusting your search terms.' : 'Log a purchase intake to record stock & supplier bills.'}
+                ctaLabel={isAdmin && !searchQuery ? 'Log purchase' : undefined}
+                onCta={isAdmin && !searchQuery ? () => navigation.navigate('PurchaseIntake') : undefined}
               />
             }
             renderItem={renderPurchaseCard}
@@ -501,16 +547,66 @@ export default function InventoryScreen() {
         )
       )}
 
-      {/* FAB: Log Purchase Intake */}
-      {isAdmin && (
-        <AppPressable
-          style={[styles.fab, { bottom: bottomPadding + spacing.md }]}
-          onPress={() => navigation.navigate('PurchaseIntake')}
-          accessibilityLabel="Log new purchase"
-        >
-          <Plus size={24} color={colors.textInverse} />
-        </AppPressable>
-      )}
+      {/* Item Row Overflow Actions Sheet */}
+      <BottomSheet visible={!!actionItem} onClose={() => setActionItem(null)}>
+        {actionItem ? (
+          <View>
+            <Text style={styles.sheetTitle} numberOfLines={2}>{actionItem.item_name}</Text>
+            <Text style={styles.sheetSub}>
+              {actionItem.quantity <= 0
+                ? 'Out of stock'
+                : formatQty(actionItem.quantity, actionItem.unit, 'in stock')} • Cost {formatCurrency(actionItem.cost_price)}
+            </Text>
+
+            <AppPressable
+              style={styles.sheetRow}
+              onPress={() => {
+                const target = actionItem;
+                setActionItem(null);
+                handleEdit(target);
+              }}
+              accessibilityRole="button"
+              accessibilityLabel={`Edit ${actionItem.item_name}`}
+            >
+              <View style={[styles.sheetIconBox, { backgroundColor: colors.tintBlue }]}>
+                <Edit2 size={18} color={colors.primary} />
+              </View>
+              <Text style={styles.sheetRowText}>Edit item details</Text>
+            </AppPressable>
+
+            <AppPressable
+              style={styles.sheetRow}
+              onPress={() => {
+                setActionItem(null);
+                navigation.navigate('PurchaseIntake');
+              }}
+              accessibilityRole="button"
+              accessibilityLabel="Add stock via Log purchase"
+            >
+              <View style={[styles.sheetIconBox, { backgroundColor: colors.statusCompletedBg }]}>
+                <PackagePlus size={18} color={colors.statusCompletedFg} />
+              </View>
+              <Text style={styles.sheetRowText}>Add stock (Log purchase)</Text>
+            </AppPressable>
+
+            <AppPressable
+              style={[styles.sheetRow, styles.sheetRowLast]}
+              onPress={() => {
+                const targetId = actionItem.id;
+                setActionItem(null);
+                setTimeout(() => confirmDelete(targetId), 200);
+              }}
+              accessibilityRole="button"
+              accessibilityLabel={`Delete ${actionItem.item_name}`}
+            >
+              <View style={[styles.sheetIconBox, { backgroundColor: colors.statusUrgentBg }]}>
+                <Trash2 size={18} color={colors.statusUrgentFg} />
+              </View>
+              <Text style={[styles.sheetRowText, { color: colors.statusUrgentFg }]}>Delete item</Text>
+            </AppPressable>
+          </View>
+        ) : null}
+      </BottomSheet>
 
       {/* Purchase Detail Modal */}
       <PurchaseDetailModalMobile
@@ -544,30 +640,35 @@ export default function InventoryScreen() {
 
 const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: colors.background },
+  segmentedWrap: {
+    backgroundColor: colors.surface,
+    paddingHorizontal: spacing.lg,
+    paddingTop: spacing.sm,
+    paddingBottom: spacing.xs,
+  },
   mainNav: {
     flexDirection: 'row',
-    backgroundColor: colors.surface,
-    paddingHorizontal: spacing.md,
-    paddingVertical: spacing.xs,
-    gap: spacing.xs,
-    borderBottomWidth: 1,
-    borderBottomColor: colors.border,
+    backgroundColor: colors.tintBlue,
+    borderRadius: radius.md,
+    padding: 4,
+    gap: 4,
+    borderWidth: 1,
+    borderColor: colors.borderBlueTint,
   },
   mainNavTab: {
     flex: 1,
+    minHeight: 44,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    paddingVertical: 8,
-    borderRadius: radius.md,
-    backgroundColor: colors.background,
+    borderRadius: radius.sm + 2,
     gap: 6,
   },
   mainNavTabActive: {
     backgroundColor: colors.primary,
   },
   mainNavText: {
-    fontSize: 12,
+    ...typography.caption,
     fontWeight: '600',
     color: colors.textSecondary,
   },
@@ -576,79 +677,86 @@ const styles = StyleSheet.create({
     fontWeight: '700',
   },
   headerArea: {
-    paddingHorizontal: spacing.md,
-    paddingVertical: spacing.sm,
+    paddingHorizontal: spacing.lg,
+    paddingTop: spacing.xs,
+    paddingBottom: spacing.sm,
     borderBottomWidth: 1,
-    borderColor: colors.border,
+    borderColor: colors.borderSubtle,
     backgroundColor: colors.surface,
   },
   searchContainer: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: colors.background,
+    backgroundColor: colors.surfaceSubtle,
     borderRadius: radius.md,
-    paddingHorizontal: spacing.sm,
-    height: 42,
+    paddingHorizontal: spacing.md,
+    height: 44,
     borderWidth: 1,
-    borderColor: colors.border,
+    borderColor: colors.borderSubtle,
     marginBottom: spacing.xs,
   },
   searchFocused: { borderColor: colors.primary, backgroundColor: colors.surface },
-  searchIcon: { marginRight: spacing.xs },
+  searchIcon: { marginRight: spacing.sm },
   searchInput: { flex: 1, ...typography.body, color: colors.textPrimary, height: '100%' },
-  tabsContainer: { flexDirection: 'row', gap: spacing.xs, marginTop: 4 },
-  tab: {
-    paddingVertical: 4,
-    paddingHorizontal: spacing.sm,
-    borderRadius: radius.pill,
-    backgroundColor: colors.backgroundAlt,
-    borderWidth: 1,
-    borderColor: colors.border,
+  tabsContainer: {
+    flexDirection: 'row',
+    gap: spacing.xs,
+    marginTop: spacing.xs,
   },
-  tabActive: { backgroundColor: colors.textPrimary, borderColor: colors.textPrimary },
-  tabText: { ...typography.caption, color: colors.textSecondary, fontWeight: '600' },
-  tabTextActive: { color: colors.background },
-  listContent: { padding: spacing.md },
-  fab: {
-    position: 'absolute',
-    right: spacing.lg,
-    width: 56,
-    height: 56,
-    borderRadius: 28,
-    backgroundColor: colors.primary,
+  tabPill: {
+    minHeight: 44,
     justifyContent: 'center',
-    alignItems: 'center',
-    ...shadow.card,
+    paddingHorizontal: spacing.md,
+    borderRadius: radius.pill,
+    backgroundColor: colors.surfaceSubtle,
+    borderWidth: 1,
+    borderColor: colors.borderSubtle,
   },
+  tabPillActive: {
+    backgroundColor: colors.primary,
+    borderColor: colors.primary,
+  },
+  tabText: {
+    ...typography.caption,
+    color: colors.textSecondary,
+    fontWeight: '600',
+  },
+  tabTextActive: {
+    color: colors.textInverse,
+    fontWeight: '700',
+  },
+  listContent: { padding: spacing.lg },
   purchaseCard: {
     backgroundColor: colors.surface,
     borderWidth: 1,
-    borderColor: colors.border,
-    borderRadius: radius.lg,
+    borderColor: colors.borderSubtle,
+    borderRadius: radius.card,
     padding: spacing.md,
-    marginBottom: spacing.sm,
+    marginBottom: spacing.md,
     ...shadow.card,
   },
   purchaseCardHeader: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
-    marginBottom: spacing.xs,
+    marginBottom: spacing.sm,
   },
   poBadge: {
-    backgroundColor: 'rgba(59, 130, 246, 0.1)',
-    paddingHorizontal: 6,
-    paddingVertical: 2,
+    backgroundColor: colors.tintBlue,
+    borderWidth: 1,
+    borderColor: colors.borderBlueTint,
+    paddingHorizontal: spacing.sm,
+    paddingVertical: 3,
     borderRadius: radius.sm,
   },
   poBadgeText: {
     fontSize: 11,
     fontWeight: '800',
     color: colors.primary,
-    fontFamily: Platform.OS === 'ios' ? 'Courier' : 'monospace',
+    fontVariant: ['tabular-nums'],
   },
   purchaseDate: {
-    fontSize: 11,
+    ...typography.caption,
     color: colors.textMuted,
   },
   purchaseCardBody: {
@@ -661,37 +769,58 @@ const styles = StyleSheet.create({
     flex: 1,
   },
   purchaseProductName: {
-    fontSize: 14,
-    fontWeight: '700',
+    ...typography.bodyBold,
     color: colors.textPrimary,
   },
   purchaseSupplierRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 4,
-    marginTop: 2,
+    gap: 5,
+    marginTop: 4,
   },
   purchaseSupplierName: {
-    fontSize: 12,
+    ...typography.caption,
     color: colors.textSecondary,
+    flex: 1,
+  },
+  purchaseMetaRow: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    alignItems: 'center',
+    gap: spacing.xs,
+    marginTop: 4,
   },
   purchaseQtyText: {
-    fontSize: 12,
+    ...typography.caption,
     color: colors.textMuted,
-    marginTop: 4,
+    fontVariant: ['tabular-nums'],
   },
   boldText: {
     fontWeight: '700',
     color: colors.textPrimary,
   },
+  rateMissingBadge: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    backgroundColor: colors.statusWaitingBg,
+    paddingHorizontal: 6,
+    paddingVertical: 2,
+    borderRadius: radius.sm,
+  },
+  rateMissingText: {
+    fontSize: 11,
+    fontWeight: '600',
+    color: colors.statusWaitingFg,
+  },
   purchaseThumbWrapper: {
-    width: 50,
-    height: 50,
+    width: 52,
+    height: 52,
     borderRadius: radius.md,
     overflow: 'hidden',
     borderWidth: 1,
-    borderColor: colors.border,
-    backgroundColor: 'rgba(0,0,0,0.05)',
+    borderColor: colors.borderSubtle,
+    backgroundColor: colors.surfaceSubtle,
   },
   purchaseThumb: {
     width: '100%',
@@ -699,21 +828,61 @@ const styles = StyleSheet.create({
   },
   purchaseCardFooter: {
     flexDirection: 'row',
-    justifyContent: 'flex-end',
+    justifyContent: 'space-between',
     alignItems: 'center',
     borderTopWidth: 1,
-    borderTopColor: colors.border,
-    paddingTop: spacing.xs,
-    marginTop: spacing.xs,
+    borderTopColor: colors.borderSubtle,
+    paddingTop: spacing.sm,
+    marginTop: spacing.sm,
   },
   purchaseTotalLabel: {
-    fontSize: 11,
+    ...typography.caption,
+    fontWeight: '600',
     color: colors.textMuted,
-    marginRight: 4,
+  },
+  purchaseTotalRight: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
   },
   purchaseTotalValue: {
-    fontSize: 14,
-    fontWeight: '800',
+    ...typography.bodyBold,
+    fontSize: 15,
+    fontVariant: ['tabular-nums'],
     color: colors.primary,
+  },
+  sheetTitle: {
+    ...typography.h2,
+    color: colors.textPrimary,
+    marginBottom: 4,
+  },
+  sheetSub: {
+    ...typography.caption,
+    color: colors.textSecondary,
+    fontVariant: ['tabular-nums'],
+    marginBottom: spacing.md,
+  },
+  sheetRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    minHeight: 52,
+    paddingVertical: spacing.sm,
+    borderBottomWidth: 1,
+    borderBottomColor: colors.borderSubtle,
+    gap: spacing.md,
+  },
+  sheetRowLast: {
+    borderBottomWidth: 0,
+  },
+  sheetIconBox: {
+    width: 38,
+    height: 38,
+    borderRadius: radius.md,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  sheetRowText: {
+    ...typography.bodyBold,
+    color: colors.textPrimary,
   },
 });
