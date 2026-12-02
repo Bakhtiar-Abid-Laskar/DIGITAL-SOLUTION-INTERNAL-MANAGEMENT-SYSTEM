@@ -1,5 +1,6 @@
 import React, { useState, useCallback } from 'react';
-import { View, Text, StyleSheet, FlatList, TextInput, RefreshControl, StyleProp, ViewStyle, ActivityIndicator } from 'react-native';
+import { View, Text, StyleSheet, FlatList, TextInput, RefreshControl, ActivityIndicator } from 'react-native';
+import { LinearGradient } from 'expo-linear-gradient';
 import { AppPressable } from '../common/AppPressable';
 import { Search, Inbox, AlertTriangle } from 'lucide-react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -211,7 +212,7 @@ export default function JobList({
       {/* Search + filters */}
       <View style={styles.headerArea}>
         <View style={[styles.searchContainer, isSearchFocused && styles.searchFocused]}>
-          <Search size={16} color={isSearchFocused ? colors.textPrimary : colors.textMuted} style={styles.searchIcon} />
+          <Search size={16} color={isSearchFocused ? colors.primary : colors.textMuted} style={styles.searchIcon} />
           <TextInput
             style={styles.searchInput}
             placeholder="Search by code, name, or phone…"
@@ -225,27 +226,45 @@ export default function JobList({
 
         {/* Priority chips */}
         {showPriorityFilter && priorityTabs && activePriorityTab && onPriorityTabChange && (
+          <View style={styles.chipsRowWrap}>
+            <FlatList
+              horizontal
+              showsHorizontalScrollIndicator={false}
+              style={styles.chipsScroll}
+              contentContainerStyle={styles.chipsContent}
+              data={priorityTabs}
+              keyExtractor={tab => tab.value}
+              renderItem={renderPriorityTab}
+            />
+            <LinearGradient
+              colors={['rgba(255,255,255,0)', colors.surface]}
+              start={{ x: 0, y: 0 }}
+              end={{ x: 1, y: 0 }}
+              pointerEvents="none"
+              style={styles.rightEdgeMask}
+            />
+          </View>
+        )}
+
+        {/* Status chips */}
+        <View style={styles.chipsRowWrap}>
           <FlatList
             horizontal
             showsHorizontalScrollIndicator={false}
             style={styles.chipsScroll}
             contentContainerStyle={styles.chipsContent}
-            data={priorityTabs}
+            data={statusTabs}
             keyExtractor={tab => tab.value}
-            renderItem={renderPriorityTab}
+            renderItem={renderStatusTab}
           />
-        )}
-
-        {/* Status chips */}
-        <FlatList
-          horizontal
-          showsHorizontalScrollIndicator={false}
-          style={styles.chipsScroll}
-          contentContainerStyle={styles.chipsContent}
-          data={statusTabs}
-          keyExtractor={tab => tab.value}
-          renderItem={renderStatusTab}
-        />
+          <LinearGradient
+            colors={['rgba(255,255,255,0)', colors.surface]}
+            start={{ x: 0, y: 0 }}
+            end={{ x: 1, y: 0 }}
+            pointerEvents="none"
+            style={styles.rightEdgeMask}
+          />
+        </View>
       </View>
 
       {loading && !refreshing ? (
@@ -264,26 +283,18 @@ export default function JobList({
             <RefreshControl
               refreshing={refreshing}
               onRefresh={onRefresh}
-              tintColor={colors.textPrimary}
-              colors={[colors.textPrimary]}
+              tintColor={colors.primary}
+              colors={[colors.primary]}
             />
           }
           initialNumToRender={8}
           maxToRenderPerBatch={5}
           windowSize={11}
           removeClippedSubviews={true}
-          getItemLayout={
-            allowDeliverRole
-              ? undefined
-              : (data, index) => ({
-                  length: 140, // Approx height of JobCard + margin
-                  offset: 140 * index,
-                  index,
-                })
-          }
+          getItemLayout={undefined}
           ListEmptyComponent={
             <EmptyState
-              icon={<Inbox size={44} color={colors.textMuted} strokeWidth={1.5} />}
+              icon={Inbox}
               heading={emptyStateHeading}
               subtext={emptyStateSubtext}
             />
@@ -368,26 +379,26 @@ const styles = StyleSheet.create({
     backgroundColor: colors.background,
   },
   headerArea: {
-    backgroundColor: colors.background,
+    backgroundColor: colors.surface,
     paddingHorizontal: spacing.lg,
     paddingTop: spacing.base,
     paddingBottom: spacing.sm,
     borderBottomWidth: 1,
-    borderColor: colors.border,
+    borderColor: colors.borderSubtle,
   },
   searchContainer: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: colors.backgroundAlt,
+    backgroundColor: colors.surfaceSubtle,
     borderWidth: 1,
-    borderColor: colors.border,
+    borderColor: colors.borderSubtle,
     height: 44,
     borderRadius: radius.md,
     marginBottom: spacing.md,
   },
   searchFocused: {
-    borderColor: colors.textPrimary,
-    backgroundColor: colors.background,
+    borderColor: colors.primary,
+    backgroundColor: colors.surface,
   },
   searchIcon: {
     marginLeft: spacing.md,
@@ -404,21 +415,31 @@ const styles = StyleSheet.create({
     color: colors.textMuted,
     marginBottom: spacing.xs,
   },
+  chipsRowWrap: {
+    position: 'relative',
+  },
   chipsScroll: {
     marginBottom: spacing.sm,
   },
   chipsContent: {
     gap: spacing.sm,
-    paddingRight: spacing.lg,
+    paddingRight: spacing.xxl,
+  },
+  rightEdgeMask: {
+    position: 'absolute',
+    right: 0,
+    top: 0,
+    bottom: spacing.sm,
+    width: 28,
   },
   chip: {
     minHeight: 44,
     justifyContent: 'center',
     paddingHorizontal: spacing.lg,
     borderRadius: radius.pill,
-    backgroundColor: colors.backgroundAlt,
+    backgroundColor: colors.surfaceSubtle,
     borderWidth: 1,
-    borderColor: colors.border,
+    borderColor: colors.borderSubtle,
   },
   chipActive: {
     backgroundColor: colors.primary,
@@ -460,7 +481,7 @@ const styles = StyleSheet.create({
     gap: spacing.sm,
     backgroundColor: colors.statusUrgentBg,
     borderWidth: 1,
-    borderColor: colors.statusUrgentFg + '40',
+    borderColor: colors.statusUrgentBorder,
     borderRadius: radius.md,
     padding: spacing.md,
     marginBottom: spacing.sm,

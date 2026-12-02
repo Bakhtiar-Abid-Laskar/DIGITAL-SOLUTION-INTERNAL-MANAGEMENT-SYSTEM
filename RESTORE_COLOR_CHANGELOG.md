@@ -58,3 +58,15 @@
 - **Phase 3A Verification:**
   - `npm run check:ui`: **48/48** contrast PASS, `0` raw hexes, `0` Web/Mobile touch hits.
   - `RepairShopApp`: `npm run lint` -> **0 errors** (`tsc --noEmit` `exit 0`).
+
+### Phase 3B — Mobile Jobs & Sales Lists
+- **Files Changed:**
+  - `RepairShopApp/src/components/jobs/JobCard.tsx`
+  - `RepairShopApp/src/components/jobs/JobList.tsx`
+  - `RepairShopApp/src/screens/shared/SalesListScreen.tsx`
+- **Before / After:**
+  - **Jobs:** Added right-edge `LinearGradient` fade-out masks on horizontal filter chip bars (`#1E56CC` active chips, `44dp` target height), `4dp` status-colored left stripe, `colors.tintBlue` press highlight, separate static `PriorityBadge` (`Urgent`/`High`) + `StatusBadge` (no longer masking `In Progress` as `"Urgent"`), technician tinted avatar-initial badge + relative timestamp in footer, and `44dp` `#047857` `"Mark as Delivered"` CTA.
+  - **Sales:** Rewrote `SaleListItem` & `SalesListScreen` with single `40dp` status-tinted receipt icon badge (`categories`/`status` fills) + `4dp` left status stripe, `formatCurrency` + `tabular-nums` (replacing unformatted `₹...toFixed(2)`), explicit invoice status pills (`PAID`, `PARTIAL`, `UNPAID`, `DRAFT`, `CANCELLED` instead of job-status `"Waiting"`/`"Urgent"`), cancelled strikethrough totals, `SectionList` with sticky month headers (`"December 2026"`), horizontal status filter chips (`All`, `Paid`, `Unpaid`, `Draft`), and `useBottomInsetPadding('nav')`.
+- **Phase 3B Verification:**
+  - `npm run check:ui`: **48/48** contrast PASS, `0` raw hexes, `0` Web/Mobile touch hits.
+  - `RepairShopApp`: `npm run lint` (`eslint src && tsc --noEmit`) -> **0 errors** (32 pre-existing warnings).

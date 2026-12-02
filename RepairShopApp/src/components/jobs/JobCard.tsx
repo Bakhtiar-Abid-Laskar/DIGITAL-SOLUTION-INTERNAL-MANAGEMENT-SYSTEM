@@ -2,10 +2,11 @@ import React from 'react';
 import { View, Text, StyleSheet, Pressable } from 'react-native';
 import Animated, { FadeInDown } from 'react-native-reanimated';
 import { Job } from '../../types/job';
-import { ANIM, colors, radius, spacing, typography, getStatusCard } from '../../tokens';
+import { ANIM, colors, radius, spacing, shadow, typography, getStatusCard } from '../../tokens';
 import { useReducedMotion } from '../../hooks/useReducedMotion';
 import StatusBadge from './StatusBadge';
-import { CheckCircle2 } from 'lucide-react-native';
+import PriorityBadge from './PriorityBadge';
+import { CheckCircle2, Clock } from 'lucide-react-native';
 
 interface JobCardProps {
   job: Job & { technician_name?: string };
@@ -42,36 +43,37 @@ const JobCard = React.memo(function JobCard({
   const { ink } = getStatusCard(job.status);
 
   const isUrgent = job.priority === 'Urgent';
-  const cardBorderColor = isUrgent ? colors.statusUrgentFg : colors.border;
-  const cardBorderWidth = isUrgent ? 1.5 : 1;
+  const showPriorityBadge = job.priority === 'Urgent' || job.priority === 'High';
+  const cardBorderColor = isUrgent ? colors.statusUrgentBorder : colors.borderSubtle;
+  const techInitial = job.technician_name ? job.technician_name.trim().charAt(0).toUpperCase() : '';
 
   const card = (
     <Pressable
       style={({ pressed }) => [
         styles.card,
         {
-          borderLeftColor: ink,
           borderColor: cardBorderColor,
-          borderWidth: cardBorderWidth,
+          borderLeftColor: ink,
         },
-        pressed && { backgroundColor: colors.surfaceSubtle },
+        pressed && { backgroundColor: colors.tintBlue },
       ]}
       onPress={() => onPress(job.id)}
       accessible={true}
       accessibilityRole="button"
       accessibilityLabel={`Job ${job.job_code}. Priority: ${job.priority}. Status: ${job.status}.`}
     >
-      {/* Job code + status label row */}
+      {/* Job code + priority + workflow status */}
       <View style={styles.headerRow}>
-        <View style={{ flexDirection: 'row', alignItems: 'center', flex: 1, gap: 8 }}>
+        <View style={styles.codeRow}>
+          {isUrgent ? <View style={styles.urgentDot} /> : null}
           <Text style={[styles.jobCode, { color: colors.textPrimary }]} numberOfLines={1}>
             {job.job_code}
           </Text>
-          {isUrgent && (
-            <View style={{ width: 8, height: 8, borderRadius: 4, backgroundColor: colors.statusUrgentFg }} />
-          )}
         </View>
-        <StatusBadge status={job.status} isUrgent={isUrgent && job.status !== 'Completed'} />
+        <View style={styles.badgesGroup}>
+          {showPriorityBadge ? <PriorityBadge priority={job.priority} /> : null}
+          <StatusBadge status={job.status} />
+        </View>
       </View>
 
       {/* Customer + device */}
@@ -83,13 +85,26 @@ const JobCard = React.memo(function JobCard({
         {job.reported_issue ? `  ·  ${job.reported_issue}` : ''}
       </Text>
 
-      {/* Footer */}
+      {/* Footer: Technician tinted avatar initial + relative timestamp */}
       <View style={styles.footerRow}>
-        <Text style={[styles.footerLeft, { color: colors.textMuted }]} numberOfLines={1}>
-          {!isTechnicianView && job.technician_name
-            ? `Tech: ${job.technician_name}`
-            : getTimeAgo(job.created_at)}
-        </Text>
+        {!isTechnicianView && job.technician_name ? (
+          <View style={styles.techPill}>
+            <View style={styles.techAvatar}>
+              <Text style={styles.techAvatarText}>{techInitial || 'T'}</Text>
+            </View>
+            <Text style={styles.techName} numberOfLines={1}>
+              {job.technician_name}
+            </Text>
+          </View>
+        ) : (
+          <View style={styles.techPill} />
+        )}
+        <View style={styles.timeRow}>
+          <Clock size={12} color={colors.textMuted} />
+          <Text style={[styles.footerTime, { color: colors.textMuted }]}>
+            {getTimeAgo(job.created_at)}
+          </Text>
+        </View>
       </View>
 
       {canMarkDelivered && !isTechnicianView && job.status === 'Completed' && onMarkDelivered && (
@@ -107,7 +122,7 @@ const JobCard = React.memo(function JobCard({
           accessibilityRole="button"
           accessibilityLabel={`Mark ${job.job_code} as Delivered`}
         >
-          <CheckCircle2 size={14} color={colors.textInverse} />
+          <CheckCircle2 size={16} color={colors.textInverse} />
           <Text style={styles.deliverBtnText}>
             {delivering ? 'Marking Delivered...' : 'Mark as Delivered'}
           </Text>
@@ -130,36 +145,42 @@ export default JobCard;
 const styles = StyleSheet.create({
   card: {
     backgroundColor: colors.surface,
-    borderRadius: radius.md,
+    borderRadius: radius.card,
     padding: spacing.lg,
     marginBottom: spacing.md,
-    borderLeftWidth: 3,
+    borderLeftWidth: 4,
     borderWidth: 1,
-    borderColor: colors.border,
-    // Removed shadow for flat B2B aesthetic
+    ...shadow.card,
   },
   headerRow: {
     flexDirection: 'row',
     justifyContent: 'space-between',
-    alignItems: 'flex-start',
-    marginBottom: spacing.xs,
+    alignItems: 'center',
+    gap: spacing.sm,
+    marginBottom: spacing.sm,
+  },
+  codeRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    flexShrink: 1,
+  },
+  urgentDot: {
+    width: 8,
+    height: 8,
+    borderRadius: 4,
+    backgroundColor: colors.statusUrgentFg,
   },
   jobCode: {
     ...typography.bodyBold,
-    letterSpacing: 0.5,
-    flex: 1,
-    marginRight: spacing.sm,
+    fontVariant: ['tabular-nums'],
+    letterSpacing: 0.4,
   },
-  statusChip: {
-    paddingHorizontal: spacing.sm,
-    paddingVertical: 2,
-    borderRadius: radius.sm,
-  },
-  statusChipText: {
-    ...typography.micro,
-    fontWeight: '700',
-    textTransform: 'uppercase',
-    letterSpacing: 0.3,
+  badgesGroup: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    flexShrink: 0,
   },
   customerName: {
     ...typography.h3,
@@ -173,26 +194,49 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
+    paddingTop: spacing.xs,
+    borderTopWidth: 1,
+    borderTopColor: colors.borderSubtle,
   },
-  footerLeft: {
+  techPill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.xs,
+    flex: 1,
+    marginRight: spacing.sm,
+  },
+  techAvatar: {
+    width: 22,
+    height: 22,
+    borderRadius: 11,
+    backgroundColor: colors.tintBlue,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  techAvatarText: {
+    fontSize: 11,
+    fontWeight: '700',
+    color: colors.primary,
+  },
+  techName: {
     ...typography.caption,
+    fontWeight: '600',
+    color: colors.textSecondary,
     flex: 1,
   },
-  priorityChip: {
-    paddingHorizontal: spacing.sm,
-    paddingVertical: 2,
-    borderRadius: radius.sm,
+  timeRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
   },
-  priorityChipText: {
-    ...typography.micro,
-    fontWeight: '700',
-    textTransform: 'uppercase',
-    letterSpacing: 0.3,
+  footerTime: {
+    ...typography.caption,
+    fontVariant: ['tabular-nums'],
   },
   deliverBtn: {
     marginTop: spacing.md,
     backgroundColor: colors.success,
-    borderRadius: radius.sm,
+    borderRadius: radius.md,
     minHeight: 44,
     paddingVertical: spacing.sm,
     paddingHorizontal: spacing.md,
@@ -202,8 +246,8 @@ const styles = StyleSheet.create({
     gap: 6,
   },
   deliverBtnText: {
-    ...typography.caption,
-    fontWeight: '700',
+    ...typography.bodyBold,
+    fontSize: 13,
     color: colors.textInverse,
   },
 });

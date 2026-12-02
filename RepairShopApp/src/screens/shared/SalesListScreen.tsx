@@ -1,17 +1,17 @@
-import React, { useState, useCallback, useEffect } from 'react';
-import { View, Text, StyleSheet, FlatList, RefreshControl, ActivityIndicator, Platform, TextInput } from 'react-native';
+import React, { useState, useCallback, useEffect, useMemo } from 'react';
+import { View, Text, StyleSheet, SectionList, FlatList, RefreshControl, Platform, TextInput } from 'react-native';
+import { LinearGradient } from 'expo-linear-gradient';
 import { useNavigation } from '@react-navigation/native';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { supabase } from '../../lib/supabase';
-import { useAuth } from '../../context/AuthContext';
 import AppHeader from '../../components/common/AppHeader';
 import { AppPressable } from '../../components/common/AppPressable';
 import EmptyState from '../../components/common/EmptyState';
 import { SkeletonList } from '../../components/common/SkeletonCard';
 import { colors, radius, spacing, typography, shadow } from '../../tokens';
-import { formatDate, formatInvoiceCode, getInvoiceSearchPatterns, useDebounceValue } from '@repairshop/shared';
+import { useBottomInsetPadding } from '../../hooks/useBottomInsetPadding';
+import { formatCurrency, formatDate, formatInvoiceCode, getInvoiceSearchPatterns, useDebounceValue } from '@repairshop/shared';
 import { Receipt, FileText, Search } from 'lucide-react-native';
-import StatusBadge from '../../components/jobs/StatusBadge';
 
 export type UnifiedSaleItem = {
   id: string;
@@ -23,32 +23,115 @@ export type UnifiedSaleItem = {
   status: string;
 };
 
+type SaleFilterTab = 'all' | 'paid' | 'unpaid' | 'draft';
+
+const FILTER_TABS: { value: SaleFilterTab; label: string }[] = [
+  { value: 'all', label: 'All' },
+  { value: 'paid', label: 'Paid' },
+  { value: 'unpaid', label: 'Unpaid' },
+  { value: 'draft', label: 'Draft' },
+];
+
+function getInvoiceStatusVisuals(status: string) {
+  const s = (status || '').toLowerCase();
+  if (s === 'paid') {
+    return {
+      label: 'PAID',
+      fill: colors.statusCompletedBg,
+      ink: colors.statusCompletedFg,
+      border: colors.statusCompletedBorder,
+      stripe: colors.statusCompletedFg,
+      amountColor: colors.statusCompletedFg,
+      strike: false,
+    };
+  }
+  if (s === 'partial') {
+    return {
+      label: 'PARTIAL',
+      fill: colors.statusWaitingBg,
+      ink: colors.statusWaitingFg,
+      border: colors.statusWaitingBorder,
+      stripe: colors.statusWaitingFg,
+      amountColor: colors.statusWaitingFg,
+      strike: false,
+    };
+  }
+  if (s === 'cancelled' || s === 'void') {
+    return {
+      label: 'CANCELLED',
+      fill: colors.statusUrgentBg,
+      ink: colors.statusUrgentFg,
+      border: colors.statusUrgentBorder,
+      stripe: colors.statusUrgentFg,
+      amountColor: colors.textMuted,
+      strike: true,
+    };
+  }
+  if (s === 'draft') {
+    return {
+      label: 'DRAFT',
+      fill: colors.tintBlue,
+      ink: colors.primary,
+      border: colors.borderBlueTint,
+      stripe: colors.primary,
+      amountColor: colors.textPrimary,
+      strike: false,
+    };
+  }
+  return {
+    label: 'UNPAID',
+    fill: colors.statusWaitingBg,
+    ink: colors.statusWaitingFg,
+    border: colors.statusWaitingBorder,
+    stripe: colors.statusWaitingFg,
+    amountColor: colors.statusWaitingFg,
+    strike: false,
+  };
+}
+
 interface SaleListItemProps {
   item: UnifiedSaleItem;
   onPress: (id: string) => void;
 }
 
 const SaleListItem = React.memo(function SaleListItem({ item, onPress }: SaleListItemProps) {
-  return (
-    <AppPressable style={styles.card} onPress={() => onPress(item.id)}>
-      <View style={styles.cardHeader}>
-        <View style={styles.badgeRow}>
-          {item.source === 'Sale' ? (
-            <Receipt size={16} color={colors.primary} />
-          ) : (
-            <FileText size={16} color={colors.accentBlue} />
-          )}
-          <Text style={styles.codeText}>{item.code}</Text>
-        </View>
-        <Text style={styles.amountText}>₹{Number(item.amount).toFixed(2)}</Text>
-      </View>
+  const vis = getInvoiceStatusVisuals(item.status);
+  const Icon = item.source === 'Sale' ? Receipt : FileText;
 
-      <View style={styles.cardBody}>
-        <View>
-          <Text style={styles.customerText} numberOfLines={1}>{item.customer_name}</Text>
-          <Text style={styles.dateText}>{item.date ? formatDate(item.date) : 'Unknown Date'}</Text>
+  return (
+    <AppPressable
+      style={[styles.card, { borderLeftColor: vis.stripe }]}
+      onPress={() => onPress(item.id)}
+      accessibilityRole="button"
+      accessibilityLabel={`Invoice ${item.code}, ${item.customer_name}, ${formatCurrency(item.amount)}, ${vis.label}`}
+    >
+      <View style={styles.cardRow}>
+        <View style={[styles.receiptBadge, { backgroundColor: vis.fill }]}>
+          <Icon size={20} color={vis.ink} />
         </View>
-        <StatusBadge status={item.status === 'paid' ? 'Completed' : (item.status === 'cancelled' ? 'Urgent' : 'Waiting')} />
+        <View style={styles.cardCenter}>
+          <View style={styles.cardTopRow}>
+            <Text style={styles.codeText} numberOfLines={1}>{item.code}</Text>
+            <Text
+              style={[
+                styles.amountText,
+                { color: vis.amountColor },
+                vis.strike && styles.amountStrike,
+              ]}
+            >
+              {formatCurrency(item.amount)}
+            </Text>
+          </View>
+          <View style={styles.cardBottomRow}>
+            <View style={styles.metaCol}>
+              <Text style={styles.customerText} numberOfLines={1}>{item.customer_name}</Text>
+              <Text style={styles.dateText}>{item.date ? formatDate(item.date) : 'Unknown Date'}</Text>
+            </View>
+            <View style={[styles.statusBadge, { backgroundColor: vis.fill, borderColor: vis.border }]}>
+              <Text style={[styles.statusText, { color: vis.ink }]}>{vis.label}</Text>
+            </View>
+          </View>
+        </View>
       </View>
     </AppPressable>
   );
@@ -57,7 +140,10 @@ const SaleListItem = React.memo(function SaleListItem({ item, onPress }: SaleLis
 export default function SalesListScreen() {
   const navigation = useNavigation<any>();
   const queryClient = useQueryClient();
+  const bottomPadding = useBottomInsetPadding('nav');
   const [searchQuery, setSearchQuery] = useState('');
+  const [statusFilter, setStatusFilter] = useState<SaleFilterTab>('all');
+  const [isSearchFocused, setIsSearchFocused] = useState(false);
   const debouncedSearchQuery = useDebounceValue(searchQuery, 300);
 
   // TanStack Query with caching for Sales List
@@ -127,6 +213,30 @@ export default function SalesListScreen() {
     };
   }, [queryClient]);
 
+  const sections = useMemo(() => {
+    const filtered = items.filter((item) => {
+      const s = (item.status || '').toLowerCase();
+      if (statusFilter === 'paid') return s === 'paid';
+      if (statusFilter === 'unpaid') return s === 'unpaid' || s === 'partial' || s === 'pending';
+      if (statusFilter === 'draft') return s === 'draft';
+      return true;
+    });
+
+    const groups = new Map<string, UnifiedSaleItem[]>();
+    for (const item of filtered) {
+      const monthLabel = item.date
+        ? new Date(item.date).toLocaleDateString('en-IN', { month: 'long', year: 'numeric' })
+        : 'Unknown Month';
+      const arr = groups.get(monthLabel);
+      if (arr) {
+        arr.push(item);
+      } else {
+        groups.set(monthLabel, [item]);
+      }
+    }
+    return Array.from(groups.entries()).map(([title, data]) => ({ title, data }));
+  }, [items, statusFilter]);
+
   const onRefresh = useCallback(() => {
     refetch();
   }, [refetch]);
@@ -139,49 +249,88 @@ export default function SalesListScreen() {
     return <SaleListItem item={item} onPress={handleOpenDetail} />;
   }, [handleOpenDetail]);
 
-  const getItemLayout = useCallback((_: any, index: number) => ({
-    length: 96,
-    offset: (96 + spacing.md) * index,
-    index,
-  }), []);
-
   return (
     <View style={styles.container}>
       <AppHeader title="Sales" showBack={true} />
-      
+
       <View style={styles.searchContainer}>
-        <View style={styles.searchBox}>
-          <Search size={20} color={colors.textSecondary} />
+        <View style={[styles.searchBox, isSearchFocused && styles.searchBoxFocused]}>
+          <Search size={18} color={isSearchFocused ? colors.primary : colors.textMuted} />
           <TextInput
             style={styles.searchInput}
             placeholder="Search by code, customer, product, serial no..."
             placeholderTextColor={colors.textMuted}
             value={searchQuery}
             onChangeText={setSearchQuery}
+            onFocus={() => setIsSearchFocused(true)}
+            onBlur={() => setIsSearchFocused(false)}
+          />
+        </View>
+
+        <View style={styles.chipsWrap}>
+          <FlatList
+            horizontal
+            showsHorizontalScrollIndicator={false}
+            contentContainerStyle={styles.chipsContent}
+            data={FILTER_TABS}
+            keyExtractor={(t) => t.value}
+            renderItem={({ item: tab }) => {
+              const active = statusFilter === tab.value;
+              return (
+                <AppPressable
+                  style={[styles.chip, active && styles.chipActive]}
+                  onPress={() => setStatusFilter(tab.value)}
+                  accessibilityRole="button"
+                  accessibilityState={{ selected: active }}
+                >
+                  <Text style={[styles.chipText, active && styles.chipTextActive]}>{tab.label}</Text>
+                </AppPressable>
+              );
+            }}
+          />
+          <LinearGradient
+            colors={['rgba(255,255,255,0)', colors.surface]}
+            start={{ x: 0, y: 0 }}
+            end={{ x: 1, y: 0 }}
+            pointerEvents="none"
+            style={styles.edgeMask}
           />
         </View>
       </View>
-      
+
       {loading && !refreshing ? (
         <SkeletonList count={5} />
-      ) : items.length === 0 ? (
-        <EmptyState 
-          icon={<Receipt size={48} color={colors.textMuted} />}
+      ) : sections.length === 0 ? (
+        <EmptyState
+          icon={Receipt}
           message="No Sales Found"
-          subMessage="Completed jobs and direct sales will appear here."
+          subMessage="Completed jobs and direct sales matching your filter will appear here."
         />
       ) : (
-        <FlatList
-          data={items}
+        <SectionList
+          sections={sections}
           keyExtractor={(item) => item.id}
           renderItem={renderItem}
-          contentContainerStyle={styles.listContent}
-          initialNumToRender={10}
+          stickySectionHeadersEnabled={true}
+          renderSectionHeader={({ section }) => (
+            <View style={styles.monthHeader}>
+              <Text style={styles.monthHeaderText}>{section.title}</Text>
+              <Text style={styles.monthCountText}>{section.data.length}</Text>
+            </View>
+          )}
+          contentContainerStyle={[styles.listContent, { paddingBottom: bottomPadding }]}
+          initialNumToRender={12}
           maxToRenderPerBatch={8}
           windowSize={7}
           removeClippedSubviews={Platform.OS === 'android'}
-          getItemLayout={getItemLayout}
-          refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} />}
+          refreshControl={
+            <RefreshControl
+              refreshing={refreshing}
+              onRefresh={onRefresh}
+              tintColor={colors.primary}
+              colors={[colors.primary]}
+            />
+          }
         />
       )}
     </View>
@@ -193,27 +342,28 @@ const styles = StyleSheet.create({
     flex: 1,
     backgroundColor: colors.background,
   },
-  center: {
-    flex: 1,
-    justifyContent: 'center',
-    alignItems: 'center',
-  },
   searchContainer: {
     paddingHorizontal: spacing.lg,
-    paddingVertical: spacing.sm,
+    paddingTop: spacing.sm,
+    paddingBottom: spacing.xs,
     backgroundColor: colors.surface,
     borderBottomWidth: 1,
-    borderBottomColor: colors.border,
+    borderBottomColor: colors.borderSubtle,
   },
   searchBox: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: colors.backgroundAlt,
+    backgroundColor: colors.surfaceSubtle,
     borderRadius: radius.md,
     paddingHorizontal: spacing.md,
     height: 44,
     borderWidth: 1,
-    borderColor: colors.border,
+    borderColor: colors.borderSubtle,
+    marginBottom: spacing.sm,
+  },
+  searchBoxFocused: {
+    borderColor: colors.primary,
+    backgroundColor: colors.surface,
   },
   searchInput: {
     flex: 1,
@@ -221,61 +371,135 @@ const styles = StyleSheet.create({
     color: colors.textPrimary,
     fontSize: 15,
   },
+  chipsWrap: {
+    position: 'relative',
+  },
+  chipsContent: {
+    gap: spacing.sm,
+    paddingRight: spacing.xxl,
+    paddingBottom: spacing.xs,
+  },
+  edgeMask: {
+    position: 'absolute',
+    right: 0,
+    top: 0,
+    bottom: spacing.xs,
+    width: 24,
+  },
+  chip: {
+    minHeight: 44,
+    justifyContent: 'center',
+    paddingHorizontal: spacing.lg,
+    borderRadius: radius.pill,
+    backgroundColor: colors.surfaceSubtle,
+    borderWidth: 1,
+    borderColor: colors.borderSubtle,
+  },
+  chipActive: {
+    backgroundColor: colors.primary,
+    borderColor: colors.primary,
+  },
+  chipText: {
+    ...typography.caption,
+    fontWeight: '600',
+    color: colors.textSecondary,
+  },
+  chipTextActive: {
+    color: colors.textInverse,
+  },
+  monthHeader: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    backgroundColor: colors.background,
+    paddingVertical: spacing.sm,
+    paddingHorizontal: spacing.xs,
+  },
+  monthHeaderText: {
+    ...typography.label,
+    color: colors.textSecondary,
+  },
+  monthCountText: {
+    ...typography.caption,
+    fontWeight: '700',
+    fontVariant: ['tabular-nums'],
+    color: colors.textMuted,
+  },
   listContent: {
-    padding: spacing.md,
-    gap: spacing.md,
-    paddingBottom: spacing.xxl * 2,
+    paddingHorizontal: spacing.lg,
+    paddingTop: spacing.xs,
   },
   card: {
     backgroundColor: colors.surface,
-    borderRadius: radius.lg,
+    borderRadius: radius.card,
     padding: spacing.md,
+    marginBottom: spacing.md,
+    borderLeftWidth: 4,
+    borderWidth: 1,
+    borderColor: colors.borderSubtle,
     ...shadow.card,
   },
-  cardHeader: {
+  cardRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.md,
+  },
+  receiptBadge: {
+    width: 40,
+    height: 40,
+    borderRadius: radius.md,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  cardCenter: {
+    flex: 1,
+  },
+  cardTopRow: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
-    marginBottom: spacing.sm,
-  },
-  badgeRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: spacing.xs,
+    marginBottom: spacing.xs,
+    gap: spacing.sm,
   },
   codeText: {
-    ...typography.h3,
+    ...typography.bodyBold,
+    fontVariant: ['tabular-nums'],
     color: colors.textPrimary,
+    flex: 1,
   },
   amountText: {
     ...typography.h3,
-    color: colors.success,
+    fontVariant: ['tabular-nums'],
   },
-  cardBody: {
+  amountStrike: {
+    textDecorationLine: 'line-through',
+  },
+  cardBottomRow: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'flex-end',
+    gap: spacing.sm,
+  },
+  metaCol: {
+    flex: 1,
   },
   customerText: {
     ...typography.body,
     color: colors.textPrimary,
-    marginBottom: spacing.xs,
-    maxWidth: 200,
+    marginBottom: 2,
   },
   dateText: {
     ...typography.caption,
-    color: colors.textSecondary,
+    color: colors.textMuted,
   },
   statusBadge: {
-    backgroundColor: colors.background,
     paddingHorizontal: spacing.sm,
-    paddingVertical: spacing.xs,
+    paddingVertical: 3,
     borderRadius: radius.pill,
     borderWidth: 1,
-    borderColor: colors.border,
   },
   statusText: {
-    ...typography.caption,
-    color: colors.textPrimary,
-  }
+    ...typography.label,
+    fontSize: 10,
+  },
 });
