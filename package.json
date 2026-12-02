@@ -6,7 +6,11 @@
     "packages/*"
   ],
   "scripts": {
-    "build:apk": "node scripts/build_apk.js"
+    "build:apk": "node scripts/build_apk.js",
+    "check:contrast": "node scripts/check-contrast.ts",
+    "check:colors": "node scripts/check-hardcoded-colors.ts",
+    "check:targets": "node scripts/check-touch-targets.ts",
+    "check:ui": "node scripts/check-contrast.ts && node scripts/check-hardcoded-colors.ts && node scripts/check-touch-targets.ts"
   },
   "devDependencies": {
     "supabase": "^2.109.1"
