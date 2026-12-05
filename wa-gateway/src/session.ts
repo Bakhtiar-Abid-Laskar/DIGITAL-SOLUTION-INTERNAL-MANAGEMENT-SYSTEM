@@ -225,9 +225,9 @@ export class WhatsAppService {
       this.closeSocketSafely(current.sock);
     }
 
-    // Clear unregistered or explicitly forced auth state before starting a new handshake
+    // Clear unregistered, failed, or explicitly forced auth state before starting a new handshake
     // (never wipe during an in-flight 515 restartRequired reconnect where preserveDir=true)
-    if (!preserveDir && (forceNew || !hasValidCredsFile(sessionDir))) {
+    if (!preserveDir && (forceNew || current?.status === 'FAILED' || !hasValidCredsFile(sessionDir))) {
       fs.rmSync(sessionDir, { recursive: true, force: true });
     }
     fs.mkdirSync(sessionDir, { recursive: true });
@@ -420,10 +420,14 @@ export class WhatsAppService {
       if (statusCode === DisconnectReason.badSession) {
         this.closeSocketSafely(record.sock);
         record.sock = null;
+        // Purge corrupted auth keys immediately so restarts or new QR links never reload broken credentials
+        fs.rmSync(record.sessionDir, { recursive: true, force: true });
         record.status = 'FAILED';
+        record.phoneNumber = null;
         record.qrDataUrl = null;
         record.pairingCode = null;
-        record.lastError = 'Corrupted WhatsApp session (close_500). Unlink & re-scan QR code.';
+        record.lastError =
+          'Corrupted WhatsApp session (close_500). Saved keys were cleared — generate a new QR code or pairing code to re-link.';
         record.updatedAt = new Date().toISOString();
         this.emitter?.emitDisconnected(record.tenantId, 'bad_session');
         this.emitStatus(record);

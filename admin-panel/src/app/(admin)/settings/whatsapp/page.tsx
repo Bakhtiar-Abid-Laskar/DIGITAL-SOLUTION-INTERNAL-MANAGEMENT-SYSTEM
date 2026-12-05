@@ -874,8 +874,23 @@ export default function WhatsAppSettingsPage() {
                   </div>
 
                   {gatewayState.lastError && (
-                    <div role="alert" className="rounded-md border border-admin-urgent-border bg-admin-urgent-bg p-3 text-xs text-admin-urgent-fg">
-                      <strong>Last Error:</strong> {gatewayState.lastError}
+                    <div role="alert" className="rounded-md border border-admin-urgent-border bg-admin-urgent-bg p-3 text-xs text-admin-urgent-fg flex flex-col gap-2">
+                      <div>
+                        <strong>Last Error:</strong> {gatewayState.lastError}
+                      </div>
+                      {gatewayState.lastError.includes('close_500') && (
+                        <div>
+                          <Button
+                            variant="danger"
+                            size="sm"
+                            onClick={() => setConfirmWipeOpen(true)}
+                            isLoading={gatewayActionBusy}
+                          >
+                            <Link2Off className="h-3.5 w-3.5 mr-1.5" />
+                            Unlink &amp; Clear Corrupt Session
+                          </Button>
+                        </div>
+                      )}
                     </div>
                   )}
 
@@ -908,7 +923,9 @@ export default function WhatsAppSettingsPage() {
                         <Button
                           onClick={() =>
                             void handleConnectQr(
-                              gatewayState.status === 'FAILED' || Boolean(gatewayState.qrDataUrl)
+                              gatewayState.status === 'FAILED' ||
+                                Boolean(gatewayState.lastError) ||
+                                Boolean(gatewayState.qrDataUrl)
                             )
                           }
                           isLoading={gatewayActionBusy}
@@ -923,6 +940,14 @@ export default function WhatsAppSettingsPage() {
                         >
                           <RefreshCw className="h-4 w-4 mr-1.5" />
                           Refresh Status
+                        </Button>
+                        <Button
+                          variant="danger"
+                          onClick={() => setConfirmWipeOpen(true)}
+                          disabled={gatewayActionBusy}
+                        >
+                          <Link2Off className="h-4 w-4 mr-1.5" />
+                          Unlink Device
                         </Button>
                       </div>
                     </div>
