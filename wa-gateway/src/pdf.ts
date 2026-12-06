@@ -6,6 +6,18 @@ import type { OutboxRow } from './outbox.js';
 const INVOICE_PDF_BUCKET = 'invoice-pdfs';
 const SIGNED_URL_TTL_SECONDS = 300; // 5 minutes
 
+// Serialize Chromium invocations strictly (max concurrency = 1) to protect Node RAM/OOM
+let pdfRenderTail: Promise<void> = Promise.resolve();
+
+function runPdfExclusive<T>(task: () => Promise<T>): Promise<T> {
+  const next = pdfRenderTail.then(task, task);
+  pdfRenderTail = next.then(
+    () => undefined,
+    () => undefined
+  );
+  return next;
+}
+
 export interface RenderedPdfResult {
   pdfBuffer: Buffer;
   storageBucket: string;
@@ -37,28 +49,44 @@ function findChromiumExecutable(): string {
 
 /**
  * Renders self-contained A4 invoice HTML into a real PDF buffer via headless Chromium.
+ * Enforces a strict concurrency limit of 1 so multiple PDF jobs never spike container RAM.
  */
 export async function renderHtmlToPdf(html: string): Promise<Buffer> {
-  const executablePath = findChromiumExecutable();
-  const browser = await puppeteer.launch({
-    executablePath,
-    headless: true,
-    args: ['--no-sandbox', '--disable-setuid-sandbox', '--disable-dev-shm-usage'],
-  });
-
-  try {
-    const page = await browser.newPage();
-    await page.setContent(html, { waitUntil: 'load', timeout: 25_000 });
-    const pdfUint8 = await page.pdf({
-      format: 'A4',
-      printBackground: true,
-      preferCSSPageSize: true,
-      margin: { top: '0mm', right: '0mm', bottom: '0mm', left: '0mm' },
+  return runPdfExclusive(async () => {
+    const executablePath = findChromiumExecutable();
+    const browser = await puppeteer.launch({
+      executablePath,
+      headless: true,
+      args: [
+        '--no-sandbox',
+        '--disable-setuid-sandbox',
+        '--disable-dev-shm-usage',
+        '--disable-gpu',
+      ],
     });
-    return Buffer.from(pdfUint8);
-  } finally {
-    await browser.close();
-  }
+
+    try {
+      const page = await browser.newPage();
+      await page.setContent(html, { waitUntil: 'load', timeout: 25_000 });
+      const pdfUint8 = await page.pdf({
+        format: 'A4',
+        printBackground: true,
+        preferCSSPageSize: true,
+        margin: { top: '0mm', right: '0mm', bottom: '0mm', left: '0mm' },
+      });
+      return Buffer.from(pdfUint8);
+    } finally {
+      await Promise.race([
+        browser.close().catch(() => undefined),
+        new Promise<void>((resolve) => setTimeout(resolve, 5_000)),
+      ]);
+      try {
+        browser.process()?.kill('SIGKILL');
+      } catch {
+        // Ignore if process already exited
+      }
+    }
+  });
 }
 
 function sanitizePdfFilename(raw: string): string {

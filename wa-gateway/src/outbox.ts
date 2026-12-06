@@ -4,6 +4,7 @@ import dayjs from 'dayjs';
 import utc from 'dayjs/plugin/utc.js';
 import timezone from 'dayjs/plugin/timezone.js';
 import { downloadPrivateInvoicePdf, generateAndStoreInvoicePdf } from './pdf.js';
+import { logEvent } from './logger.js';
 import type { AttachmentInput, WhatsAppService } from './session.js';
 
 dayjs.extend(utc);
@@ -279,6 +280,20 @@ export class OutboxWorker {
       return;
     }
 
+    if (!this.deps.whatsappService.isConnected(this.deps.tenantId)) {
+      await this.deps.supabase
+        .from('whatsapp_messages')
+        .update({
+          status: 'queued',
+          attempts: Math.max(0, row.attempts - 1),
+          scheduled_at: new Date(Date.now() + 10_000).toISOString(),
+          last_error: 'Deferred: WhatsApp disconnected before send',
+          updated_at: new Date().toISOString(),
+        })
+        .eq('id', row.id);
+      return;
+    }
+
     const result = await this.deps.whatsappService.sendMessage(this.deps.tenantId, {
       phone: row.to_number,
       message: row.message_body || '',
@@ -302,8 +317,34 @@ export class OutboxWorker {
       return;
     }
 
+    if (result.notConnected || result.rateLimited) {
+      const deferMs = result.rateLimited
+        ? 15_000 + Math.floor(Math.random() * 10_000)
+        : 10_000;
+      await this.deps.supabase
+        .from('whatsapp_messages')
+        .update({
+          status: 'queued',
+          attempts: Math.max(0, row.attempts - 1),
+          scheduled_at: new Date(Date.now() + deferMs).toISOString(),
+          last_error: result.error || 'Deferred before send',
+          updated_at: sentIso,
+        })
+        .eq('id', row.id);
+      return;
+    }
+
     const errText = result.error || 'Unknown delivery failure';
     const isExhausted = row.attempts >= (row.max_attempts || 5);
+    logEvent('warn', {
+      event: 'outbox_send_failed',
+      tenantId: this.deps.tenantId,
+      outboxId: row.id,
+      attempts: row.attempts,
+      maxAttempts: row.max_attempts || 5,
+      permanentFailure: Boolean(result.permanentFailure),
+      error: errText,
+    });
 
     if (result.permanentFailure || isExhausted) {
       await this.deps.supabase

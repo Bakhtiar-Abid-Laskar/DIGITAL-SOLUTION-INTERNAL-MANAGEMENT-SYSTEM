@@ -28,14 +28,10 @@ export function resolveSessionDir(sessionsRoot: string, tenantId: string): strin
   return targetAbs;
 }
 
-/**
- * Checks whether a session directory holds a structurally valid Baileys creds.json.
- */
-export function hasValidCredsFile(sessionDir: string): boolean {
-  const credsPath = path.join(sessionDir, 'creds.json');
-  if (!fs.existsSync(credsPath)) return false;
+function isCredsJsonValid(filePath: string): boolean {
+  if (!fs.existsSync(filePath)) return false;
   try {
-    const raw = fs.readFileSync(credsPath, 'utf8');
+    const raw = fs.readFileSync(filePath, 'utf8');
     if (!raw || raw.trim().length < 2) return false;
     const parsed = JSON.parse(raw) as Record<string, unknown>;
     const hasKeys = Boolean(parsed && typeof parsed === 'object' && (parsed.noiseKey || parsed.signedIdentityKey));
@@ -44,6 +40,28 @@ export function hasValidCredsFile(sessionDir: string): boolean {
   } catch {
     return false;
   }
+}
+
+/**
+ * Checks whether a session directory holds a structurally valid Baileys creds.json.
+ */
+export function hasValidCredsFile(sessionDir: string): boolean {
+  return isCredsJsonValid(path.join(sessionDir, 'creds.json'));
+}
+
+/**
+ * Returns true if creds.json OR any rolling backup inside .creds_backups / creds.json.bak
+ * holds a valid registered session (so crash-recovery runs on boot).
+ */
+export function hasRecoverableSession(sessionDir: string): boolean {
+  if (hasValidCredsFile(sessionDir)) return true;
+  const candidates = [
+    path.join(sessionDir, '.creds_backups', 'creds.bak.1.json'),
+    path.join(sessionDir, '.creds_backups', 'creds.bak.2.json'),
+    path.join(sessionDir, '.creds_backups', 'creds.bak.3.json'),
+    path.join(sessionDir, 'creds.json.bak'),
+  ];
+  return candidates.some((candidate) => isCredsJsonValid(candidate));
 }
 
 /**

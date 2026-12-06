@@ -16,6 +16,8 @@ export async function GET(req: NextRequest) {
       {
         status: result.data.status || 'DISCONNECTED',
         updatedAt: result.data.updatedAt || null,
+        disconnectedSince: result.data.disconnectedSince || null,
+        lastDisconnectCode: result.data.lastDisconnectCode ?? null,
       },
       { status: result.status }
     );

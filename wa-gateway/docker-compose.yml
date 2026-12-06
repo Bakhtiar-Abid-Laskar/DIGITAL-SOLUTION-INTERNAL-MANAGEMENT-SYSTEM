@@ -1,0 +1,33 @@
+# Hardened single-instance deployment template for Oracle VM
+# Copy or reference alongside /opt/wa-gateway/.env and /opt/wa-gateway/sessions
+
+services:
+  wa-gateway:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    image: wa-gateway:latest
+    container_name: wa-gateway
+    restart: unless-stopped
+    init: true
+    stop_signal: SIGTERM
+    stop_grace_period: 30s
+    env_file:
+      - /opt/wa-gateway/.env
+    environment:
+      WA_SESSIONS_DIR: /data/.wa_sessions
+      WA_REQUIRE_MOUNT: "true"
+      NODE_OPTIONS: "--max-old-space-size=384"
+    ports:
+      - "127.0.0.1:4000:4000"
+    volumes:
+      - /opt/wa-gateway/sessions:/data/.wa_sessions
+    shm_size: 256m
+    mem_limit: 1024m
+    memswap_limit: 2560m
+    cpus: 1.0
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"

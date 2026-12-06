@@ -16,11 +16,15 @@ type GatewayStatus =
   | 'CONNECTED'
   | 'FAILED';
 
+const OFFLINE_ESCALATION_MS = 3 * 60 * 1000;
+
 export function WhatsAppStatusBanner() {
   const { role, isActive } = useAuth();
   const pathname = usePathname();
   const [status, setStatus] = useState<GatewayStatus | null>(null);
   const [reason, setReason] = useState<string | null>(null);
+  const [disconnectedSince, setDisconnectedSince] = useState<string | null>(null);
+  const [lastDisconnectCode, setLastDisconnectCode] = useState<string | number | null>(null);
   const [dismissed, setDismissed] = useState(false);
 
   const checkStatus = useCallback(async () => {
@@ -47,14 +51,23 @@ export function WhatsAppStatusBanner() {
       if (!res.ok) {
         setStatus('DISCONNECTED');
         setReason(data?.error || 'WhatsApp gateway unreachable');
+        setDisconnectedSince((prev) => prev || new Date().toISOString());
         return;
       }
 
       const nextStatus = (data?.status as GatewayStatus) || 'DISCONNECTED';
       setStatus(nextStatus);
       setReason(data?.lastError || null);
+      setLastDisconnectCode(data?.lastDisconnectCode ?? null);
       if (nextStatus === 'CONNECTED') {
         setDismissed(false);
+        setDisconnectedSince(null);
+      } else {
+        const nextSince =
+          typeof data?.disconnectedSince === 'string' && data.disconnectedSince
+            ? data.disconnectedSince
+            : null;
+        setDisconnectedSince((prev) => nextSince || prev || new Date().toISOString());
       }
     } catch {
       // Non-fatal; skip noise on transient browser network blips
@@ -70,7 +83,13 @@ export function WhatsAppStatusBanner() {
   }, [checkStatus]);
 
   if (pathname === '/settings/whatsapp') return null;
-  if (dismissed || !status || status === 'CONNECTED') return null;
+  if (!status || status === 'CONNECTED') return null;
+
+  const sinceMs = disconnectedSince ? Date.parse(disconnectedSince) : NaN;
+  const offlineMs = Number.isFinite(sinceMs) ? Math.max(0, Date.now() - sinceMs) : 0;
+  const offlineMinutes = Math.floor(offlineMs / 60_000);
+  const isProlongedOutage = offlineMs >= OFFLINE_ESCALATION_MS || status === 'FAILED';
+  if (dismissed && !isProlongedOutage) return null;
 
   const isFailed = status === 'FAILED' || status === 'DISCONNECTED';
 
@@ -78,18 +97,25 @@ export function WhatsAppStatusBanner() {
     <div
       role="alert"
       className={`border-b px-4 sm:px-6 py-2 flex items-center justify-between gap-3 text-xs sm:text-sm ${
-        isFailed
-          ? 'bg-admin-waiting-bg border-admin-waiting-border text-admin-waiting-text'
-          : 'bg-admin-progress-bg border-admin-progress-border text-admin-progress-text'
+        isProlongedOutage
+          ? 'bg-admin-urgent-bg border-admin-urgent-border text-admin-urgent-fg'
+          : isFailed
+            ? 'bg-admin-waiting-bg border-admin-waiting-border text-admin-waiting-text'
+            : 'bg-admin-progress-bg border-admin-progress-border text-admin-progress-text'
       }`}
     >
       <div className="flex items-center gap-2.5 min-w-0">
         <AlertTriangle className="h-4 w-4 shrink-0" />
         <span className="truncate">
-          <strong>WhatsApp {status}:</strong>{' '}
+          <strong>
+            {isProlongedOutage && offlineMinutes >= 3
+              ? `Alert — WhatsApp ${status} (${offlineMinutes}m):`
+              : `WhatsApp ${status}:`}
+          </strong>{' '}
           {role === 'admin'
-            ? 'Customer notifications are queued in the outbox until WhatsApp is linked.'
+            ? 'Customer notifications are queued in the outbox until WhatsApp is connected.'
             : 'Shop WhatsApp is offline. Customer messages are queued; notify an admin to reconnect.'}
+          {role === 'admin' && lastDisconnectCode ? ` [code=${lastDisconnectCode}]` : ''}
           {reason && role === 'admin' ? ` (${reason})` : ''}
         </span>
       </div>

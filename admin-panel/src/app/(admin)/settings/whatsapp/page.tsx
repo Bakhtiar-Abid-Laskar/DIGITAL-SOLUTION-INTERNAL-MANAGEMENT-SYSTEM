@@ -48,7 +48,24 @@ interface GatewayStatusPayload {
   pairingCode: string | null;
   lastError: string | null;
   updatedAt: string | null;
+  lastDisconnectCode?: number | string | null;
+  lastDisconnectAt?: string | null;
+  disconnectedSince?: string | null;
+  lastMessageSentAt?: string | null;
+  sessionAgeSeconds?: number | null;
+  reconnectCountLastHour?: number;
   notConfigured?: boolean;
+}
+
+function formatDurationCompact(seconds?: number | null): string {
+  if (typeof seconds !== 'number' || !Number.isFinite(seconds) || seconds < 0) return '—';
+  if (seconds < 60) return `${seconds}s`;
+  const mins = Math.floor(seconds / 60);
+  if (mins < 60) return `${mins}m`;
+  const hrs = Math.floor(mins / 60);
+  if (hrs < 24) return `${hrs}h ${mins % 60}m`;
+  const days = Math.floor(hrs / 24);
+  return `${days}d ${hrs % 24}h`;
 }
 
 interface WhatsAppSettingsState {
@@ -878,7 +895,7 @@ export default function WhatsAppSettingsPage() {
                       <div>
                         <strong>Last Error:</strong> {gatewayState.lastError}
                       </div>
-                      {gatewayState.lastError.includes('close_500') && (
+                      {gatewayState.status === 'FAILED' && gatewayState.lastError.includes('close_500') && (
                         <div>
                           <Button
                             variant="danger"
@@ -999,6 +1016,40 @@ export default function WhatsAppSettingsPage() {
                       )}
                     </div>
                   )}
+                </div>
+              )}
+
+              {!gatewayLoading && (
+                <div className="grid grid-cols-2 gap-2 pt-3 border-t border-admin-border text-[11px]">
+                  <div className="rounded-md bg-admin-bg-subtle px-2.5 py-1.5">
+                    <span className="text-admin-text-muted block">Session Age</span>
+                    <span className="font-mono font-semibold text-admin-text-primary">
+                      {formatDurationCompact(gatewayState.sessionAgeSeconds)}
+                    </span>
+                  </div>
+                  <div className="rounded-md bg-admin-bg-subtle px-2.5 py-1.5">
+                    <span className="text-admin-text-muted block">Reconnects (1h)</span>
+                    <span className="font-mono font-semibold text-admin-text-primary">
+                      {gatewayState.reconnectCountLastHour ?? 0}
+                    </span>
+                  </div>
+                  <div className="rounded-md bg-admin-bg-subtle px-2.5 py-1.5">
+                    <span className="text-admin-text-muted block">Last Message</span>
+                    <span className="font-mono font-semibold text-admin-text-primary truncate block">
+                      {gatewayState.lastMessageSentAt
+                        ? new Date(gatewayState.lastMessageSentAt).toLocaleTimeString('en-IN', {
+                            hour: '2-digit',
+                            minute: '2-digit',
+                          })
+                        : '—'}
+                    </span>
+                  </div>
+                  <div className="rounded-md bg-admin-bg-subtle px-2.5 py-1.5">
+                    <span className="text-admin-text-muted block">Last Close Code</span>
+                    <span className="font-mono font-semibold text-admin-text-primary">
+                      {gatewayState.lastDisconnectCode ?? '—'}
+                    </span>
+                  </div>
                 </div>
               )}
             </CardContent>
