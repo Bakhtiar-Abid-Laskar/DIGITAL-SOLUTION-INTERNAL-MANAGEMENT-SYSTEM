@@ -1,11 +1,19 @@
 import React, { useState } from 'react';
-import { View, Text, StyleSheet, ScrollView, Linking, StyleProp, ViewStyle, Alert, ActivityIndicator, TextInput } from 'react-native';
+import { View, Text, StyleSheet, ScrollView, StyleProp, ViewStyle, Alert, ActivityIndicator, TextInput } from 'react-native';
 import { AppPressable } from '../common/AppPressable';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Animated, { FadeInUp } from 'react-native-reanimated';
-import { Navigation } from 'lucide-react-native';
+import { MapPin, MessageCircle, Navigation, Phone } from 'lucide-react-native';
 import { Job, JobType } from '../../types/job';
-import { canEditJobVisitType, formatDate, formatTime } from '@repairshop/shared';
+import {
+  canEditJobVisitType,
+  formatDate,
+  formatFieldOrFallback,
+  formatTime,
+  resolveJobCustomerDetails,
+} from '@repairshop/shared';
+import { openWhatsAppChat } from '../../utils/openWhatsAppChat';
+import { openAddressInMaps, openPhoneDialer } from '../../utils/customerContactActions';
 import AppHeader from '../common/AppHeader';
 import SectionLabel from '../common/SectionLabel';
 import DetailRow from '../common/DetailRow';
@@ -132,6 +140,31 @@ export default function JobDetailShell({
   };
   
   const { fill, ink } = getStatusCard(job?.status || 'Received');
+  const customerDetails = resolveJobCustomerDetails(job);
+
+  const handleCallCustomer = async () => {
+    const res = await openPhoneDialer(customerDetails.phone);
+    if (!res.success) {
+      showToast({ title: 'Call Unavailable', message: res.error || 'Could not start phone call.', type: 'error' });
+    }
+  };
+
+  const handleWhatsAppCustomer = async () => {
+    if (!customerDetails.phone) return;
+    const customerLabel = customerDetails.name || 'Customer';
+    const draft = `Hello ${customerLabel}, this is regarding service job ${job.job_code}.`;
+    const res = await openWhatsAppChat(customerDetails.phone, draft);
+    if (!res.success) {
+      showToast({ title: 'WhatsApp Error', message: res.error || 'Could not open WhatsApp.', type: 'error' });
+    }
+  };
+
+  const handleOpenMaps = async () => {
+    const res = await openAddressInMaps(customerDetails.address);
+    if (!res.success) {
+      showToast({ title: 'Maps Unavailable', message: res.error || 'Could not open Maps.', type: 'error' });
+    }
+  };
 
   return (
     <View style={styles.container}>
@@ -168,28 +201,93 @@ export default function JobDetailShell({
           </Animated.View>
         )}
 
-        {/* Customer & Issue */}
-        <SectionLabel title="CUSTOMER" />
+        {/* Customer Details */}
+        <SectionLabel title="CUSTOMER DETAILS" />
         <View style={styles.card}>
-          <DetailRow label="Name" value={job.customer_name} showDivider />
-          <View style={styles.row}>
-            <Text style={styles.rowLabel}>Contact</Text>
-            <AppPressable onPress={() => Linking.openURL(`tel:${job.customer_contact}`)}>
-              <Text style={[styles.rowValueText, styles.link, { color: colors.statusInProgressFg }]}>{job.customer_contact}</Text>
-            </AppPressable>
+          <DetailRow label="Job Ref" value={formatFieldOrFallback(job.job_code)} showDivider />
+          <DetailRow
+            label="Name"
+            value={formatFieldOrFallback(customerDetails.name)}
+            valueColor={!customerDetails.name ? colors.textMuted : undefined}
+            showDivider
+          />
+          <View style={styles.phoneSection}>
+            <View style={styles.row}>
+              <Text style={styles.rowLabel}>Primary Phone</Text>
+              {customerDetails.phone ? (
+                <AppPressable
+                  style={styles.phoneTextPressable}
+                  onPress={handleCallCustomer}
+                  accessibilityRole="button"
+                  accessibilityLabel={`Call ${customerDetails.name || 'customer'}`}
+                >
+                  <Text style={[styles.rowValueText, styles.link, { color: colors.statusInProgressFg }]}>
+                    {customerDetails.phone}
+                  </Text>
+                </AppPressable>
+              ) : (
+                <Text style={[styles.rowValueText, styles.mutedText]}>Not provided</Text>
+              )}
+            </View>
+            {customerDetails.phone ? (
+              <View style={styles.contactActionsRow}>
+                <AppPressable
+                  style={[styles.contactActionBtn, styles.callActionBtn]}
+                  onPress={handleCallCustomer}
+                  accessibilityRole="button"
+                  accessibilityLabel="Call customer"
+                >
+                  <Phone size={15} color={colors.primary} />
+                  <Text style={styles.callActionBtnText}>Call</Text>
+                </AppPressable>
+                <AppPressable
+                  style={[styles.contactActionBtn, styles.whatsappActionBtn]}
+                  onPress={handleWhatsAppCustomer}
+                  accessibilityRole="button"
+                  accessibilityLabel="Message customer on WhatsApp"
+                >
+                  <MessageCircle size={15} color={colors.statusCompletedFg} />
+                  <Text style={styles.whatsappActionBtnText}>WhatsApp</Text>
+                </AppPressable>
+              </View>
+            ) : null}
           </View>
-          {job.customer_email && (
-            <>
-              <View style={styles.divider} />
-              <DetailRow label="Email" value={job.customer_email} />
-            </>
-          )}
+          <View style={styles.divider} />
+          <DetailRow
+            label="Email"
+            value={formatFieldOrFallback(customerDetails.email)}
+            valueColor={!customerDetails.email ? colors.textMuted : undefined}
+            showDivider
+          />
+          <View style={styles.addressSection}>
+            <Text style={styles.addressLabel}>Address</Text>
+            <Text style={[styles.addressText, !customerDetails.address && styles.mutedText]}>
+              {formatFieldOrFallback(customerDetails.address)}
+            </Text>
+            {customerDetails.address ? (
+              <AppPressable
+                style={styles.mapsActionBtn}
+                onPress={handleOpenMaps}
+                accessibilityRole="button"
+                accessibilityLabel="Open customer address in Maps"
+              >
+                <MapPin size={15} color={colors.primary} />
+                <Text style={styles.mapsActionBtnText}>Open in Maps</Text>
+              </AppPressable>
+            ) : null}
+          </View>
         </View>
 
         {/* Device & Issue */}
         <SectionLabel title="DEVICE & ISSUE" />
         <View style={[styles.card, styles.cardSpaced]}>
-          <DetailRow label="Device"   value={job.device_type_id} showDivider />
+          <DetailRow label="Device" value={formatFieldOrFallback(job.device_type_id)} showDivider />
+          <DetailRow
+            label="Serial No."
+            value={formatFieldOrFallback(job.serial_number)}
+            valueColor={!job.serial_number ? colors.textMuted : undefined}
+            showDivider
+          />
           {canEditVisitType ? (
             <View style={{ paddingVertical: spacing.xs }}>
               <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: spacing.xs }}>
@@ -206,20 +304,28 @@ export default function JobDetailShell({
               />
             </View>
           ) : (
-            <DetailRow label="Job Type" value={job.job_type} />
+            <DetailRow label="Visit Type" value={formatFieldOrFallback(job.job_type)} />
           )}
           <Text style={styles.subLabel}>Reported Issue</Text>
           <View style={styles.box}>
-            <Text style={styles.boxText}>{job.reported_issue}</Text>
+            <Text style={[styles.boxText, !job.reported_issue?.trim() && styles.mutedText]}>
+              {formatFieldOrFallback(job.reported_issue)}
+            </Text>
           </View>
-          {job.remarks && (
+          {job.items_received?.trim() ? (
             <>
               <Text style={styles.subLabel}>Items Received</Text>
               <View style={styles.box}>
-                <Text style={styles.boxText}>{job.remarks}</Text>
+                <Text style={styles.boxText}>{job.items_received.trim()}</Text>
               </View>
             </>
-          )}
+          ) : null}
+          <Text style={styles.subLabel}>Job Notes / Special Instructions</Text>
+          <View style={styles.box}>
+            <Text style={[styles.boxText, !job.remarks?.trim() && styles.mutedText]}>
+              {formatFieldOrFallback(job.remarks)}
+            </Text>
+          </View>
         </View>
 
         {allowVisitTypeEdit && job.job_type === 'Onsite' && (
@@ -403,5 +509,83 @@ const styles = StyleSheet.create({
   boxText: {
     ...typography.body,
     color: colors.textPrimary,
+  },
+  mutedText: {
+    color: colors.textMuted,
+  },
+  phoneSection: {
+    paddingVertical: spacing.xs,
+    gap: spacing.xs,
+  },
+  phoneTextPressable: {
+    minHeight: 44,
+    justifyContent: 'center',
+    alignItems: 'flex-end',
+    flex: 2,
+  },
+  contactActionsRow: {
+    flexDirection: 'row',
+    gap: spacing.sm,
+    marginTop: spacing.xs,
+  },
+  contactActionBtn: {
+    flex: 1,
+    minHeight: 44,
+    borderRadius: radius.md,
+    borderWidth: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: spacing.xs,
+    paddingHorizontal: spacing.md,
+  },
+  callActionBtn: {
+    backgroundColor: colors.tintBlue,
+    borderColor: colors.primary + '33',
+  },
+  callActionBtnText: {
+    ...typography.bodyBold,
+    fontSize: 13,
+    color: colors.primary,
+  },
+  whatsappActionBtn: {
+    backgroundColor: colors.statusCompletedBg,
+    borderColor: colors.statusCompletedFg + '33',
+  },
+  whatsappActionBtnText: {
+    ...typography.bodyBold,
+    fontSize: 13,
+    color: colors.statusCompletedFg,
+  },
+  addressSection: {
+    paddingTop: spacing.sm,
+    gap: spacing.xs,
+  },
+  addressLabel: {
+    ...typography.caption,
+    color: colors.textSecondary,
+  },
+  addressText: {
+    ...typography.body,
+    color: colors.textPrimary,
+    lineHeight: 20,
+  },
+  mapsActionBtn: {
+    marginTop: spacing.xs,
+    minHeight: 44,
+    borderRadius: radius.md,
+    borderWidth: 1,
+    borderColor: colors.primary + '33',
+    backgroundColor: colors.tintBlue,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: spacing.xs,
+    paddingHorizontal: spacing.md,
+  },
+  mapsActionBtnText: {
+    ...typography.bodyBold,
+    fontSize: 13,
+    color: colors.primary,
   },
 });

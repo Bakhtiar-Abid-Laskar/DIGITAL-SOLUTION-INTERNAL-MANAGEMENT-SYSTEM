@@ -1,4 +1,5 @@
-import React, { useState, useCallback, useMemo } from 'react';
+import React, { useState, useCallback, useMemo, useRef } from 'react';
+import { getISTLastNDaysWindow } from '@repairshop/shared';
 import { View, Text, StyleSheet, FlatList, RefreshControl, TextInput } from 'react-native';
 import { AppPressable } from '../../components/common/AppPressable';
 import { useFocusEffect, useNavigation } from '@react-navigation/native';
@@ -132,6 +133,8 @@ export default function StaffScreen() {
   const PAGE_SIZE = 20;
   const [users, setUsers] = useState<UserData[]>([]);
   const [statusFilter, setStatusFilter] = useState<'all' | 'active' | 'inactive'>('all');
+  const requestSeqRef = useRef(0);
+  const fetchingMoreRef = useRef(false);
 
   const [optionsVisible, setOptionsVisible] = useState(false);
   const [selectedUser, setSelectedUser] = useState<UserData | null>(null);
@@ -162,7 +165,11 @@ export default function StaffScreen() {
     <AttendanceRow item={item} />
   ), []);
 
-  const fetchUsers = async (pageNum = 0, replace = true, cancelled = false, filter = statusFilter) => {
+  const fetchUsers = async (pageNum = 0, replace = true, filter = statusFilter) => {
+    if (!replace && fetchingMoreRef.current) return;
+    if (!replace) fetchingMoreRef.current = true;
+    const reqId = replace ? ++requestSeqRef.current : requestSeqRef.current;
+
     try {
       const from = pageNum * PAGE_SIZE;
       const to = from + PAGE_SIZE - 1;
@@ -180,20 +187,24 @@ export default function StaffScreen() {
 
       const { data, error } = await query.range(from, to);
 
-      if (cancelled) return;
+      if (reqId !== requestSeqRef.current) return;
       if (error) throw error;
       
       if (replace) {
         setUsers(data || []);
       } else {
-        setUsers(prev => [...prev, ...(data || [])]);
+        setUsers(prev => {
+          const seen = new Set(prev.map(u => u.id));
+          return [...prev, ...(data || []).filter((u: any) => !seen.has(u.id))];
+        });
       }
       setHasMore((data?.length || 0) === PAGE_SIZE);
     } catch (err) {
-      if (cancelled) return;
+      if (reqId !== requestSeqRef.current) return;
       console.error('Error fetching users:', err);
     } finally {
-      if (!cancelled) {
+      if (!replace) fetchingMoreRef.current = false;
+      if (reqId === requestSeqRef.current) {
         setLoading(false);
         setRefreshing(false);
         setLoadingMore(false);
@@ -203,17 +214,15 @@ export default function StaffScreen() {
 
   useFocusEffect(
     useCallback(() => {
-      let cancelled = false;
       setPage(0);
-      fetchUsers(0, true, cancelled, statusFilter);
-      return () => { cancelled = true; };
+      fetchUsers(0, true, statusFilter);
     }, [statusFilter])
   );
 
   const onRefresh = () => {
     setRefreshing(true);
     setPage(0);
-    fetchUsers(0, true, false, statusFilter);
+    fetchUsers(0, true, statusFilter);
   };
 
   const onLoadMore = () => {
@@ -221,14 +230,13 @@ export default function StaffScreen() {
     const nextPage = page + 1;
     setPage(nextPage);
     setLoadingMore(true);
-    fetchUsers(nextPage, false, false, statusFilter);
+    fetchUsers(nextPage, false, statusFilter);
   };
 
   const handleFilterChange = (newFilter: 'all' | 'active' | 'inactive') => {
     setStatusFilter(newFilter);
     setPage(0);
     setLoading(true);
-    fetchUsers(0, true, false, newFilter);
   };
 
   const handleManageStatus = async (action: 'activate' | 'deactivate' | 'delete') => {
@@ -263,7 +271,7 @@ export default function StaffScreen() {
 
       setOptionsVisible(false);
       setPage(0);
-      fetchUsers(0, true, false, statusFilter);
+      fetchUsers(0, true, statusFilter);
     } catch (err: any) {
       console.error(`Failed to ${action} user:`, err);
       showToast({
@@ -309,7 +317,7 @@ export default function StaffScreen() {
       });
       setEditModalVisible(false);
       setPage(0);
-      fetchUsers(0, true, false, statusFilter);
+      fetchUsers(0, true, statusFilter);
     } catch (err: any) {
       console.error('Failed to update staff:', err);
       showToast({
@@ -376,9 +384,8 @@ export default function StaffScreen() {
     setAttendanceVisible(true);
 
     try {
-      const thirtyDaysAgo = new Date();
-      thirtyDaysAgo.setDate(thirtyDaysAgo.getDate() - 30);
-      const fromDate = thirtyDaysAgo.toISOString().split('T')[0];
+      const { dateKeys } = getISTLastNDaysWindow(30);
+      const fromDate = dateKeys[0];
 
       const { data, error } = await supabase
         .from('attendance')

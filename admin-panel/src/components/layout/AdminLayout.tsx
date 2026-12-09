@@ -1,11 +1,12 @@
 "use client";
 
-import React from 'react';
+import React, { Suspense } from 'react';
 import { useAuth } from '@/context/AuthContext';
 import Sidebar from './Sidebar';
 import Topbar from './Topbar';
 import { WhatsAppStatusBanner } from './WhatsAppStatusBanner';
 import { Button } from '../common/Button';
+import { TableSkeleton } from '../common/LoadingState';
 
 export default function AdminLayout({ children }: { children: React.ReactNode }) {
   const { role, isActive, isLoading, sessionUser, signOut } = useAuth();
@@ -83,7 +84,9 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
         <Topbar onMenuClick={() => setIsSidebarOpen(true)} />
         <WhatsAppStatusBanner />
         <main className="flex-1 w-full max-w-full min-w-0 p-4 lg:p-6">
-          {children}
+          <Suspense fallback={<TableSkeleton />}>
+            {children}
+          </Suspense>
         </main>
       </div>
     </div>

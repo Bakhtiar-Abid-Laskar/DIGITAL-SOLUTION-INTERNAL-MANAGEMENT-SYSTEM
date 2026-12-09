@@ -1,13 +1,22 @@
 "use client";
 
-import { useEffect, useState, useCallback } from "react";
+import { useEffect, useState, useCallback, useRef } from "react";
 import Image from "next/image";
 import { supabase } from "@/lib/supabase";
-import { Attendance, getSignedUrlCached, useDebounceValue } from '@repairshop/shared';
+import {
+  Attendance,
+  escapePostgrestLike,
+  getAttendanceDateIST,
+  getISTDateRangeUTC,
+  getSignedUrlCached,
+  sanitizeSearchTerm,
+  useDebounceValue,
+} from '@repairshop/shared';
 import { CalendarDays, MapPin, Clock, Image as ImageIcon, Download } from "lucide-react";
 import { PageHeader } from "@/components/common/PageHeader";
 import { SearchFilterBar } from "@/components/common/SearchFilterBar";
 import { Card } from "@/components/common/Card";
+import { Input } from "@/components/common/Input";
 import { Select } from "@/components/common/Select";
 import { Badge } from "@/components/common/Badge";
 import { Button } from "@/components/common/Button";
@@ -54,11 +63,14 @@ export default function AttendancePage() {
   
   const [statusFilter, setStatusFilter] = useState("All");
   const [reviewFilter, setReviewFilter] = useState("All");
+  const [dateFrom, setDateFrom] = useState("");
+  const [dateTo, setDateTo] = useState("");
   const [searchQuery, setSearchQuery] = useState("");
   const debouncedSearchQuery = useDebounceValue(searchQuery, 300);
 
   const [currentPage, setCurrentPage] = useState(1);
   const [totalPages, setTotalPages] = useState(1);
+  const requestSeqRef = useRef(0);
   const PAGE_SIZE = 15;
 
   const { showToast } = useToast();
@@ -67,49 +79,67 @@ export default function AttendancePage() {
   const [selectedStaff, setSelectedStaff] = useState<{ id: string; name: string; role: string } | null>(null);
   const [exporting, setExporting] = useState(false);
 
+  const executeFilteredAttendanceQuery = useCallback(async (opts: { from?: number; to?: number; limit?: number }) => {
+    const rangeCheck = getISTDateRangeUTC(dateFrom, dateTo);
+    if (!rangeCheck.isValid) {
+      throw new Error(rangeCheck.error || 'Invalid date range.');
+    }
+
+    let query = supabase
+      .from('attendance')
+      .select(`
+        *,
+        users!attendance_user_id_fkey(name, role, id)
+      `, { count: 'exact' })
+      .order('date', { ascending: false })
+      .order('check_in_time', { ascending: false });
+
+    if (statusFilter !== "All") query = query.eq('status', statusFilter);
+
+    if (reviewFilter === "Pending") query = query.eq('review_status', 'pending');
+    else if (reviewFilter === "Approved") query = query.eq('review_status', 'approved');
+    else if (reviewFilter === "Rejected") query = query.eq('review_status', 'rejected');
+
+    if (dateFrom.trim()) query = query.gte('date', dateFrom.trim());
+    if (dateTo.trim()) query = query.lte('date', dateTo.trim());
+
+    const cleanSearch = sanitizeSearchTerm(debouncedSearchQuery);
+    if (cleanSearch) {
+      const escaped = escapePostgrestLike(cleanSearch);
+      const { data: matchedUsers, error: userSearchErr } = await supabase
+        .from('users')
+        .select('id')
+        .ilike('name', `%${escaped}%`);
+      if (userSearchErr) throw userSearchErr;
+
+      const ids = matchedUsers?.map(u => u.id) || [];
+      if (ids.length === 0) {
+        return { data: [] as unknown[], count: 0 };
+      }
+      query = query.in('user_id', ids);
+    }
+
+    if (typeof opts.from === 'number' && typeof opts.to === 'number') {
+      query = query.range(opts.from, opts.to);
+    } else if (typeof opts.limit === 'number') {
+      query = query.limit(opts.limit);
+    }
+
+    const { data, error, count } = await query;
+    if (error) throw error;
+    return { data: data || [], count };
+  }, [statusFilter, reviewFilter, dateFrom, dateTo, debouncedSearchQuery]);
+
   const fetchRecords = useCallback(async (cancelled = false) => {
+    const reqId = ++requestSeqRef.current;
     if (!cancelled) setLoading(true);
     try {
-      let query = supabase
-        .from('attendance')
-        .select(`
-          *,
-          users!attendance_user_id_fkey(name, role, id)
-        `, { count: 'exact' })
-        .order('date', { ascending: false })
-        .order('check_in_time', { ascending: false });
-
-      if (statusFilter !== "All") query = query.eq('status', statusFilter);
-      
-      if (reviewFilter === "Pending") query = query.eq('review_status', 'pending');
-      else if (reviewFilter === "Approved") query = query.eq('review_status', 'approved');
-      else if (reviewFilter === "Rejected") query = query.eq('review_status', 'rejected');
-
-      if (debouncedSearchQuery) {
-        const { data: matchedUsers } = await supabase
-          .from('users')
-          .select('id')
-          .ilike('name', `%${debouncedSearchQuery}%`);
-        
-        const ids = matchedUsers?.map(u => u.id) || [];
-        if (ids.length === 0) {
-          setRecords([]);
-          setTotalPages(1);
-          setLoading(false);
-          return;
-        }
-        query = query.in('user_id', ids);
-      }
-
       const from = (currentPage - 1) * PAGE_SIZE;
       const to = from + PAGE_SIZE - 1;
-      query = query.range(from, to);
-
-      const { data, error, count } = await query;
-      if (cancelled) return;
-      if (error) throw error;
+      const { data, count } = await executeFilteredAttendanceQuery({ from, to });
+      if (cancelled || reqId !== requestSeqRef.current) return;
       
-      const recordsWithUrls = (data || []).map((record) => {
+      const recordsWithUrls = data.map((record) => {
         const item = record as unknown as AttendanceRecord;
         const inId = extractDriveFileId(item.checkin_photo_drive_link) || extractDriveFileId(item.check_in_drive_file_id);
         const outId = extractDriveFileId(item.checkout_photo_drive_link) || extractDriveFileId(item.check_out_drive_file_id);
@@ -119,19 +149,19 @@ export default function AttendancePage() {
       });
 
       setRecords(recordsWithUrls);
-      if (count !== null) setTotalPages(Math.ceil(count / PAGE_SIZE) || 1);
+      if (typeof count === 'number') setTotalPages(Math.ceil(count / PAGE_SIZE) || 1);
     } catch (err: any) {
-      if (cancelled) return;
+      if (cancelled || reqId !== requestSeqRef.current) return;
       console.error(err);
-      showToast('Failed to fetch attendance data.', 'error');
+      setRecords([]);
+      setTotalPages(1);
+      showToast(err?.message || 'Failed to fetch attendance data.', 'error');
     } finally {
-      setLoading(false);
+      if (!cancelled && reqId === requestSeqRef.current) {
+        setLoading(false);
+      }
     }
-  }, [statusFilter, reviewFilter, debouncedSearchQuery, currentPage, showToast]);
-
-  useEffect(() => {
-    setCurrentPage(1);
-  }, [statusFilter, reviewFilter, debouncedSearchQuery]);
+  }, [executeFilteredAttendanceQuery, currentPage, showToast]);
 
   useEffect(() => {
     let cancelled = false;
@@ -163,36 +193,13 @@ export default function AttendancePage() {
   const handleExportAll = async () => {
     setExporting(true);
     try {
-      let query = supabase
-        .from('attendance')
-        .select(`
-          *,
-          users!attendance_user_id_fkey(name, role, id)
-        `)
-        .order('date', { ascending: false });
-
-      if (statusFilter !== "All") query = query.eq('status', statusFilter);
-      if (reviewFilter === "Pending") query = query.eq('review_status', 'pending');
-      else if (reviewFilter === "Approved") query = query.eq('review_status', 'approved');
-      else if (reviewFilter === "Rejected") query = query.eq('review_status', 'rejected');
-
-      if (debouncedSearchQuery) {
-        const { data: matchedUsers } = await supabase
-          .from('users')
-          .select('id')
-          .ilike('name', `%${debouncedSearchQuery}%`);
-        const ids = matchedUsers?.map(u => u.id) || [];
-        if (ids.length > 0) {
-          query = query.in('user_id', ids);
-        }
+      const { data } = await executeFilteredAttendanceQuery({ limit: 5000 });
+      if (!data || data.length === 0) {
+        showToast('No attendance records match the current filters.', 'info');
+        return;
       }
-
-      const { data, error } = await query;
-      if (error) throw error;
-      if (data) {
-        const nowIST = new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' });
-        exportAttendanceToCSV(data as any, `repairshop_attendance_all_${nowIST}.csv`);
-      }
+      const nowIST = getAttendanceDateIST();
+      exportAttendanceToCSV(data as any, `repairshop_attendance_all_${nowIST}.csv`);
     } catch (err: any) {
       showToast(`Failed to export data: ${err.message}`, 'error');
     } finally {
@@ -384,19 +391,28 @@ export default function AttendancePage() {
 
       <SearchFilterBar
         searchQuery={searchQuery}
-        onSearchChange={setSearchQuery}
+        onSearchChange={(val) => {
+          setSearchQuery(val);
+          setCurrentPage(1);
+        }}
         searchPlaceholder="Search by staff name..."
-        showClearButton={Boolean(searchQuery || statusFilter !== "All" || reviewFilter !== "All")}
+        showClearButton={Boolean(searchQuery || statusFilter !== "All" || reviewFilter !== "All" || dateFrom || dateTo)}
         onClearFilters={() => {
           setSearchQuery("");
           setStatusFilter("All");
           setReviewFilter("All");
+          setDateFrom("");
+          setDateTo("");
+          setCurrentPage(1);
         }}
       >
         <div className="w-full sm:w-36 min-w-0">
           <Select 
             value={statusFilter} 
-            onChange={(e) => setStatusFilter(e.target.value)}
+            onChange={(e) => {
+              setStatusFilter(e.target.value);
+              setCurrentPage(1);
+            }}
             className="h-10 text-sm"
             aria-label="Filter by Status"
           >
@@ -410,7 +426,10 @@ export default function AttendancePage() {
         <div className="w-full sm:w-44 min-w-0">
           <Select 
             value={reviewFilter} 
-            onChange={(e) => setReviewFilter(e.target.value)}
+            onChange={(e) => {
+              setReviewFilter(e.target.value);
+              setCurrentPage(1);
+            }}
             className="h-10 text-sm"
             aria-label="Filter by Review Status"
           >
@@ -419,6 +438,29 @@ export default function AttendancePage() {
             <option value="Approved">Approved</option>
             <option value="Rejected">Rejected</option>
           </Select>
+        </div>
+        <div className="flex flex-wrap items-center gap-2 min-w-0">
+          <Input
+            type="date"
+            value={dateFrom}
+            onChange={(e) => {
+              setDateFrom(e.target.value);
+              setCurrentPage(1);
+            }}
+            className="h-10 text-sm w-36"
+            aria-label="Attendance From Date"
+          />
+          <span className="text-xs text-admin-text-muted">to</span>
+          <Input
+            type="date"
+            value={dateTo}
+            onChange={(e) => {
+              setDateTo(e.target.value);
+              setCurrentPage(1);
+            }}
+            className="h-10 text-sm w-36"
+            aria-label="Attendance To Date"
+          />
         </div>
       </SearchFilterBar>
 

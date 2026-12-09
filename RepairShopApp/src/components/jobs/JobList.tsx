@@ -2,7 +2,7 @@ import React, { useState, useCallback } from 'react';
 import { View, Text, StyleSheet, FlatList, TextInput, RefreshControl, ActivityIndicator } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
 import { AppPressable } from '../common/AppPressable';
-import { Search, Inbox, AlertTriangle } from 'lucide-react-native';
+import { Search, Inbox, AlertTriangle, X } from 'lucide-react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Job } from '../../types/job';
 import { canMarkJobDelivered, formatCurrency } from '@repairshop/shared';
@@ -168,11 +168,12 @@ export default function JobList({
       job={item}
       index={index}
       onPress={onJobPress}
+      isTechnicianView={role === 'technician'}
       canMarkDelivered={allowDeliverRole}
       onMarkDelivered={handleRequestMarkDelivered}
       delivering={checkingDeliverId === item.id}
     />
-  ), [onJobPress, allowDeliverRole, handleRequestMarkDelivered, checkingDeliverId]);
+  ), [onJobPress, role, allowDeliverRole, handleRequestMarkDelivered, checkingDeliverId]);
 
   const renderPriorityTab = useCallback(({ item: tab }: { item: TabDefinition }) => (
     <AppPressable
@@ -221,7 +222,18 @@ export default function JobList({
             onChangeText={onSearchQueryChange}
             onFocus={() => setIsSearchFocused(true)}
             onBlur={() => setIsSearchFocused(false)}
+            returnKeyType="search"
           />
+          {searchQuery.length > 0 && (
+            <AppPressable
+              style={styles.clearSearchBtn}
+              onPress={() => onSearchQueryChange('')}
+              accessibilityRole="button"
+              accessibilityLabel="Clear search"
+            >
+              <X size={16} color={colors.textMuted} />
+            </AppPressable>
+          )}
         </View>
 
         {/* Priority chips */}
@@ -278,6 +290,8 @@ export default function JobList({
         <FlatList
           data={jobs}
           keyExtractor={item => item.id}
+          extraData={`${activeStatusTab}|${activePriorityTab ?? ''}|${searchQuery}`}
+          keyboardShouldPersistTaps="handled"
           contentContainerStyle={[styles.listContent, { paddingBottom: bottomPadding }]}
           refreshControl={
             <RefreshControl
@@ -290,7 +304,6 @@ export default function JobList({
           initialNumToRender={8}
           maxToRenderPerBatch={5}
           windowSize={11}
-          removeClippedSubviews={true}
           getItemLayout={undefined}
           ListEmptyComponent={
             <EmptyState
@@ -409,6 +422,12 @@ const styles = StyleSheet.create({
     ...typography.body,
     color: colors.textPrimary,
     height: '100%',
+  },
+  clearSearchBtn: {
+    minWidth: 44,
+    minHeight: 44,
+    justifyContent: 'center',
+    alignItems: 'center',
   },
   filterTitle: {
     ...typography.label,

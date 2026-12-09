@@ -74,11 +74,6 @@ export default function CustomersPage() {
   const [currentPage, setCurrentPage] = useState(1);
   const pageSize = 20;
 
-  // Reset pagination to page 1 whenever search query changes
-  useEffect(() => {
-    setCurrentPage(1);
-  }, [debouncedSearchQuery]);
-
   // Global directory counts (for top stat cards)
   const { data: globalStats = null, refetch: refetchGlobalStats } = useQuery<{ totalCustomers: number; totalJobs: number; totalSales: number } | null>({
     queryKey: ['customer-global-stats'],
@@ -413,10 +408,16 @@ export default function CustomersPage() {
       {/* Search Bar */}
       <SearchFilterBar
         searchQuery={searchQuery}
-        onSearchChange={setSearchQuery}
+        onSearchChange={(val) => {
+          setSearchQuery(val);
+          setCurrentPage(1);
+        }}
         searchPlaceholder="Search customers by name, phone, email, GSTIN, or address..."
         showClearButton={Boolean(searchQuery)}
-        onClearFilters={() => setSearchQuery('')}
+        onClearFilters={() => {
+          setSearchQuery('');
+          setCurrentPage(1);
+        }}
       />
 
       {/* Main Customers Table Card */}

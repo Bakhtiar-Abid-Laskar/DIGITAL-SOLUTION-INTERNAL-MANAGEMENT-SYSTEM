@@ -12,6 +12,7 @@ import { useNavigation } from '@react-navigation/native';
 import { validateJobMaterial } from '../../lib/shared/src/jobMaterials';
 import { CameraBarcodeScannerModalMobile } from '../common/CameraBarcodeScannerModalMobile';
 import { mapErrorToUserMessage } from '../../utils/errorMessages';
+import { assertJobUnlockedForActor, isJobLockedError } from '../../utils/jobLockGuard';
 
 interface AddMaterialModalProps {
   visible: boolean;
@@ -116,7 +117,7 @@ export default function AddMaterialModal({ visible, jobId, onClose, onAdded }: A
 
   const handleClose = () => { reset(); onClose(); };
 
-  const { user } = useAuth();
+  const { user, role } = useAuth();
 
   const submit = async () => {
     if (!name.trim()) return showToast({ title: 'Error', message: 'Material name is required.', type: 'error' });
@@ -141,6 +142,7 @@ export default function AddMaterialModal({ visible, jobId, onClose, onAdded }: A
 
     setState({ loading: true });
     try {
+      await assertJobUnlockedForActor(jobId, role);
       const { error } = await supabase.from('job_materials').insert({
         job_id: jobId,
         material_name: name.trim(),
@@ -160,7 +162,15 @@ export default function AddMaterialModal({ visible, jobId, onClose, onAdded }: A
       showToast({ title: 'Success', message: 'Material added successfully.', type: 'success' });
       handleClose(); onAdded();
     } catch (e: any) {
-      showToast({ title: 'Error', message: mapErrorToUserMessage(e) || 'Failed to add material.', type: 'error' });
+      showToast({
+        title: isJobLockedError(e) ? 'Job Locked' : 'Error',
+        message: mapErrorToUserMessage(e) || 'Failed to add material.',
+        type: 'error',
+      });
+      if (isJobLockedError(e)) {
+        handleClose();
+        onAdded();
+      }
     } finally { setState({ loading: false }); }
   };
 

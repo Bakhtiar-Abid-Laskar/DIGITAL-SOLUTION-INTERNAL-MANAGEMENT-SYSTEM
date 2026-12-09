@@ -1,5 +1,42 @@
 export type UserRole = 'admin' | 'receptionist' | 'technician';
 
+export const TECHNICIAN_LOCKED_STATUSES = [
+  'Completed',
+  'Not Repairable',
+  'Delivered',
+] as const;
+
+export function normalizeJobStatusKey(status?: string | null): string {
+  return (status || '').trim().toLowerCase().replace(/_/g, ' ');
+}
+
+/**
+ * Returns true if the job status belongs to the technician read-only lock set
+ * ('Completed', 'Not Repairable', 'Delivered').
+ */
+export function isTechnicianLockedStatus(jobStatus?: string | null): boolean {
+  const normalized = normalizeJobStatusKey(jobStatus);
+  return TECHNICIAN_LOCKED_STATUSES.some((s) => normalizeJobStatusKey(s) === normalized);
+}
+
+/**
+ * Returns true when the given role is locked from mutating a job (status, notes,
+ * service type, onsite photos, or materials). Only technicians are locked;
+ * admin and receptionist retain full edit/delivery capabilities.
+ */
+export function isJobLockedForRole(
+  role: string | null | undefined,
+  jobStatus?: string | null
+): boolean {
+  if (!role || role.trim().toLowerCase() !== 'technician') return false;
+  return isTechnicianLockedStatus(jobStatus);
+}
+
+export function getTechnicianJobLockMessage(jobStatus?: string | null): string {
+  const label = (jobStatus || '').trim() || 'Completed';
+  return `This job is ${label} and can no longer be modified.`;
+}
+
 export type JobActionType = 'print_job_card' | 'whatsapp' | 'billing' | 'edit_visit_type' | 'mark_delivered';
 
 export interface JobActionPermissionConfig {

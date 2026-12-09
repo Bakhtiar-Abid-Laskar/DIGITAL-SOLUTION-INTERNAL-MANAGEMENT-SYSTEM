@@ -9,7 +9,12 @@ import {
   getStartOfTodayIST,
   getDateIST,
   formatRelativeTime,
-  formatFullDateTime
+  formatFullDateTime,
+  parseValidYmdDate,
+  getISTDateRangeUTC,
+  getISTMonthRangeUTC,
+  getISTDateKey,
+  getISTLastNDaysWindow,
 } from './date';
 
 describe('Date & Time Formatting Utilities (@repairshop/shared/date.ts)', () => {
@@ -130,6 +135,54 @@ describe('Date & Time Formatting Utilities (@repairshop/shared/date.ts)', () => 
     it('returns em dash (—) for invalid dates', () => {
       expect(formatFullDateTime(null)).toBe('—');
       expect(formatFullDateTime('invalid-date')).toBe('—');
+    });
+  });
+
+  describe('IST date & month range boundaries', () => {
+    it('validates strict calendar dates', () => {
+      expect(parseValidYmdDate('2026-02-28')).toBe('2026-02-28');
+      expect(parseValidYmdDate('2024-02-29')).toBe('2024-02-29');
+      expect(parseValidYmdDate('2026-02-29')).toBeNull();
+      expect(parseValidYmdDate('2026-13-01')).toBeNull();
+    });
+
+    it('computes inclusive IST day boundaries mapped to UTC (+05:30)', () => {
+      const sameDay = getISTDateRangeUTC('2026-12-09', '2026-12-09');
+      expect(sameDay.isValid).toBe(true);
+      expect(sameDay.startUtcIso).toBe('2026-12-08T18:30:00.000Z');
+      expect(sameDay.endUtcIso).toBe('2026-12-09T18:29:59.999Z');
+
+      const invalidOrder = getISTDateRangeUTC('2026-12-10', '2026-12-09');
+      expect(invalidOrder.isValid).toBe(false);
+      expect(invalidOrder.error).toMatch(/after To Date/i);
+    });
+
+    it('computes IST month ranges including December rollover and leap February', () => {
+      const dec = getISTMonthRangeUTC('2026-12');
+      expect(dec).toEqual({
+        isValid: true,
+        startUtcIso: '2026-11-30T18:30:00.000Z',
+        endExclusiveUtcIso: '2026-12-31T18:30:00.000Z',
+      });
+
+      const febLeap = getISTMonthRangeUTC('2024-02');
+      expect(febLeap).toEqual({
+        isValid: true,
+        startUtcIso: '2024-01-31T18:30:00.000Z',
+        endExclusiveUtcIso: '2024-02-29T18:30:00.000Z',
+      });
+
+      expect(getISTMonthRangeUTC('2026-13').isValid).toBe(false);
+    });
+
+    it('groups timestamps into IST date keys across IST midnight', () => {
+      // 18:29:59 UTC is 23:59:59 IST on Dec 9; 18:30:00 UTC is 00:00:00 IST on Dec 10
+      expect(getISTDateKey('2026-12-09T18:29:59.999Z')).toBe('2026-12-09');
+      expect(getISTDateKey('2026-12-09T18:30:00.000Z')).toBe('2026-12-10');
+
+      const win = getISTLastNDaysWindow(7);
+      expect(win.dateKeys).toHaveLength(7);
+      expect(win.startUtcIso).toContain('T18:30:00.000Z');
     });
   });
 });

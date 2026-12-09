@@ -227,6 +227,20 @@ serve(async (req: Request) => {
       if (job.job_type !== 'Onsite') {
         return jsonResponse({ error: 'Completion PIN applies only to Onsite jobs.' }, 400);
       }
+      const normalizedStatus = String(job.status || '').trim().toLowerCase().replace(/_/g, ' ');
+      if (
+        caller.role === 'technician' &&
+        (normalizedStatus === 'completed' ||
+          normalizedStatus === 'not repairable' ||
+          normalizedStatus === 'delivered')
+      ) {
+        return jsonResponse(
+          {
+            error: `JOB_LOCKED: Technicians cannot send completion PINs once a job is ${job.status}.`,
+          },
+          403
+        );
+      }
       if (job.status === 'Delivered') {
         return jsonResponse({ error: 'Job is already Delivered.' }, 400);
       }
@@ -357,6 +371,21 @@ serve(async (req: Request) => {
     }
 
     if (action === 'verify') {
+      const normalizedStatus = String(job.status || '').trim().toLowerCase().replace(/_/g, ' ');
+      if (
+        caller.role === 'technician' &&
+        (normalizedStatus === 'completed' ||
+          normalizedStatus === 'not repairable' ||
+          normalizedStatus === 'delivered')
+      ) {
+        return jsonResponse(
+          {
+            error: `JOB_LOCKED: Technicians cannot verify completion PINs once a job is ${job.status}.`,
+          },
+          403
+        );
+      }
+
       const submittedPin = String(body.pin || '').trim();
       if (!/^\d{6}$/.test(submittedPin)) {
         return jsonResponse({ error: 'Enter the 6-digit completion PIN from the customer.' }, 400);

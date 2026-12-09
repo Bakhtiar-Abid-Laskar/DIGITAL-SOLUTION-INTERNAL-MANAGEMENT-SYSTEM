@@ -93,7 +93,8 @@ export default function NotificationsScreen() {
   
   const [page, setPage] = useState(0);
   const [hasMore, setHasMore] = useState(true);
-  const fetchingRef = useRef(false);
+  const requestSeqRef = useRef(0);
+  const fetchingMoreRef = useRef(false);
 
   const [counts, setCounts] = useState<Record<string, number>>({
     All: 0,
@@ -103,25 +104,27 @@ export default function NotificationsScreen() {
   const fetchTabCounts = useCallback(async () => {
     if (!user) return;
     try {
-      const [allRes, unreadRes, impRes1, impRes2] = await Promise.all([
+      const [allRes, unreadRes, impRes] = await Promise.all([
         supabase.from('notifications').select('id', { count: 'exact', head: true }).eq('recipient_user_id', user.id),
         supabase.from('notifications').select('id', { count: 'exact', head: true }).eq('recipient_user_id', user.id).eq('is_read', false),
-        supabase.from('notifications').select('id', { count: 'exact', head: true }).eq('recipient_user_id', user.id).eq('status', 'failed'),
-        supabase.from('notifications').select('id', { count: 'exact', head: true }).eq('recipient_user_id', user.id).eq('type', 'urgent')
+        supabase.from('notifications').select('id', { count: 'exact', head: true }).eq('recipient_user_id', user.id).or('status.eq.failed,type.eq.urgent'),
       ]);
 
       setCounts({
         All: allRes.count ?? 0,
         Unread: unreadRes.count ?? 0,
-        Important: (impRes1.count ?? 0) + (impRes2.count ?? 0)});
+        Important: impRes.count ?? 0,
+      });
     } catch (err) {
       console.error('Error fetching notification tab counts:', err);
     }
   }, [user]);
 
   const fetchNotifications = useCallback(async (pageNum: number, replace: boolean) => {
-    if (!user || fetchingRef.current) return;
-    fetchingRef.current = true;
+    if (!user) return;
+    if (!replace && fetchingMoreRef.current) return;
+    if (!replace) fetchingMoreRef.current = true;
+    const reqId = replace ? ++requestSeqRef.current : requestSeqRef.current;
 
     try {
       let query = supabase
@@ -142,6 +145,7 @@ export default function NotificationsScreen() {
 
       const { data, error } = await query;
       if (error) throw error;
+      if (reqId !== requestSeqRef.current) return;
 
       if (replace) {
         setNotifications(data || []);
@@ -155,12 +159,16 @@ export default function NotificationsScreen() {
       
       setHasMore((data || []).length === PAGE_SIZE);
     } catch (err) {
-      console.error('Error fetching notifications:', err);
+      if (reqId === requestSeqRef.current) {
+        console.error('Error fetching notifications:', err);
+      }
     } finally {
-      fetchingRef.current = false;
-      setLoading(false);
-      setRefreshing(false);
-      setLoadingMore(false);
+      if (!replace) fetchingMoreRef.current = false;
+      if (reqId === requestSeqRef.current) {
+        setLoading(false);
+        setRefreshing(false);
+        setLoadingMore(false);
+      }
     }
   }, [user, activeTab]);
 
@@ -172,7 +180,7 @@ export default function NotificationsScreen() {
       fetchNotifications(0, true);
       
       const channel = supabase
-        .channel('notifications_screen')
+        .channel(`notifications_screen_${user?.id || 'anon'}`)
         .on(
           'postgres_changes',
           { event: '*', schema: 'public', table: 'notifications', filter: `recipient_user_id=eq.${user?.id}` },

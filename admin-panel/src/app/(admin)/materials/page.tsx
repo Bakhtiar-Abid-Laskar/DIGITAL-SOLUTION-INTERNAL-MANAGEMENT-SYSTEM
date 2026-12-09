@@ -27,7 +27,7 @@ import { EmptyState } from "@/components/common/EmptyState";
 import { ConfirmationModal } from "@/components/common/ConfirmationModal";
 import { Pagination } from "@/components/common/Pagination";
 import { useToast } from "@/components/common/ToastProvider";
-import { formatCurrency } from '@repairshop/shared';
+import { formatCurrency, sanitizeSearchTerm, useDebounceValue } from '@repairshop/shared';
 import { formatDate } from "@/utils/formatDate";
 import { exportMaterialsToCSV, MaterialExportRow } from "@/utils/materialsCsv";
 
@@ -59,6 +59,7 @@ export default function MaterialsPage() {
   const [allotments, setAllotments] = useState<AllottedMaterialRow[]>([]);
   const [activeTab, setActiveTab] = useState<'allotted' | 'returned' | 'all'>('allotted');
   const [searchQuery, setSearchQuery] = useState("");
+  const debouncedSearchQuery = useDebounceValue(searchQuery, 300);
   const [selectedTech, setSelectedTech] = useState<string>("ALL");
   const [returningId, setReturningId] = useState<string | null>(null);
   const [notifyingId, setNotifyingId] = useState<string | null>(null);
@@ -91,7 +92,7 @@ export default function MaterialsPage() {
           allotted_by_user:users!material_allotments_allotted_by_fkey ( id, name ),
           inventory ( id, item_name, unit, cost_price, selling_rate ),
           product:products ( id, name, unit ),
-          job:jobs ( id, job_code, customer_name, technician:users!jobs_technician_id_fkey(name) )
+          job:jobs ( id, job_code, customer_name, technician_id, technician:users!jobs_technician_id_fkey(name) )
         `)
         .order("allotted_at", { ascending: false });
 
@@ -119,7 +120,7 @@ export default function MaterialsPage() {
           created_at,
           returned_at,
           technicians:users!job_materials_technician_id_fkey ( id, name ),
-          jobs ( id, job_code, customer_name, status, technician:users!jobs_technician_id_fkey(name) )
+          jobs ( id, job_code, customer_name, status, technician_id, technician:users!jobs_technician_id_fkey(name) )
         `)
         .neq("checkout_status", "confirmed")
         .neq("status", "used")
@@ -134,7 +135,7 @@ export default function MaterialsPage() {
         const itemName = row.inventory?.item_name || row.product?.name || 'Material';
         const unitCost = Number(row.inventory?.cost_price || row.inventory?.selling_rate || 0);
         const qty = Number(row.quantity || 0);
-        const techName = row.technician?.name || row.job?.technician?.name || row.allotted_by_user?.name || "Unassigned";
+        const techName = row.technician?.name || row.job?.technician?.name || "Unassigned";
 
         let rowStatus: 'allotted' | 'returned' | 'used' = 'allotted';
         if (row.status === 'returned' || row.returned_at) {
@@ -154,7 +155,7 @@ export default function MaterialsPage() {
           status: rowStatus,
           allotted_at: row.allotted_at || new Date().toISOString(),
           returned_at: row.returned_at,
-          technician_id: row.technician_id || row.job?.technician_id,
+          technician_id: row.technician_id || row.job?.technician_id || null,
           technician_name: techName,
           job_id: row.job_id,
           job_code: row.job?.job_code || null,
@@ -193,7 +194,7 @@ export default function MaterialsPage() {
             status: (row.status === 'returned' ? 'returned' : 'allotted') as any,
             allotted_at: row.created_at || new Date().toISOString(),
             returned_at: row.returned_at,
-            technician_id: row.technician_id,
+            technician_id: row.technician_id || row.jobs?.technician_id || null,
             technician_name: techName,
             job_id: row.job_id,
             job_code: row.jobs?.job_code || null,
@@ -314,23 +315,25 @@ export default function MaterialsPage() {
   };
 
   const uniqueTechnicians = useMemo(() => {
-    const techSet = new Set<string>();
+    const techMap = new Map<string, string>();
     allotments.forEach((m) => {
-      if (m.technician_name && m.technician_name !== "Unassigned") {
-        techSet.add(m.technician_name);
+      if (m.technician_id && m.technician_name && m.technician_name !== "Unassigned") {
+        techMap.set(m.technician_id, m.technician_name);
       }
     });
-    return Array.from(techSet).sort();
+    return Array.from(techMap.entries())
+      .map(([id, name]) => ({ id, name }))
+      .sort((a, b) => a.name.localeCompare(b.name));
   }, [allotments]);
 
   const filteredMaterials = useMemo(() => {
+    const q = sanitizeSearchTerm(debouncedSearchQuery).toLowerCase();
     return allotments.filter((m) => {
       // Tab filter
       if (activeTab === 'allotted' && m.status !== 'allotted') return false;
       if (activeTab === 'returned' && m.status !== 'returned') return false;
 
       // Search filter
-      const q = searchQuery.toLowerCase().trim();
       const matchSearch =
         !q ||
         m.material_name.toLowerCase().includes(q) ||
@@ -340,15 +343,15 @@ export default function MaterialsPage() {
 
       // Tech filter
       const matchTech =
-        selectedTech === "ALL" || m.technician_name === selectedTech;
+        selectedTech === "ALL" || m.technician_id === selectedTech;
 
       return matchSearch && matchTech;
     });
-  }, [allotments, activeTab, searchQuery, selectedTech]);
+  }, [allotments, activeTab, debouncedSearchQuery, selectedTech]);
 
   useEffect(() => {
     setCurrentPage(1);
-  }, [activeTab, searchQuery, selectedTech]);
+  }, [activeTab, debouncedSearchQuery, selectedTech]);
 
   const totalPages = Math.max(1, Math.ceil(filteredMaterials.length / PAGE_SIZE));
   const paginatedMaterials = useMemo(() => {
@@ -441,7 +444,10 @@ export default function MaterialsPage() {
       <div className="space-y-3 min-w-0">
         <div className="flex flex-wrap items-center gap-2 border-b border-admin-border pb-1">
           <button
-            onClick={() => setActiveTab('allotted')}
+            onClick={() => {
+              setActiveTab('allotted');
+              setCurrentPage(1);
+            }}
             className={`px-4 py-2 text-sm font-semibold border-b-2 transition-colors cursor-pointer ${
               activeTab === 'allotted'
                 ? 'border-admin-accent text-admin-accent'
@@ -451,7 +457,10 @@ export default function MaterialsPage() {
             Pending Holdings ({allotments.filter(m => m.status === 'allotted').length})
           </button>
           <button
-            onClick={() => setActiveTab('returned')}
+            onClick={() => {
+              setActiveTab('returned');
+              setCurrentPage(1);
+            }}
             className={`px-4 py-2 text-sm font-semibold border-b-2 transition-colors cursor-pointer ${
               activeTab === 'returned'
                 ? 'border-admin-accent text-admin-accent'
@@ -461,7 +470,10 @@ export default function MaterialsPage() {
             Returned to Stock ({allotments.filter(m => m.status === 'returned').length})
           </button>
           <button
-            onClick={() => setActiveTab('all')}
+            onClick={() => {
+              setActiveTab('all');
+              setCurrentPage(1);
+            }}
             className={`px-4 py-2 text-sm font-semibold border-b-2 transition-colors cursor-pointer ${
               activeTab === 'all'
                 ? 'border-admin-accent text-admin-accent'
@@ -474,20 +486,32 @@ export default function MaterialsPage() {
 
         <SearchFilterBar
           searchQuery={searchQuery}
-          onSearchChange={setSearchQuery}
+          onSearchChange={(val) => {
+            setSearchQuery(val);
+            setCurrentPage(1);
+          }}
           searchPlaceholder="Search by material, job code, customer, or technician..."
+          showClearButton={Boolean(searchQuery || selectedTech !== "ALL")}
+          onClearFilters={() => {
+            setSearchQuery("");
+            setSelectedTech("ALL");
+            setCurrentPage(1);
+          }}
         >
           <div className="w-full sm:w-48 min-w-0">
             <Select
               value={selectedTech}
-              onChange={(e) => setSelectedTech(e.target.value)}
+              onChange={(e) => {
+                setSelectedTech(e.target.value);
+                setCurrentPage(1);
+              }}
               className="h-10 text-sm"
               aria-label="Filter by Technician"
             >
               <option value="ALL">All Technicians</option>
-              {uniqueTechnicians.map((name) => (
-                <option key={name} value={name}>
-                  {name}
+              {uniqueTechnicians.map((tech) => (
+                <option key={tech.id} value={tech.id}>
+                  {tech.name}
                 </option>
               ))}
             </Select>

@@ -2,11 +2,12 @@ import React from 'react';
 import { View, Text, StyleSheet, Pressable } from 'react-native';
 import Animated, { FadeInDown } from 'react-native-reanimated';
 import { Job } from '../../types/job';
+import { formatFieldOrFallback, isJobLockedForRole, resolveJobCustomerDetails } from '@repairshop/shared';
 import { ANIM, colors, radius, spacing, shadow, typography, getStatusCard } from '../../tokens';
 import { useReducedMotion } from '../../hooks/useReducedMotion';
 import StatusBadge from './StatusBadge';
 import PriorityBadge from './PriorityBadge';
-import { CheckCircle2, Clock } from 'lucide-react-native';
+import { CheckCircle2, Clock, Lock, MapPin, Phone } from 'lucide-react-native';
 
 interface JobCardProps {
   job: Job & { technician_name?: string };
@@ -44,6 +45,8 @@ const JobCard = React.memo(function JobCard({
 
   const isUrgent = job.priority === 'Urgent';
   const showPriorityBadge = job.priority === 'Urgent' || job.priority === 'High';
+  const isTechLocked = isTechnicianView && isJobLockedForRole('technician', job.status);
+  const customerDetails = isTechnicianView ? resolveJobCustomerDetails(job) : null;
   const cardBorderColor = isUrgent ? colors.statusUrgentBorder : colors.borderSubtle;
   const techInitial = job.technician_name ? job.technician_name.trim().charAt(0).toUpperCase() : '';
 
@@ -73,13 +76,49 @@ const JobCard = React.memo(function JobCard({
         <View style={styles.badgesGroup}>
           {showPriorityBadge ? <PriorityBadge priority={job.priority} /> : null}
           <StatusBadge status={job.status} />
+          {isTechLocked ? (
+            <View style={styles.lockedBadge} accessibilityLabel="Read-only locked job">
+              <Lock size={10} color={colors.textSecondary} />
+              <Text style={styles.lockedBadgeText}>Locked</Text>
+            </View>
+          ) : null}
         </View>
       </View>
 
       {/* Customer + device */}
       <Text style={[styles.customerName, { color: colors.textPrimary }]} numberOfLines={1}>
-        {job.customer_name}
+        {isTechnicianView && customerDetails
+          ? formatFieldOrFallback(customerDetails.name)
+          : job.customer_name}
       </Text>
+      {isTechnicianView && customerDetails ? (
+        <View style={styles.customerMetaBlock}>
+          <View style={styles.customerMetaRow}>
+            <Phone size={12} color={customerDetails.phone ? colors.textSecondary : colors.textMuted} />
+            <Text
+              style={[
+                styles.customerMetaText,
+                !customerDetails.phone && styles.customerMetaMuted,
+              ]}
+              numberOfLines={1}
+            >
+              {formatFieldOrFallback(customerDetails.phone)}
+            </Text>
+          </View>
+          <View style={styles.customerMetaRow}>
+            <MapPin size={12} color={customerDetails.address ? colors.textSecondary : colors.textMuted} />
+            <Text
+              style={[
+                styles.customerMetaText,
+                !customerDetails.address && styles.customerMetaMuted,
+              ]}
+              numberOfLines={1}
+            >
+              {formatFieldOrFallback(customerDetails.address)}
+            </Text>
+          </View>
+        </View>
+      ) : null}
       <Text style={[styles.deviceLine, { color: colors.textSecondary }]} numberOfLines={1}>
         {job.device_type_id}
         {job.reported_issue ? `  ·  ${job.reported_issue}` : ''}
@@ -182,9 +221,42 @@ const styles = StyleSheet.create({
     gap: 6,
     flexShrink: 0,
   },
+  lockedBadge: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 3,
+    paddingHorizontal: spacing.xs,
+    paddingVertical: 3,
+    borderRadius: radius.pill,
+    backgroundColor: colors.surfaceSubtle,
+    borderWidth: 1,
+    borderColor: colors.border,
+  },
+  lockedBadgeText: {
+    ...typography.micro,
+    color: colors.textSecondary,
+    fontWeight: '600',
+  },
   customerName: {
     ...typography.h3,
     marginBottom: spacing.xxs,
+  },
+  customerMetaBlock: {
+    gap: 3,
+    marginBottom: spacing.xs,
+  },
+  customerMetaRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+  },
+  customerMetaText: {
+    ...typography.caption,
+    color: colors.textSecondary,
+    flex: 1,
+  },
+  customerMetaMuted: {
+    color: colors.textMuted,
   },
   deviceLine: {
     ...typography.caption,

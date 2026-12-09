@@ -13,6 +13,13 @@ export interface Job {
   customer_email: string | null;
   customer_gstin?: string | null;
   customer_address?: string | null;
+  customer?: {
+    id: string;
+    name: string;
+    phone?: string | null;
+    email?: string | null;
+    address?: string | null;
+  } | null;
   serial_number?: string | null;
   device_type_id: DeviceType; // references ui_device_types.id (text)
   reported_issue: string;

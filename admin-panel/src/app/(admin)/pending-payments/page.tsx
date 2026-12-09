@@ -40,6 +40,9 @@ import {
   buildWhatsAppMessage,
   buildPendingPaymentReminderPayload,
   buildPendingPaymentReminderRequest,
+  getAttendanceDateIST,
+  matchesPhoneSearch,
+  sanitizeSearchTerm,
   WhatsAppEventType,
   useDebounceValue,
 } from '@repairshop/shared';
@@ -250,10 +253,12 @@ export default function PendingPaymentsPage() {
 
   // Client-side filtering by customer name, contact, or invoice reference
   const filteredGroups = useMemo(() => {
-    if (!debouncedSearchQuery.trim()) return customerGroups;
-    const q = debouncedSearchQuery.toLowerCase();
+    const q = sanitizeSearchTerm(debouncedSearchQuery).toLowerCase();
+    if (!q) return customerGroups;
     return customerGroups.filter(g => {
-      const matchCustomer = g.customerName.toLowerCase().includes(q) || g.customerContact.includes(q);
+      const matchCustomer =
+        g.customerName.toLowerCase().includes(q) ||
+        matchesPhoneSearch(g.customerContact, q);
       const matchInvoice = g.invoices.some(inv => inv.reference.toLowerCase().includes(q));
       return matchCustomer || matchInvoice;
     });
@@ -417,7 +422,7 @@ export default function PendingPaymentsPage() {
 
       const wb = XLSX.utils.book_new();
       XLSX.utils.book_append_sheet(wb, ws, "Pending_Payments");
-      XLSX.writeFile(wb, `pending-payments-grouped-${new Date().toISOString().split('T')[0]}.xlsx`);
+      XLSX.writeFile(wb, `pending-payments-grouped-${getAttendanceDateIST()}.xlsx`);
       showToast("Pending payments exported to XLSX!", "success");
     } catch (e) {
       console.error(e);
@@ -484,10 +489,16 @@ export default function PendingPaymentsPage() {
         <div className="flex-1">
           <SearchFilterBar
             searchQuery={searchQuery}
-            onSearchChange={setSearchQuery}
+            onSearchChange={(val) => {
+              setSearchQuery(val);
+              setCurrentPage(1);
+            }}
             searchPlaceholder="Search by customer name, phone number, or invoice/job code..."
             showClearButton={Boolean(searchQuery)}
-            onClearFilters={() => setSearchQuery("")}
+            onClearFilters={() => {
+              setSearchQuery("");
+              setCurrentPage(1);
+            }}
           />
         </div>
         {filteredGroups.length > 0 && (

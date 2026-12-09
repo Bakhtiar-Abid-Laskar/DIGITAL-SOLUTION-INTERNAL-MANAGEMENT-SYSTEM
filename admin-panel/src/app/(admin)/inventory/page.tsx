@@ -1,7 +1,7 @@
 "use client";
 
-import { useEffect, useState, useCallback } from "react";
-import { useSearchParams } from "next/navigation";
+import { useEffect, useState, useCallback, useRef } from "react";
+import { useRouter, useSearchParams } from "next/navigation";
 import { supabase } from "@/lib/supabase";
 import {
   InventoryStockViewRow,
@@ -9,6 +9,8 @@ import {
   EMPTY_INVENTORY_SUMMARY,
   inventoryViewRowToWithProduct,
   parseInventorySummary,
+  buildSafeOrIlikeClause,
+  sanitizeSearchTerm,
   useDebounceValue,
   formatCurrency,
 } from '@repairshop/shared';
@@ -53,6 +55,7 @@ import { formatDate } from "@/utils/formatDate";
 type StockFilter = 'all' | 'low_stock' | 'out_of_stock';
 
 export default function InventoryPage() {
+  const router = useRouter();
   const searchParams = useSearchParams();
   const [activeTab, setActiveTab] = useState<'inventory' | 'purchases'>('inventory');
   const [stockFilter, setStockFilter] = useState<StockFilter>('all');
@@ -66,6 +69,7 @@ export default function InventoryPage() {
   const [currentPage, setCurrentPage] = useState(1);
   const [totalPages, setTotalPages] = useState(1);
   const [purchaseRefreshKey, setPurchaseRefreshKey] = useState(0);
+  const requestSeqRef = useRef(0);
   const PAGE_SIZE = 20;
 
   const [showPurchaseModal, setShowPurchaseModal] = useState(false);
@@ -83,9 +87,10 @@ export default function InventoryPage() {
   } | null>(null);
 
   const fetchInventory = useCallback(async (cancelled = false) => {
+    const reqId = ++requestSeqRef.current;
     if (!cancelled) setLoading(true);
     try {
-      const searchTrim = debouncedSearchQuery.trim();
+      const searchTrim = sanitizeSearchTerm(debouncedSearchQuery);
       let query = supabase
         .from('inventory_stock_view')
         .select('*', { count: 'exact' })
@@ -97,8 +102,9 @@ export default function InventoryPage() {
         query = query.eq('is_out_of_stock', true);
       }
 
-      if (searchTrim) {
-        query = query.or(`name.ilike.%${searchTrim}%,sku.ilike.%${searchTrim}%`);
+      const searchOr = buildSafeOrIlikeClause(['name', 'sku'], searchTrim);
+      if (searchOr) {
+        query = query.or(searchOr);
       }
 
       const from = (currentPage - 1) * PAGE_SIZE;
@@ -110,7 +116,7 @@ export default function InventoryPage() {
         supabase.rpc('get_inventory_summary', { p_search: searchTrim || null }),
       ]);
         
-      if (cancelled) return;
+      if (cancelled || reqId !== requestSeqRef.current) return;
       if (listRes.error) throw listRes.error;
       if (summaryRes.error) throw summaryRes.error;
 
@@ -118,20 +124,19 @@ export default function InventoryPage() {
       if (listRes.count !== null) setTotalPages(Math.ceil(listRes.count / PAGE_SIZE) || 1);
       setSummary(parseInventorySummary(summaryRes.data));
     } catch (err: unknown) {
-      if (cancelled) return;
+      if (cancelled || reqId !== requestSeqRef.current) return;
       console.error(err);
       showToast('Failed to fetch inventory.', 'error');
     } finally {
-      setLoading(false);
+      if (!cancelled && reqId === requestSeqRef.current) {
+        setLoading(false);
+      }
     }
   }, [currentPage, debouncedSearchQuery, stockFilter, showToast]);
 
   useEffect(() => {
-    setCurrentPage(1);
-  }, [debouncedSearchQuery, stockFilter]);
-
-  useEffect(() => {
     setSearchQuery(searchParams.get("search") || "");
+    setCurrentPage(1);
   }, [searchParams]);
 
   useEffect(() => {
@@ -377,12 +382,19 @@ export default function InventoryPage() {
         <>
           <SearchFilterBar
             searchQuery={searchQuery}
-            onSearchChange={setSearchQuery}
+            onSearchChange={(val) => {
+              setSearchQuery(val);
+              setCurrentPage(1);
+            }}
             searchPlaceholder="Search by product name or SKU..."
             showClearButton={Boolean(searchQuery || stockFilter !== 'all')}
             onClearFilters={() => {
               setSearchQuery("");
               setStockFilter("all");
+              setCurrentPage(1);
+              if (searchParams.toString()) {
+                router.replace('/inventory');
+              }
             }}
             actions={
               summary.attention_count > 0 ? (
@@ -408,7 +420,10 @@ export default function InventoryPage() {
                   <button
                     key={chip.id}
                     type="button"
-                    onClick={() => setStockFilter(chip.id)}
+                    onClick={() => {
+                      setStockFilter(chip.id);
+                      setCurrentPage(1);
+                    }}
                     aria-pressed={isActive}
                     className={`min-h-[44px] sm:min-h-[34px] px-3 py-1.5 rounded-md text-xs font-semibold border transition-colors cursor-pointer tabular-nums ${
                       isActive

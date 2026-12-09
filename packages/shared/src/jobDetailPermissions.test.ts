@@ -1,8 +1,12 @@
 import {
   JOB_DETAIL_ROLE_PERMISSIONS,
+  TECHNICIAN_LOCKED_STATUSES,
   canPerformJobAction,
   canEditJobVisitType,
   canMarkJobDelivered,
+  isTechnicianLockedStatus,
+  isJobLockedForRole,
+  getTechnicianJobLockMessage,
   resolveJobBillingState,
   JobActionType,
   UserRole,
@@ -154,6 +158,49 @@ describe('Job Details Role Permissions & Actions Policy', () => {
       ['Received', 'Completed', 'Not Repairable', 'Delivered'].forEach((status) => {
         expect(canMarkJobDelivered('technician', status)).toBe(false);
       });
+    });
+  });
+
+  describe('isJobLockedForRole & isTechnicianLockedStatus (Technician Job Lock)', () => {
+    it('defines Completed, Not Repairable, and Delivered as locked statuses', () => {
+      expect(TECHNICIAN_LOCKED_STATUSES).toEqual(['Completed', 'Not Repairable', 'Delivered']);
+    });
+
+    it('locks Technicians for Completed, Not Repairable (including underscore/case variants), and Delivered', () => {
+      ['Completed', 'completed', 'Not Repairable', 'not_repairable', 'Delivered', ' delivered '].forEach(
+        (status) => {
+          expect(isTechnicianLockedStatus(status)).toBe(true);
+          expect(isJobLockedForRole('technician', status)).toBe(true);
+          expect(isJobLockedForRole('TECHNICIAN', status)).toBe(true);
+        }
+      );
+    });
+
+    it('does NOT lock Technicians for active statuses so transitions TO Completed/Not Repairable work', () => {
+      ['Received', 'In Progress', 'Waiting for Materials', 'Delay for Customer Response', 'Other', 'Cancelled', null].forEach(
+        (status) => {
+          expect(isTechnicianLockedStatus(status)).toBe(false);
+          expect(isJobLockedForRole('technician', status)).toBe(false);
+        }
+      );
+    });
+
+    it('never locks Admin or Receptionist regardless of job status', () => {
+      ['Received', 'In Progress', 'Completed', 'Not Repairable', 'Delivered', 'Cancelled'].forEach(
+        (status) => {
+          expect(isJobLockedForRole('admin', status)).toBe(false);
+          expect(isJobLockedForRole('receptionist', status)).toBe(false);
+        }
+      );
+    });
+
+    it('formats clear read-only lock banner text', () => {
+      expect(getTechnicianJobLockMessage('Completed')).toBe(
+        'This job is Completed and can no longer be modified.'
+      );
+      expect(getTechnicianJobLockMessage('Not Repairable')).toBe(
+        'This job is Not Repairable and can no longer be modified.'
+      );
     });
   });
 });

@@ -41,7 +41,7 @@ export default function JobDetailScreen() {
 
       const { data: jobData, error: jobError } = await supabase
         .from('jobs')
-        .select('*, technician:technician_id(name)')
+        .select('*, technician:technician_id(name), customer:customers(id, name, phone, email, address)')
         .eq('id', jobId)
         .single();
 

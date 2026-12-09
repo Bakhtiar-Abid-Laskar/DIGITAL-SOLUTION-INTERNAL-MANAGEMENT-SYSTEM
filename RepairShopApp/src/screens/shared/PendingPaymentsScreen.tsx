@@ -31,6 +31,7 @@ import {
   formatDate,
   formatInvoiceCode,
   GRAVITAS_TOKENS,
+  matchesPhoneSearch,
   useDebounceValue,
   WhatsAppEventType,
 } from '@repairshop/shared';
@@ -233,10 +234,13 @@ export default function PendingPaymentsScreen() {
   }, [refetch]);
 
   const filteredGroups = useMemo(() => {
-    if (!debouncedSearchQuery.trim()) return customerGroups;
-    const q = debouncedSearchQuery.toLowerCase();
+    const trimmed = debouncedSearchQuery.trim();
+    if (!trimmed) return customerGroups;
+    const q = trimmed.toLowerCase();
     return customerGroups.filter(g => {
-      const matchCustomer = g.customerName.toLowerCase().includes(q) || g.customerContact.includes(q);
+      const matchCustomer =
+        g.customerName.toLowerCase().includes(q) ||
+        matchesPhoneSearch(g.customerContact, trimmed);
       const matchInvoice = g.invoices.some(inv => inv.reference.toLowerCase().includes(q));
       return matchCustomer || matchInvoice;
     });
@@ -713,12 +717,13 @@ export default function PendingPaymentsScreen() {
         <FlatList
           data={filteredGroups}
           keyExtractor={(item) => item.key}
+          extraData={debouncedSearchQuery}
+          keyboardShouldPersistTaps="handled"
           renderItem={renderCustomerGroup}
           contentContainerStyle={[styles.listContent, { paddingBottom: bottomPadding }]}
           initialNumToRender={8}
           maxToRenderPerBatch={5}
           windowSize={7}
-          removeClippedSubviews={Platform.OS === 'android'}
           refreshControl={
             <RefreshControl refreshing={refreshing} onRefresh={onRefresh} colors={[colors.primary]} tintColor={colors.primary} />
           }

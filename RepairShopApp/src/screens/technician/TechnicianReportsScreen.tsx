@@ -1,7 +1,14 @@
-import React, { useState, useCallback, useMemo } from 'react';
+import React, { useState, useCallback, useMemo, useRef } from 'react';
 import { View, Text, StyleSheet, ScrollView, RefreshControl } from 'react-native';
 import { AppPressable } from '../../components/common/AppPressable';
 import { useFocusEffect, useNavigation } from '@react-navigation/native';
+import {
+  formatDate,
+  formatMonthLabel,
+  getCurrentMonth,
+  getISTMonthRangeUTC,
+  OPEN_JOB_STATUSES,
+} from '@repairshop/shared';
 import {
   ChevronDown,
   CheckCircle2,
@@ -25,24 +32,17 @@ import PriorityBadge from '../../components/jobs/PriorityBadge';
 import { colors, radius, spacing, shadow, typography } from '../../tokens';
 import { useBottomInsetPadding } from '../../hooks/useBottomInsetPadding';
 
-function getDefaultMonth(): string {
-  const now = new Date();
-  return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
-}
-
 function getMonthLabel(ym: string): string {
   if (ym === 'all') return 'All Time';
-  const [year, month] = ym.split('-');
-  const date = new Date(Number(year), Number(month) - 1, 1);
-  return date.toLocaleDateString(undefined, { month: 'long', year: 'numeric' });
+  return formatMonthLabel(ym);
 }
 
 function generateMonthOptions(): { id: string; label: string }[] {
   const options: { id: string; label: string }[] = [{ id: 'all', label: 'All Time' }];
-  const now = new Date();
+  const [curY, curM] = getCurrentMonth().split('-').map(Number);
   for (let i = 0; i < 12; i++) {
-    const d = new Date(now.getFullYear(), now.getMonth() - i, 1);
-    const id = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
+    const d = new Date(Date.UTC(curY, curM - 1 - i, 1));
+    const id = `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, '0')}`;
     options.push({ id, label: getMonthLabel(id) });
   }
   return options;
@@ -56,9 +56,10 @@ export default function TechnicianReportsScreen() {
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
 
-  const [month, setMonth] = useState(() => getDefaultMonth());
+  const [month, setMonth] = useState(() => getCurrentMonth());
   const [monthPickerVisible, setMonthPickerVisible] = useState(false);
   const [activeListTab, setActiveListTab] = useState<'All' | 'Completed' | 'In Progress'>('All');
+  const requestSeqRef = useRef(0);
 
   const monthOptions = useMemo(() => generateMonthOptions(), []);
 
@@ -74,39 +75,44 @@ export default function TechnicianReportsScreen() {
 
   const fetchTechnicianReport = useCallback(async () => {
     if (!user) return;
+    const reqId = ++requestSeqRef.current;
     try {
       setLoading(true);
 
-      let query = supabase
+      let jobsQuery = supabase
         .from('jobs')
         .select('*, job_technicians!inner(technician_id, removed_at)')
         .eq('job_technicians.technician_id', user.id)
         .is('job_technicians.removed_at', null)
         .order('created_at', { ascending: false });
 
-      if (month !== 'all') {
-        const [y, m] = month.split('-').map(Number);
-        const start = `${month}-01T00:00:00.000Z`;
-        const nextMonth = m === 12
-          ? `${y + 1}-01-01T00:00:00.000Z`
-          : `${y}-${String(m + 1).padStart(2, '0')}-01T00:00:00.000Z`;
+      let onsiteQuery = supabase
+        .from('onsite_visits')
+        .select('id', { count: 'exact', head: true })
+        .eq('technician_id', user.id);
 
-        query = query.gte('created_at', start).lt('created_at', nextMonth);
+      let materialsQuery = supabase
+        .from('job_materials')
+        .select('id, quantity', { count: 'exact' })
+        .eq('technician_id', user.id);
+
+      if (month !== 'all') {
+        const range = getISTMonthRangeUTC(month);
+        if (range.isValid && range.startUtcIso && range.endExclusiveUtcIso) {
+          jobsQuery = jobsQuery.gte('created_at', range.startUtcIso).lt('created_at', range.endExclusiveUtcIso);
+          onsiteQuery = onsiteQuery.gte('arrival_time', range.startUtcIso).lt('arrival_time', range.endExclusiveUtcIso);
+          materialsQuery = materialsQuery.gte('created_at', range.startUtcIso).lt('created_at', range.endExclusiveUtcIso);
+        }
       }
 
       // Concurrently query jobs, onsite visits, and materials
       const [jobsRes, onsiteRes, materialsRes] = await Promise.all([
-        query,
-        supabase
-          .from('onsite_visits')
-          .select('id', { count: 'exact', head: true })
-          .eq('technician_id', user.id),
-        supabase
-          .from('job_materials')
-          .select('id, quantity', { count: 'exact' })
-          .eq('allotted_to_id', user.id),
+        jobsQuery,
+        onsiteQuery,
+        materialsQuery,
       ]);
 
+      if (reqId !== requestSeqRef.current) return;
       if (jobsRes.error) throw jobsRes.error;
 
       const jobsData = jobsRes.data || [];
@@ -121,7 +127,7 @@ export default function TechnicianReportsScreen() {
       jobsData.forEach((j: any) => {
         if (j.status === 'Completed' || j.status === 'Delivered') comp++;
         else if (j.status === 'In Progress') inProg++;
-        else if (j.status === 'Waiting for Materials') wait++;
+        else if (j.status === 'Waiting for Materials' || j.status === 'Delay for Customer Response' || j.status === 'Other') wait++;
         else if (j.status === 'Received') recv++;
       });
 
@@ -135,10 +141,14 @@ export default function TechnicianReportsScreen() {
       const totalMats = (materialsRes.data || []).reduce((acc: number, curr: any) => acc + (Number(curr.quantity) || 1), 0);
       setMaterialsCount(totalMats);
     } catch (err) {
-      console.error('Error fetching technician report data:', err);
+      if (reqId === requestSeqRef.current) {
+        console.error('Error fetching technician report data:', err);
+      }
     } finally {
-      setLoading(false);
-      setRefreshing(false);
+      if (reqId === requestSeqRef.current) {
+        setLoading(false);
+        setRefreshing(false);
+      }
     }
   }, [user, month]);
 
@@ -160,7 +170,7 @@ export default function TechnicianReportsScreen() {
       return techJobs.filter((j) => j.status === 'Completed' || j.status === 'Delivered');
     }
     if (activeListTab === 'In Progress') {
-      return techJobs.filter((j) => j.status === 'In Progress' || j.status === 'Waiting for Materials' || j.status === 'Received');
+      return techJobs.filter((j) => (OPEN_JOB_STATUSES as readonly string[]).includes(j.status));
     }
     return techJobs;
   }, [techJobs, activeListTab]);
@@ -316,8 +326,8 @@ export default function TechnicianReportsScreen() {
                       <PriorityBadge priority={job.priority || 'Normal'} />
                       <Text style={styles.jobDate}>
                         {job.completed_at
-                          ? `Done: ${new Date(job.completed_at).toLocaleDateString()}`
-                          : `Created: ${new Date(job.created_at).toLocaleDateString()}`}
+                          ? `Done: ${formatDate(job.completed_at)}`
+                          : `Created: ${formatDate(job.created_at)}`}
                       </Text>
                     </View>
                   </AppPressable>

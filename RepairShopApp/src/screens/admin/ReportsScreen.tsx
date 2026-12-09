@@ -1,4 +1,4 @@
-import React, { useState, useCallback, useMemo } from 'react';
+import React, { useState, useCallback, useMemo, useRef } from 'react';
 import { View, Text, StyleSheet, ScrollView } from 'react-native';
 import { AppPressable } from '../../components/common/AppPressable';
 import { useFocusEffect, useNavigation } from '@react-navigation/native';
@@ -11,6 +11,9 @@ import { colors, radius, spacing, shadow, typography } from '../../tokens';
 import { useBottomInsetPadding } from '../../hooks/useBottomInsetPadding';
 import {
   formatCurrency,
+  formatMonthLabel,
+  getCurrentMonth,
+  getISTMonthRangeUTC,
   MIN_RANKING_REVIEWS,
   selectTopTechnician,
   TechnicianPerformanceRow,
@@ -24,23 +27,12 @@ type TechStats = {
   revenue: number;
 };
 
-function getDefaultMonth(): string {
-  const now = new Date();
-  return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
-}
-
-function getMonthLabel(ym: string): string {
-  const [year, month] = ym.split('-');
-  const date = new Date(Number(year), Number(month) - 1, 1);
-  return date.toLocaleDateString(undefined, { month: 'long', year: 'numeric' });
-}
-
 function generateMonthOptions(): string[] {
   const months: string[] = [];
-  const now = new Date();
+  const [curY, curM] = getCurrentMonth().split('-').map(Number);
   for (let i = 0; i < 12; i++) {
-    const d = new Date(now.getFullYear(), now.getMonth() - i, 1);
-    months.push(`${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`);
+    const d = new Date(Date.UTC(curY, curM - 1 - i, 1));
+    months.push(`${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, '0')}`);
   }
   return months;
 }
@@ -50,9 +42,10 @@ export default function ReportsScreen() {
   const bottomPadding = useBottomInsetPadding('nav');
   const [loading, setLoading] = useState(true);
 
-  const [month, setMonth] = useState(() => getDefaultMonth());
+  const [month, setMonth] = useState(() => getCurrentMonth());
   const [monthPicker, setMonthPicker] = useState(false);
   const monthOptions = useMemo(() => generateMonthOptions(), []);
+  const requestSeqRef = useRef(0);
 
   // Chart stats
   const [received, setReceived] = useState(0);
@@ -66,27 +59,37 @@ export default function ReportsScreen() {
   const [perfRows, setPerfRows] = useState<TechnicianPerformanceRow[]>([]);
 
   const fetchReportData = useCallback(async () => {
+    const reqId = ++requestSeqRef.current;
     try {
       setLoading(true);
 
-      const [y, m] = month.split('-').map(Number);
-      const start = `${month}-01T00:00:00.000Z`;
-      const nextMonth = m === 12
-        ? `${y + 1}-01-01T00:00:00.000Z`
-        : `${y}-${String(m + 1).padStart(2, '0')}-01T00:00:00.000Z`;
+      const range = getISTMonthRangeUTC(month);
+      if (!range.isValid || !range.startUtcIso || !range.endExclusiveUtcIso) {
+        setLoading(false);
+        return;
+      }
+      const start = range.startUtcIso;
+      const nextMonth = range.endExclusiveUtcIso;
 
       // 1. Fetch jobs in the selected month
       const { data: allJobs } = await supabase
         .from('jobs')
-        .select('id, status, technician_id')
+        .select('id, status, technician_id, job_technicians(technician_id, removed_at)')
         .gte('created_at', start)
         .lt('created_at', nextMonth);
 
+      if (reqId !== requestSeqRef.current) return;
+
       let rec = 0, inp = 0, comp = 0;
-      allJobs?.forEach(j => {
+      allJobs?.forEach((j: any) => {
         if (j.status === 'Received') rec++;
-        else if (j.status === 'In Progress' || j.status === 'Waiting for Materials') inp++;
-        else if (j.status === 'Completed') comp++;
+        else if (
+          j.status === 'In Progress' ||
+          j.status === 'Waiting for Materials' ||
+          j.status === 'Delay for Customer Response' ||
+          j.status === 'Other'
+        ) inp++;
+        else if (j.status === 'Completed' || j.status === 'Delivered') comp++;
       });
       setReceived(rec);
       setInProgress(inp);
@@ -97,16 +100,18 @@ export default function ReportsScreen() {
         supabase
           .from('invoices')
           .select('grand_total, job_id')
-          .neq('status', 'cancelled')
+          .not('status', 'in', '("cancelled","Cancelled","amended","Amended")')
           .gte('created_at', start)
           .lt('created_at', nextMonth),
         supabase
           .from('sales')
           .select('grand_total')
-          .neq('payment_status', 'cancelled')
+          .not('payment_status', 'in', '("cancelled","Cancelled")')
           .gte('created_at', start)
           .lt('created_at', nextMonth),
       ]);
+
+      if (reqId !== requestSeqRef.current) return;
 
       const invoiceBills = invoicesRes.data || [];
       const counterSales = salesRes.data || [];
@@ -124,12 +129,18 @@ export default function ReportsScreen() {
         }),
       ]);
 
+      if (reqId !== requestSeqRef.current) return;
+
       const techs = techsRes.data;
       if (techs && allJobs) {
         const stats: TechStats[] = techs.map(t => {
-          const techJobs = allJobs.filter(j => j.technician_id === t.id && j.status === 'Completed');
+          const techJobs = allJobs.filter((j: any) => {
+            if (j.status !== 'Completed' && j.status !== 'Delivered') return false;
+            const activeCo = (j.job_technicians || []).filter((jt: any) => !jt.removed_at);
+            return j.technician_id === t.id || activeCo.some((jt: any) => jt.technician_id === t.id);
+          });
           let techRev = 0;
-          techJobs.forEach(tj => {
+          techJobs.forEach((tj: any) => {
             const invoice = invoiceBills.find((b: any) => b.job_id === tj.id);
             if (invoice && invoice.grand_total) techRev += Number(invoice.grand_total) || 0;
           });
@@ -149,9 +160,13 @@ export default function ReportsScreen() {
         setPerfRows(Array.isArray(parsed.technicians) ? parsed.technicians : []);
       }
     } catch (err) {
-      console.error('Error fetching report data', err);
+      if (reqId === requestSeqRef.current) {
+        console.error('Error fetching report data', err);
+      }
     } finally {
-      setLoading(false);
+      if (reqId === requestSeqRef.current) {
+        setLoading(false);
+      }
     }
   }, [month]);
 
@@ -174,7 +189,7 @@ export default function ReportsScreen() {
         <View style={styles.monthRow}>
           <Text style={styles.monthLabel}>Period</Text>
           <AppPressable style={styles.monthPill} onPress={() => setMonthPicker(true)}>
-            <Text style={styles.monthPillText}>{getMonthLabel(month)}</Text>
+            <Text style={styles.monthPillText}>{formatMonthLabel(month)}</Text>
             <ChevronDown size={16} color={colors.textSecondary} style={{ marginLeft: spacing.sm }} />
           </AppPressable>
         </View>
@@ -187,7 +202,7 @@ export default function ReportsScreen() {
             <View style={styles.revenueCard}>
               <TrendingUp size={20} color={colors.accentGreen} />
               <View style={{ flex: 1, marginLeft: spacing.md }}>
-                <Text style={styles.revenueLabel}>Revenue — {getMonthLabel(month)}</Text>
+                <Text style={styles.revenueLabel}>Revenue — {formatMonthLabel(month)}</Text>
                 <Text style={styles.revenueValue}>{formatCurrency(totalRevenue)}</Text>
               </View>
             </View>
@@ -338,7 +353,7 @@ export default function ReportsScreen() {
             onPress={() => { setMonth(m); setMonthPicker(false); }}
           >
             <Text style={[styles.monthOptionText, month === m && { color: colors.primary, fontWeight: '700' }]}>
-              {getMonthLabel(m)}
+              {formatMonthLabel(m)}
             </Text>
           </AppPressable>
         ))}

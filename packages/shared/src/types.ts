@@ -21,15 +21,24 @@ export interface User {
 export interface Job {
   id: string;
   job_code: string;
+  customer_id?: string | null;
   customer_name: string;
   customer_contact: string;
   customer_email?: string | null;
   customer_address?: string | null;
+  customer?: {
+    id: string;
+    name: string;
+    phone?: string | null;
+    email?: string | null;
+    address?: string | null;
+  } | null;
   serial_number?: string | null;
   device_type_id?: string | null;
   device_type?: string | null;
   reported_issue: string;
   remarks?: string | null;
+  items_received?: string | null;
   work_notes?: string | null;
   job_type: JobType;
   job_type_ref_id?: string | null;

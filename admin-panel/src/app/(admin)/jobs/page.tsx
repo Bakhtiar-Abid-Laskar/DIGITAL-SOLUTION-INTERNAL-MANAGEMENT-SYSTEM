@@ -1,8 +1,18 @@
 "use client";
 
-import { useEffect, useState, useCallback, useMemo } from "react";
+import { useEffect, useState, useCallback, useMemo, useRef } from "react";
 import { supabase } from "@/lib/supabase";
-import { Job, User, canMarkJobDelivered, formatCurrency, useDebounceValue } from '@repairshop/shared';
+import {
+  Job,
+  JOB_PRIORITIES,
+  OPEN_JOB_STATUSES,
+  User,
+  buildSafeOrIlikeClause,
+  canMarkJobDelivered,
+  formatCurrency,
+  getISTDateRangeUTC,
+  useDebounceValue,
+} from '@repairshop/shared';
 import { ActiveFiltersBar, ActiveFilterItem } from "@/components/common/ActiveFiltersBar";
 import { PageHeader } from "@/components/common/PageHeader";
 import { Card } from "@/components/common/Card";
@@ -55,6 +65,8 @@ export default function JobsPage() {
   const [dateFrom, setDateFrom] = useState("");
   const [dateTo, setDateTo] = useState("");
   const [isFilterExpanded, setIsFilterExpanded] = useState(false);
+  const [exportingCsv, setExportingCsv] = useState(false);
+  const requestSeqRef = useRef(0);
 
   // Modals/Drawers
   const [reassignJob, setReassignJob] = useState<Job | null>(null);
@@ -84,8 +96,10 @@ export default function JobsPage() {
         setStatusCounts({
           'Received': counts['Received'] || 0,
           'In Progress': counts['In Progress'] || 0,
-          'Completed': counts['Completed'] || 0,
           'Waiting for Materials': counts['Waiting for Materials'] || 0,
+          'Delay for Customer Response': counts['Delay for Customer Response'] || 0,
+          'Other': counts['Other'] || 0,
+          'Completed': counts['Completed'] || 0,
           'Not Repairable': counts['Not Repairable'] || 0,
           'Delivered': counts['Delivered'] || 0,
           'Cancelled': counts['Cancelled'] || 0,
@@ -99,12 +113,14 @@ export default function JobsPage() {
 
     // Graceful Fallback: Parallel count queries if RPC not yet deployed
     try {
-      const [allRes, recRes, progRes, compRes, waitRes, notRepRes, delivRes, cancelRes] = await Promise.all([
+      const [allRes, recRes, progRes, waitRes, delayRes, otherRes, compRes, notRepRes, delivRes, cancelRes] = await Promise.all([
         supabase.from('jobs').select('id', { count: 'exact', head: true }),
         supabase.from('jobs').select('id', { count: 'exact', head: true }).eq('status', 'Received'),
         supabase.from('jobs').select('id', { count: 'exact', head: true }).eq('status', 'In Progress'),
-        supabase.from('jobs').select('id', { count: 'exact', head: true }).eq('status', 'Completed'),
         supabase.from('jobs').select('id', { count: 'exact', head: true }).eq('status', 'Waiting for Materials'),
+        supabase.from('jobs').select('id', { count: 'exact', head: true }).eq('status', 'Delay for Customer Response'),
+        supabase.from('jobs').select('id', { count: 'exact', head: true }).eq('status', 'Other'),
+        supabase.from('jobs').select('id', { count: 'exact', head: true }).eq('status', 'Completed'),
         supabase.from('jobs').select('id', { count: 'exact', head: true }).eq('status', 'Not Repairable'),
         supabase.from('jobs').select('id', { count: 'exact', head: true }).eq('status', 'Delivered'),
         supabase.from('jobs').select('id', { count: 'exact', head: true }).eq('status', 'Cancelled'),
@@ -113,8 +129,10 @@ export default function JobsPage() {
       setStatusCounts({
         'Received': recRes.count || 0,
         'In Progress': progRes.count || 0,
-        'Completed': compRes.count || 0,
         'Waiting for Materials': waitRes.count || 0,
+        'Delay for Customer Response': delayRes.count || 0,
+        'Other': otherRes.count || 0,
+        'Completed': compRes.count || 0,
         'Not Repairable': notRepRes.count || 0,
         'Delivered': delivRes.count || 0,
         'Cancelled': cancelRes.count || 0,
@@ -125,51 +143,92 @@ export default function JobsPage() {
     }
   }, []);
 
+  const executeFilteredJobsQuery = useCallback(async (opts: { from?: number; to?: number; limit?: number }) => {
+    const dateRange = getISTDateRangeUTC(dateFrom, dateTo);
+    if (!dateRange.isValid) {
+      throw new Error(dateRange.error || 'Invalid date range.');
+    }
+
+    let query = supabase.from('jobs').select(`
+      *,
+      technician:users!jobs_technician_id_fkey(name),
+      job_technicians(technician_id, removed_at, technician:users!job_technicians_technician_id_fkey(name))
+    `, { count: 'exact' }).order('created_at', { ascending: false }).order('id', { ascending: false });
+
+    if (statusFilter === "active") {
+      query = query.in('status', [...OPEN_JOB_STATUSES]);
+    } else if (statusFilter !== "All") {
+      query = query.eq('status', statusFilter);
+    }
+
+    if (techFilter !== "All") {
+      const { data: assignedRows, error: assignErr } = await supabase
+        .from('job_technicians')
+        .select('job_id')
+        .eq('technician_id', techFilter)
+        .is('removed_at', null);
+      if (assignErr) throw assignErr;
+
+      const assignedIds = Array.from(
+        new Set((assignedRows || []).map((r: { job_id: string }) => r.job_id).filter(Boolean))
+      );
+      if (assignedIds.length > 0) {
+        query = query.or(`technician_id.eq.${techFilter},id.in.(${assignedIds.join(',')})`);
+      } else {
+        query = query.eq('technician_id', techFilter);
+      }
+    }
+
+    if (priorityFilter !== "All") query = query.eq('priority', priorityFilter);
+    if (dateRange.startUtcIso) query = query.gte('created_at', dateRange.startUtcIso);
+    if (dateRange.endUtcIso) query = query.lte('created_at', dateRange.endUtcIso);
+
+    const searchOrClause = buildSafeOrIlikeClause(
+      ['job_code', 'customer_name', 'customer_address', 'serial_number', 'reported_issue', 'remarks', 'work_notes'],
+      debouncedSearchQuery,
+      ['customer_contact']
+    );
+    if (searchOrClause) {
+      query = query.or(searchOrClause);
+    }
+
+    if (typeof opts.from === 'number' && typeof opts.to === 'number') {
+      query = query.range(opts.from, opts.to);
+    } else if (typeof opts.limit === 'number') {
+      query = query.limit(opts.limit);
+    }
+
+    const { data, error: queryError, count } = await query;
+    if (queryError) throw queryError;
+    return { data: data || [], count };
+  }, [statusFilter, techFilter, priorityFilter, dateFrom, dateTo, debouncedSearchQuery]);
+
   const fetchJobs = useCallback(async (cancelled = false) => {
+    const reqId = ++requestSeqRef.current;
     try {
       if (!cancelled) {
         setLoading(true);
         setError(null);
       }
-      let query = supabase.from('jobs').select(`
-        *,
-        technician:users!jobs_technician_id_fkey(name),
-        job_technicians(technician_id, removed_at, technician:users!job_technicians_technician_id_fkey(name))
-      `, { count: 'exact' }).order('created_at', { ascending: false }).order('id', { ascending: false });
-
-      if (statusFilter === "active") query = query.in('status', ['Received', 'In Progress', 'Waiting for Materials']);
-      else if (statusFilter !== "All") query = query.eq('status', statusFilter);
-      if (techFilter !== "All") query = query.or(`technician_id.eq.${techFilter},job_technicians.technician_id.eq.${techFilter}`);
-      if (priorityFilter !== "All") query = query.eq('priority', priorityFilter);
-      if (dateFrom) query = query.gte('created_at', new Date(dateFrom).toISOString());
-      if (dateTo) {
-        const to = new Date(dateTo);
-        to.setHours(23, 59, 59, 999);
-        query = query.lte('created_at', to.toISOString());
-      }
-      
-      if (debouncedSearchQuery) {
-        query = query.or(`job_code.ilike.%${debouncedSearchQuery}%,customer_name.ilike.%${debouncedSearchQuery}%,customer_contact.ilike.%${debouncedSearchQuery}%,reported_issue.ilike.%${debouncedSearchQuery}%,remarks.ilike.%${debouncedSearchQuery}%,work_notes.ilike.%${debouncedSearchQuery}%`);
-      }
-
       const from = (currentPage - 1) * PAGE_SIZE;
       const to = from + PAGE_SIZE - 1;
-      query = query.range(from, to);
+      const { data, count } = await executeFilteredJobsQuery({ from, to });
 
-      const { data, error: queryError, count } = await query;
-      if (cancelled) return;
-      if (queryError) throw queryError;
-      
-      if (data) setJobs(data as any);
-      if (count !== null) setTotalPages(Math.ceil(count / PAGE_SIZE) || 1);
+      if (cancelled || reqId !== requestSeqRef.current) return;
+      setJobs(data as any);
+      if (typeof count === 'number') setTotalPages(Math.ceil(count / PAGE_SIZE) || 1);
     } catch (err: any) {
-      if (cancelled) return;
+      if (cancelled || reqId !== requestSeqRef.current) return;
       console.error(err);
+      setJobs([]);
+      setTotalPages(1);
       setError(err.message || 'Failed to fetch jobs.');
     } finally {
-      setLoading(false);
+      if (!cancelled && reqId === requestSeqRef.current) {
+        setLoading(false);
+      }
     }
-  }, [statusFilter, techFilter, priorityFilter, dateFrom, dateTo, debouncedSearchQuery, currentPage]);
+  }, [executeFilteredJobsQuery, currentPage]);
 
   const fetchTechnicians = useCallback(async () => {
     try {
@@ -190,16 +249,13 @@ export default function JobsPage() {
     setTechFilter(searchParams.get("technician") || "All");
     setPriorityFilter(searchParams.get("priority") || "All");
     setSearchQuery(searchParams.get("search") || "");
+    setCurrentPage(1);
   }, [searchParams]);
 
   useEffect(() => {
     fetchTechnicians();
     fetchTabCounts();
   }, [fetchTechnicians, fetchTabCounts]);
-
-  useEffect(() => {
-    setCurrentPage(1);
-  }, [statusFilter, techFilter, priorityFilter, debouncedSearchQuery, dateFrom, dateTo]);
 
   useEffect(() => {
     let cancelled = false;
@@ -218,8 +274,16 @@ export default function JobsPage() {
     };
   }, [fetchJobs, fetchTabCounts]);
 
-  const handleExportCSV = () => {
-    exportJobsToCSV(jobs);
+  const handleExportCSV = async () => {
+    try {
+      setExportingCsv(true);
+      const { data } = await executeFilteredJobsQuery({ limit: 2000 });
+      exportJobsToCSV(data as Job[]);
+    } catch (err: any) {
+      showToast(err.message || 'Failed to export filtered jobs.', 'error');
+    } finally {
+      setExportingCsv(false);
+    }
   };
 
   const openJobDetail = (job: Job) => {
@@ -282,6 +346,36 @@ export default function JobsPage() {
     }
   };
 
+  const handleStatusChange = (val: string) => {
+    setStatusFilter(val);
+    setCurrentPage(1);
+  };
+
+  const handleTechChange = (val: string) => {
+    setTechFilter(val);
+    setCurrentPage(1);
+  };
+
+  const handlePriorityChange = (val: string) => {
+    setPriorityFilter(val);
+    setCurrentPage(1);
+  };
+
+  const handleDateFromChange = (val: string) => {
+    setDateFrom(val);
+    setCurrentPage(1);
+  };
+
+  const handleDateToChange = (val: string) => {
+    setDateTo(val);
+    setCurrentPage(1);
+  };
+
+  const handleSearchChange = (val: string) => {
+    setSearchQuery(val);
+    setCurrentPage(1);
+  };
+
   const handleClearFilters = () => {
     setSearchQuery('');
     setDateFrom('');
@@ -289,6 +383,10 @@ export default function JobsPage() {
     setTechFilter('All');
     setPriorityFilter('All');
     setStatusFilter('All');
+    setCurrentPage(1);
+    if (searchParams.toString()) {
+      router.replace('/jobs');
+    }
   };
 
   const activeFilters = useMemo(() => {
@@ -298,7 +396,7 @@ export default function JobsPage() {
         id: 'search',
         label: 'Search',
         value: `"${searchQuery.trim()}"`,
-        onRemove: () => setSearchQuery(''),
+        onRemove: () => handleSearchChange(''),
       });
     }
     if (techFilter !== 'All') {
@@ -307,7 +405,7 @@ export default function JobsPage() {
         id: 'technician',
         label: 'Technician',
         value: techName,
-        onRemove: () => setTechFilter('All'),
+        onRemove: () => handleTechChange('All'),
       });
     }
     if (priorityFilter !== 'All') {
@@ -315,7 +413,7 @@ export default function JobsPage() {
         id: 'priority',
         label: 'Priority',
         value: priorityFilter,
-        onRemove: () => setPriorityFilter('All'),
+        onRemove: () => handlePriorityChange('All'),
       });
     }
     if (dateFrom) {
@@ -323,7 +421,7 @@ export default function JobsPage() {
         id: 'dateFrom',
         label: 'From',
         value: dateFrom,
-        onRemove: () => setDateFrom(''),
+        onRemove: () => handleDateFromChange(''),
       });
     }
     if (dateTo) {
@@ -331,26 +429,29 @@ export default function JobsPage() {
         id: 'dateTo',
         label: 'To',
         value: dateTo,
-        onRemove: () => setDateTo(''),
+        onRemove: () => handleDateToChange(''),
       });
     }
     if (statusFilter !== 'All') {
       list.push({
         id: 'status',
         label: 'Status',
-        value: statusFilter,
-        onRemove: () => setStatusFilter('All'),
+        value: statusFilter === 'active' ? 'Open' : statusFilter,
+        onRemove: () => handleStatusChange('All'),
       });
     }
     return list;
   }, [searchQuery, techFilter, priorityFilter, dateFrom, dateTo, statusFilter, technicians]);
 
+  const openJobsCount = OPEN_JOB_STATUSES.reduce((sum, s) => sum + (statusCounts[s] || 0), 0);
   const tabItems = [
     { id: "All", label: `All (${totalCount})` },
-    { id: "active", label: `Open (${(statusCounts['Received'] || 0) + (statusCounts['In Progress'] || 0) + (statusCounts['Waiting for Materials'] || 0)})` },
+    { id: "active", label: `Open (${openJobsCount})` },
     { id: "Received", label: `Received (${statusCounts['Received'] || 0})` },
     { id: "In Progress", label: `In Progress (${statusCounts['In Progress'] || 0})` },
     { id: "Waiting for Materials", label: `Waiting (${statusCounts['Waiting for Materials'] || 0})` },
+    { id: "Delay for Customer Response", label: `Delayed (${statusCounts['Delay for Customer Response'] || 0})` },
+    { id: "Other", label: `Other (${statusCounts['Other'] || 0})` },
     { id: "Completed", label: `Completed (${statusCounts['Completed'] || 0})` },
     { id: "Not Repairable", label: `Not Repairable (${statusCounts['Not Repairable'] || 0})` },
     { id: "Delivered", label: `Delivered (${statusCounts['Delivered'] || 0})` },
@@ -360,7 +461,9 @@ export default function JobsPage() {
   const getTechNamesLabel = (job: Job) => {
     const techNames = [
       job.technician?.name,
-      ...(job.job_technicians || []).map((jt: { technician?: { name?: string | null } | null }) => jt.technician?.name),
+      ...(job.job_technicians || [])
+        .filter((jt: { removed_at?: string | null }) => !jt.removed_at)
+        .map((jt: { technician?: { name?: string | null } | null }) => jt.technician?.name),
     ].filter((v): v is string => Boolean(v));
     const uniqueNames = Array.from(new Set(techNames));
     return uniqueNames.length > 0 ? uniqueNames.join(', ') : 'Unassigned';
@@ -494,7 +597,7 @@ export default function JobsPage() {
             <Button size="sm" leftIcon={<PlusCircle size={15} />} onClick={() => router.push('/jobs/new')}>
               Create Job
             </Button>
-            <Button size="sm" variant="outline" leftIcon={<Download size={15} />} onClick={handleExportCSV}>
+            <Button size="sm" variant="outline" leftIcon={<Download size={15} />} isLoading={exportingCsv} onClick={handleExportCSV}>
               Export CSV
             </Button>
           </div>
@@ -505,7 +608,7 @@ export default function JobsPage() {
       <Tabs 
         items={tabItems} 
         activeId={statusFilter} 
-        onChange={setStatusFilter} 
+        onChange={handleStatusChange} 
       />
 
       {/* Filter Bar */}
@@ -517,14 +620,14 @@ export default function JobsPage() {
             <Input 
               placeholder="Search code, customer, contact..." 
               value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
+              onChange={(e) => handleSearchChange(e.target.value)}
               className="pl-9 pr-11 text-sm"
               aria-label="Search jobs"
             />
             {searchQuery.length > 0 && (
               <button
                 type="button"
-                onClick={() => setSearchQuery('')}
+                onClick={() => handleSearchChange('')}
                 className="absolute right-0.5 top-1/2 -translate-y-1/2 min-w-[40px] min-h-[40px] flex items-center justify-center text-admin-text-muted hover:text-admin-text-primary rounded-md hover:bg-admin-bg-hover transition-colors cursor-pointer"
                 aria-label="Clear search"
               >
@@ -538,7 +641,7 @@ export default function JobsPage() {
             <span className="text-admin-text-muted mr-1 font-medium hidden sm:inline">Presets:</span>
             <button
               type="button"
-              onClick={() => setPriorityFilter(priorityFilter === 'Urgent' ? 'All' : 'Urgent')}
+              onClick={() => handlePriorityChange(priorityFilter === 'Urgent' ? 'All' : 'Urgent')}
               aria-pressed={priorityFilter === 'Urgent'}
               className={cn(
                 "min-h-[44px] sm:min-h-[34px] px-3 py-1.5 rounded-md font-semibold transition-colors flex items-center gap-1.5 border cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-admin-accent",
@@ -552,7 +655,7 @@ export default function JobsPage() {
             </button>
             <button
               type="button"
-              onClick={() => setStatusFilter(statusFilter === 'Waiting for Materials' ? 'All' : 'Waiting for Materials')}
+              onClick={() => handleStatusChange(statusFilter === 'Waiting for Materials' ? 'All' : 'Waiting for Materials')}
               aria-pressed={statusFilter === 'Waiting for Materials'}
               className={cn(
                 "min-h-[44px] sm:min-h-[34px] px-3 py-1.5 rounded-md font-semibold transition-colors flex items-center gap-1.5 border cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-admin-accent",
@@ -600,6 +703,7 @@ export default function JobsPage() {
                     setPriorityFilter('All');
                     setDateFrom('');
                     setDateTo('');
+                    setCurrentPage(1);
                   }}
                   className="text-xs text-admin-accent-text hover:underline font-semibold"
                 >
@@ -614,7 +718,7 @@ export default function JobsPage() {
                 <Select
                   aria-label="Filter by Technician"
                   value={techFilter}
-                  onChange={(e) => setTechFilter(e.target.value)}
+                  onChange={(e) => handleTechChange(e.target.value)}
                   className="h-9 text-sm w-full"
                 >
                   <option value="All">All Technicians</option>
@@ -629,14 +733,13 @@ export default function JobsPage() {
                 <Select
                   aria-label="Filter by Priority"
                   value={priorityFilter}
-                  onChange={(e) => setPriorityFilter(e.target.value)}
+                  onChange={(e) => handlePriorityChange(e.target.value)}
                   className="h-9 text-sm w-full"
                 >
                   <option value="All">All Priorities</option>
-                  <option value="Low">Low</option>
-                  <option value="Medium">Medium</option>
-                  <option value="High">High</option>
-                  <option value="Urgent">Urgent</option>
+                  {JOB_PRIORITIES.map(p => (
+                    <option key={p} value={p}>{p}</option>
+                  ))}
                 </Select>
               </div>
 
@@ -646,7 +749,7 @@ export default function JobsPage() {
                   type="date" 
                   aria-label="From Date"
                   value={dateFrom}
-                  onChange={(e) => setDateFrom(e.target.value)}
+                  onChange={(e) => handleDateFromChange(e.target.value)}
                   className="h-9 text-sm w-full"
                 />
               </div>
@@ -657,7 +760,7 @@ export default function JobsPage() {
                   type="date" 
                   aria-label="To Date"
                   value={dateTo}
-                  onChange={(e) => setDateTo(e.target.value)}
+                  onChange={(e) => handleDateToChange(e.target.value)}
                   className="h-9 text-sm w-full"
                 />
               </div>

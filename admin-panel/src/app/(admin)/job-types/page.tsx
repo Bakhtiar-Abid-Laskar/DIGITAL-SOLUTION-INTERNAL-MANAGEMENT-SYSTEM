@@ -91,9 +91,10 @@ export default function JobTypesPage() {
     });
   };
 
-  const filtered = jobTypes.filter(item =>
-    item.title.toLowerCase().includes(debouncedSearchQuery.toLowerCase())
-  );
+  const trimmedQuery = debouncedSearchQuery.trim().toLowerCase();
+  const filtered = trimmedQuery
+    ? jobTypes.filter(item => item.title.toLowerCase().includes(trimmedQuery))
+    : jobTypes;
 
   const jobTypeColumns: DataTableColumn<JobTypeItem>[] = [
     {

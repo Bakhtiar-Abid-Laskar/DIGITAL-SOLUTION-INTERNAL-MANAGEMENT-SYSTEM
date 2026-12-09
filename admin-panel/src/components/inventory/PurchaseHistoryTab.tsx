@@ -1,10 +1,18 @@
 "use client";
 
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback, useRef } from 'react';
 import Image from 'next/image';
 import { supabase } from '@/lib/supabase';
-import { PurchaseWithDetails, getImageThumbnailUrl, isGoogleDriveUrl, formatCurrency, useDebounceValue } from '@repairshop/shared';
-import { Search, Filter, Calendar, Building2, Package, Eye, ExternalLink, Image as ImageIcon, Plus, FileText, ArrowUpDown } from 'lucide-react';
+import {
+  PurchaseWithDetails,
+  getISTDateRangeUTC,
+  getImageThumbnailUrl,
+  isGoogleDriveUrl,
+  formatCurrency,
+  sanitizeSearchTerm,
+  useDebounceValue,
+} from '@repairshop/shared';
+import { Search, Filter, Calendar, Building2, Package, Eye, ExternalLink, Image as ImageIcon, Plus, FileText, ArrowUpDown, X } from 'lucide-react';
 import { Button } from '../common/Button';
 import { Input } from '../common/Input';
 import { DataTable, DataTableColumn } from '../common/DataTable';
@@ -31,33 +39,45 @@ export function PurchaseHistoryTab({ onOpenIntakeModal, refreshKey = 0 }: Purcha
   const [startDate, setStartDate] = useState('');
   const [endDate, setEndDate] = useState('');
   const [currentPage, setCurrentPage] = useState(1);
+  const [dateError, setDateError] = useState<string | null>(null);
   const [selectedPurchase, setSelectedPurchase] = useState<PurchaseWithDetails | null>(null);
+  const requestSeqRef = useRef(0);
 
   const PAGE_SIZE = 15;
 
   const fetchPurchases = useCallback(async () => {
+    const reqId = ++requestSeqRef.current;
+    const rangeCheck = getISTDateRangeUTC(startDate, endDate);
+    if (!rangeCheck.isValid) {
+      setDateError(rangeCheck.error || 'Invalid date range.');
+      setPurchases([]);
+      setLoading(false);
+      return;
+    }
+
+    setDateError(null);
     setLoading(true);
     try {
       const { data, error } = await supabase.rpc('get_purchase_history', {
-        p_search: debouncedSearch.trim() || null,
+        p_search: sanitizeSearchTerm(debouncedSearch) || null,
         p_start_date: startDate || null,
         p_end_date: endDate || null,
         p_limit: PAGE_SIZE,
         p_offset: (currentPage - 1) * PAGE_SIZE,
       });
 
+      if (reqId !== requestSeqRef.current) return;
       if (error) throw error;
       setPurchases((data || []) as PurchaseWithDetails[]);
     } catch (err) {
+      if (reqId !== requestSeqRef.current) return;
       console.error('Error fetching purchase history:', err);
     } finally {
-      setLoading(false);
+      if (reqId === requestSeqRef.current) {
+        setLoading(false);
+      }
     }
   }, [debouncedSearch, startDate, endDate, currentPage]);
-
-  useEffect(() => {
-    setCurrentPage(1);
-  }, [debouncedSearch, startDate, endDate]);
 
   useEffect(() => {
     fetchPurchases();
@@ -192,10 +212,26 @@ export function PurchaseHistoryTab({ onOpenIntakeModal, refreshKey = 0 }: Purcha
               type="text"
               placeholder="Search by PO code, supplier, product, or invoice ID..."
               value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
-              className="pl-9 w-full"
+              onChange={(e) => {
+                setSearchQuery(e.target.value);
+                setCurrentPage(1);
+              }}
+              className="pl-9 pr-11 w-full"
             />
             <Search size={15} className="absolute left-3 top-1/2 -translate-y-1/2 text-admin-text-muted pointer-events-none" />
+            {searchQuery.length > 0 && (
+              <button
+                type="button"
+                onClick={() => {
+                  setSearchQuery('');
+                  setCurrentPage(1);
+                }}
+                className="absolute right-0.5 top-1/2 -translate-y-1/2 min-w-[40px] min-h-[40px] flex items-center justify-center text-admin-text-muted hover:text-admin-text-primary rounded-md hover:bg-admin-bg-hover transition-colors cursor-pointer"
+                aria-label="Clear search"
+              >
+                <X size={14} />
+              </button>
+            )}
           </div>
 
           {/* Date Filters */}
@@ -203,28 +239,43 @@ export function PurchaseHistoryTab({ onOpenIntakeModal, refreshKey = 0 }: Purcha
             <Input
               type="date"
               value={startDate}
-              onChange={(e) => setStartDate(e.target.value)}
+              onChange={(e) => {
+                setStartDate(e.target.value);
+                setCurrentPage(1);
+              }}
               className="text-xs w-36"
               placeholder="Start Date"
+              aria-label="Purchase Start Date"
             />
             <span className="text-xs text-admin-text-muted">to</span>
             <Input
               type="date"
               value={endDate}
-              onChange={(e) => setEndDate(e.target.value)}
+              onChange={(e) => {
+                setEndDate(e.target.value);
+                setCurrentPage(1);
+              }}
               className="text-xs w-36"
               placeholder="End Date"
+              aria-label="Purchase End Date"
             />
             {(startDate || endDate) && (
               <button
                 type="button"
-                onClick={() => { setStartDate(''); setEndDate(''); }}
-                className="text-xs text-admin-brand hover:underline shrink-0"
+                onClick={() => {
+                  setStartDate('');
+                  setEndDate('');
+                  setCurrentPage(1);
+                }}
+                className="text-xs text-admin-brand hover:underline shrink-0 cursor-pointer"
               >
                 Clear
               </button>
             )}
           </div>
+          {dateError && (
+            <p className="w-full text-xs text-admin-danger font-medium">{dateError}</p>
+          )}
         </div>
 
         <Button
@@ -279,7 +330,7 @@ export function PurchaseHistoryTab({ onOpenIntakeModal, refreshKey = 0 }: Purcha
           </div>
         )}
         footer={
-          purchases.length >= PAGE_SIZE ? (
+          currentPage > 1 || purchases.length >= PAGE_SIZE ? (
             <div className="p-4 border-t border-admin-border flex flex-wrap justify-between items-center gap-2">
               <Button
                 size="sm"

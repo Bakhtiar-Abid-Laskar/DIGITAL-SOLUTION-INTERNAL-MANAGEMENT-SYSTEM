@@ -31,7 +31,7 @@ import {
   X,
   Plus
 } from 'lucide-react-native';
-import { useNavigation } from '@react-navigation/native';
+import { useNavigation, useRoute } from '@react-navigation/native';
 import { Customer, CustomerAuditLog, formatCurrency } from '@repairshop/shared';
 import AppHeader from '../../components/common/AppHeader';
 import Button from '../../components/common/Button';
@@ -47,6 +47,16 @@ export default function CustomersScreen() {
   const [debouncedSearch, setDebouncedSearch] = useState('');
   const { showToast } = useToast();
   const navigation = useNavigation<any>();
+  const route = useRoute<any>();
+
+  useEffect(() => {
+    const incoming = route.params?.search;
+    if (typeof incoming === 'string' && incoming.trim()) {
+      setSearch(incoming);
+      setDebouncedSearch(incoming);
+      navigation.setParams({ search: undefined });
+    }
+  }, [route.params?.search, navigation]);
 
   // Selected Customer Modal State
   const [selectedCust, setSelectedCust] = useState<Customer | null>(null);
@@ -251,6 +261,8 @@ export default function CustomersScreen() {
         <FlatList
           data={customers}
           keyExtractor={(item) => item.id}
+          extraData={debouncedSearch}
+          keyboardShouldPersistTaps="handled"
           renderItem={renderCustomerItem}
           contentContainerStyle={[styles.listContent, { paddingBottom: bottomPadding }]}
           refreshing={refreshing}
@@ -260,7 +272,6 @@ export default function CustomersScreen() {
           initialNumToRender={10}
           maxToRenderPerBatch={5}
           windowSize={11}
-          removeClippedSubviews={true}
           ListEmptyComponent={
             <EmptyState
               icon={User}

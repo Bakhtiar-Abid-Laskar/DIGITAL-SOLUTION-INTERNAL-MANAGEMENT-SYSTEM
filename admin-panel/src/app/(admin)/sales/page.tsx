@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState, useCallback, useMemo } from "react";
+import { useEffect, useState, useCallback, useMemo, useRef } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { supabase } from "@/lib/supabase";
 import { Invoice } from "@/types/sales";
@@ -18,7 +18,16 @@ import { Pagination } from "@/components/common/Pagination";
 import { DataTable, DataTableColumn } from "@/components/common/DataTable";
 import { Tabs } from "@/components/common/Tabs";
 import { Calendar, Download, PlusCircle, Receipt, Search, X } from "lucide-react";
-import { useDebounceValue, formatCurrency, formatInvoiceCode, getInvoiceSearchPatterns } from '@repairshop/shared';
+import {
+  useDebounceValue,
+  formatCurrency,
+  formatInvoiceCode,
+  buildInvoiceSearchOrClause,
+  buildSafeOrIlikeClause,
+  getInvoiceStatusFilterValues,
+  getISTDateRangeUTC,
+  sanitizeSearchTerm,
+} from '@repairshop/shared';
 import { formatDate } from "@/utils/formatDate";
 
 function InvoiceStatusBadge({ status }: { status: Invoice["status"] }) {
@@ -48,20 +57,27 @@ export default function SalesPage() {
   const [dateFrom, setDateFrom] = useState("");
   const [dateTo, setDateTo] = useState("");
   const debouncedSearchQuery = useDebounceValue(searchQuery, 300);
+  const requestSeqRef = useRef(0);
   const PAGE_SIZE = 20;
 
   const fetchTabCounts = useCallback(async () => {
     try {
-      const [allRes, draftRes, paidRes, cancelledRes] = await Promise.all([
+      const [allRes, paidRes, partialRes, draftRes, unpaidRes, amendedRes, cancelledRes] = await Promise.all([
         supabase.from('invoices').select('id', { count: 'exact', head: true }),
-        supabase.from('invoices').select('id', { count: 'exact', head: true }).ilike('status', 'draft'),
-        supabase.from('invoices').select('id', { count: 'exact', head: true }).ilike('status', 'paid'),
-        supabase.from('invoices').select('id', { count: 'exact', head: true }).ilike('status', 'cancelled'),
+        supabase.from('invoices').select('id', { count: 'exact', head: true }).in('status', ['paid', 'Paid']),
+        supabase.from('invoices').select('id', { count: 'exact', head: true }).in('status', ['partial', 'Partial']),
+        supabase.from('invoices').select('id', { count: 'exact', head: true }).in('status', ['draft', 'Draft']),
+        supabase.from('invoices').select('id', { count: 'exact', head: true }).in('status', ['unpaid', 'Unpaid', 'pending', 'Pending']),
+        supabase.from('invoices').select('id', { count: 'exact', head: true }).in('status', ['amended', 'Amended']),
+        supabase.from('invoices').select('id', { count: 'exact', head: true }).in('status', ['cancelled', 'Cancelled']),
       ]);
 
       setStatusCounts({
-        draft: draftRes.count ?? 0,
         paid: paidRes.count ?? 0,
+        partial: partialRes.count ?? 0,
+        draft: draftRes.count ?? 0,
+        unpaid: unpaidRes.count ?? 0,
+        amended: amendedRes.count ?? 0,
         cancelled: cancelledRes.count ?? 0,
       });
       setTotalCount(allRes.count ?? 0);
@@ -70,76 +86,94 @@ export default function SalesPage() {
     }
   }, []);
 
+  const executeFilteredInvoicesQuery = useCallback(async (opts: { from?: number; to?: number; limit?: number }) => {
+    const dateRange = getISTDateRangeUTC(dateFrom, dateTo);
+    if (!dateRange.isValid) {
+      throw new Error(dateRange.error || 'Invalid date range.');
+    }
+
+    const cleanSearch = sanitizeSearchTerm(debouncedSearchQuery);
+    let matchedSaleIds: string[] = [];
+    if (cleanSearch) {
+      const itemOr = buildSafeOrIlikeClause(['serial_number', 'item_name'], cleanSearch);
+      if (itemOr) {
+        const { data: itemMatches } = await supabase
+          .from("invoice_items")
+          .select("invoice_id")
+          .or(itemOr);
+        if (itemMatches && itemMatches.length > 0) {
+          matchedSaleIds = Array.from(new Set(itemMatches.map(i => i.invoice_id).filter(Boolean)));
+        }
+      }
+    }
+
+    let query = supabase
+      .from("invoices")
+      .select("*, created_by_user:users(name)", { count: "exact" })
+      .order("created_at", { ascending: false });
+
+    const statusValues = getInvoiceStatusFilterValues(statusFilter);
+    if (statusValues) query = query.in("status", statusValues);
+    if (paymentFilter !== "All") query = query.eq("payment_method", paymentFilter);
+    if (dateRange.startUtcIso) query = query.gte("created_at", dateRange.startUtcIso);
+    if (dateRange.endUtcIso) query = query.lte("created_at", dateRange.endUtcIso);
+
+    const orString = buildInvoiceSearchOrClause(cleanSearch, {
+      textColumns: ['customer_name', 'customer_email', 'customer_gstin', 'notes'],
+      phoneColumns: ['customer_contact'],
+      matchedInvoiceIds: matchedSaleIds,
+    });
+    if (orString) {
+      query = query.or(orString);
+    }
+
+    if (typeof opts.from === 'number' && typeof opts.to === 'number') {
+      query = query.range(opts.from, opts.to);
+    } else if (typeof opts.limit === 'number') {
+      query = query.limit(opts.limit);
+    }
+
+    const { data, error: queryError, count } = await query;
+    if (queryError) throw queryError;
+    return { data: data || [], count };
+  }, [statusFilter, paymentFilter, debouncedSearchQuery, dateFrom, dateTo]);
+
   const fetchInvoices = useCallback(async (cancelled = false) => {
+    const reqId = ++requestSeqRef.current;
     try {
       if (!cancelled) {
         setLoading(true);
         setError(null);
       }
 
-      let matchedSaleIds: string[] = [];
-      if (debouncedSearchQuery) {
-        const queryStr = `%${debouncedSearchQuery}%`;
-        const { data: itemMatches } = await supabase
-          .from("invoice_items")
-          .select("invoice_id")
-          .or(`serial_number.ilike.${queryStr},item_name.ilike.${queryStr}`);
-        if (itemMatches && itemMatches.length > 0) {
-          matchedSaleIds = itemMatches.map(i => i.invoice_id).filter(Boolean);
-        }
-      }
-
-      let query = supabase
-        .from("invoices")
-        .select("*, created_by_user:users(name)", { count: "exact" })
-        .order("created_at", { ascending: false });
-
-      if (statusFilter !== "all") query = query.ilike("status", statusFilter);
-      if (paymentFilter !== "All") query = query.eq("payment_method", paymentFilter);
-      if (dateFrom) query = query.gte("created_at", new Date(dateFrom).toISOString());
-      if (dateTo) {
-        const to = new Date(dateTo);
-        to.setHours(23, 59, 59, 999);
-        query = query.lte("created_at", to.toISOString());
-      }
-      if (debouncedSearchQuery) {
-        const queryStr = `%${debouncedSearchQuery}%`;
-        const codeFilters = getInvoiceSearchPatterns(debouncedSearchQuery).map(p => `invoice_code.ilike.${p}`).join(',');
-        let orString = `${codeFilters},customer_name.ilike.${queryStr},customer_contact.ilike.${queryStr},customer_email.ilike.${queryStr},customer_gstin.ilike.${queryStr},notes.ilike.${queryStr}`;
-        if (matchedSaleIds.length > 0) {
-          orString += `,id.in.(${matchedSaleIds.join(',')})`;
-        }
-        query = query.or(orString);
-      }
-
       const from = (currentPage - 1) * PAGE_SIZE;
       const to = from + PAGE_SIZE - 1;
-      const { data, error: queryError, count } = await query.range(from, to);
+      const { data, count } = await executeFilteredInvoicesQuery({ from, to });
 
-      if (cancelled) return;
-      if (queryError) throw queryError;
-      if (data) setInvoices(data as Invoice[]);
-      if (count !== null) setTotalPages(Math.ceil(count / PAGE_SIZE) || 1);
+      if (cancelled || reqId !== requestSeqRef.current) return;
+      setInvoices(data as Invoice[]);
+      if (typeof count === 'number') setTotalPages(Math.ceil(count / PAGE_SIZE) || 1);
     } catch (err: unknown) {
-      if (cancelled) return;
+      if (cancelled || reqId !== requestSeqRef.current) return;
       console.error(err);
+      setInvoices([]);
+      setTotalPages(1);
       setError(err instanceof Error ? err.message : "Failed to fetch invoices.");
     } finally {
-      setLoading(false);
+      if (!cancelled && reqId === requestSeqRef.current) {
+        setLoading(false);
+      }
     }
-  }, [statusFilter, paymentFilter, debouncedSearchQuery, dateFrom, dateTo, currentPage]);
+  }, [executeFilteredInvoicesQuery, currentPage]);
 
   useEffect(() => {
     fetchTabCounts();
   }, [fetchTabCounts]);
 
   useEffect(() => {
-    setCurrentPage(1);
-  }, [statusFilter, paymentFilter, debouncedSearchQuery, dateFrom, dateTo]);
-
-  useEffect(() => {
     setStatusFilter(searchParams.get("status") || "all");
     setSearchQuery(searchParams.get("search") || "");
+    setCurrentPage(1);
   }, [searchParams]);
 
   useEffect(() => {
@@ -162,12 +196,41 @@ export default function SalesPage() {
     };
   }, [fetchInvoices, fetchTabCounts]);
 
+  const handleStatusChange = (val: string) => {
+    setStatusFilter(val);
+    setCurrentPage(1);
+  };
+
+  const handlePaymentChange = (val: string) => {
+    setPaymentFilter(val);
+    setCurrentPage(1);
+  };
+
+  const handleDateFromChange = (val: string) => {
+    setDateFrom(val);
+    setCurrentPage(1);
+  };
+
+  const handleDateToChange = (val: string) => {
+    setDateTo(val);
+    setCurrentPage(1);
+  };
+
+  const handleSearchChange = (val: string) => {
+    setSearchQuery(val);
+    setCurrentPage(1);
+  };
+
   const handleClearFilters = () => {
     setSearchQuery("");
     setDateFrom("");
     setDateTo("");
     setPaymentFilter("All");
     setStatusFilter("all");
+    setCurrentPage(1);
+    if (searchParams.toString()) {
+      router.replace('/sales');
+    }
   };
 
   const activeFilters = useMemo(() => {
@@ -177,7 +240,7 @@ export default function SalesPage() {
         id: 'search',
         label: 'Search',
         value: `"${searchQuery.trim()}"`,
-        onRemove: () => setSearchQuery(''),
+        onRemove: () => handleSearchChange(''),
       });
     }
     if (dateFrom) {
@@ -185,7 +248,7 @@ export default function SalesPage() {
         id: 'dateFrom',
         label: 'From',
         value: dateFrom,
-        onRemove: () => setDateFrom(''),
+        onRemove: () => handleDateFromChange(''),
       });
     }
     if (dateTo) {
@@ -193,7 +256,7 @@ export default function SalesPage() {
         id: 'dateTo',
         label: 'To',
         value: dateTo,
-        onRemove: () => setDateTo(''),
+        onRemove: () => handleDateToChange(''),
       });
     }
     if (paymentFilter !== 'All') {
@@ -201,7 +264,7 @@ export default function SalesPage() {
         id: 'payment',
         label: 'Method',
         value: paymentFilter,
-        onRemove: () => setPaymentFilter('All'),
+        onRemove: () => handlePaymentChange('All'),
       });
     }
     if (statusFilter !== 'all') {
@@ -209,7 +272,7 @@ export default function SalesPage() {
         id: 'status',
         label: 'Status',
         value: statusFilter.toUpperCase(),
-        onRemove: () => setStatusFilter('all'),
+        onRemove: () => handleStatusChange('all'),
       });
     }
     return list;
@@ -220,24 +283,11 @@ export default function SalesPage() {
   const handleExportAllCSV = async () => {
     try {
       setExportingAll(true);
-      let query = supabase
-        .from("invoices")
-        .select("*, created_by_user:users(name)")
-        .order("created_at", { ascending: false })
-        .limit(2000);
-      if (statusFilter !== "all") query = query.ilike("status", statusFilter);
-      if (paymentFilter !== "All") query = query.eq("payment_method", paymentFilter);
-      if (dateFrom) query = query.gte("created_at", new Date(dateFrom).toISOString());
-      if (dateTo) {
-        const to = new Date(dateTo);
-        to.setHours(23, 59, 59, 999);
-        query = query.lte("created_at", to.toISOString());
-      }
-      const { data, error: expErr } = await query;
-      if (expErr) throw expErr;
-      exportSalesToCSV((data || []) as any);
+      const { data } = await executeFilteredInvoicesQuery({ limit: 2000 });
+      exportSalesToCSV(data as any);
     } catch (err: any) {
       console.error("Failed to export all invoices:", err);
+      setError(err?.message || "Failed to export invoices.");
     } finally {
       setExportingAll(false);
     }
@@ -245,8 +295,11 @@ export default function SalesPage() {
 
   const tabItems = [
     { id: "all", label: `All (${totalCount})` },
-    { id: "draft", label: `Draft (${statusCounts.draft || 0})` },
     { id: "paid", label: `Paid (${statusCounts.paid || 0})` },
+    { id: "partial", label: `Partial (${statusCounts.partial || 0})` },
+    { id: "draft", label: `Draft (${statusCounts.draft || 0})` },
+    { id: "unpaid", label: `Unpaid (${statusCounts.unpaid || 0})` },
+    { id: "amended", label: `Amended (${statusCounts.amended || 0})` },
     { id: "cancelled", label: `Cancelled (${statusCounts.cancelled || 0})` }
   ];
 
@@ -345,7 +398,7 @@ export default function SalesPage() {
         }
       />
 
-      <Tabs items={tabItems} activeId={statusFilter} onChange={setStatusFilter} />
+      <Tabs items={tabItems} activeId={statusFilter} onChange={handleStatusChange} />
 
       <Card noAccentLine className="p-4 flex flex-col gap-3 bg-admin-bg-surface border border-admin-border rounded-lg shadow-xs">
         <div className="flex flex-wrap items-center gap-3 flex-1 min-w-0">
@@ -355,16 +408,26 @@ export default function SalesPage() {
               type="text"
               placeholder="Search invoice code, name, phone..."
               value={searchQuery}
-              onChange={(event) => setSearchQuery(event.target.value)}
-              className="pl-9 h-10 text-sm w-full"
+              onChange={(event) => handleSearchChange(event.target.value)}
+              className="pl-9 pr-11 h-10 text-sm w-full"
             />
+            {searchQuery.length > 0 && (
+              <button
+                type="button"
+                onClick={() => handleSearchChange('')}
+                className="absolute right-0.5 top-1/2 -translate-y-1/2 min-w-[40px] min-h-[40px] flex items-center justify-center text-admin-text-muted hover:text-admin-text-primary rounded-md hover:bg-admin-bg-hover transition-colors cursor-pointer"
+                aria-label="Clear search"
+              >
+                <X size={14} />
+              </button>
+            )}
           </div>
 
           <div className="flex flex-wrap items-center gap-2 min-w-0">
             <Input
               type="date"
               value={dateFrom}
-              onChange={(event) => setDateFrom(event.target.value)}
+              onChange={(event) => handleDateFromChange(event.target.value)}
               className="h-10 text-sm w-36"
               aria-label="Date From"
             />
@@ -372,14 +435,14 @@ export default function SalesPage() {
             <Input
               type="date"
               value={dateTo}
-              onChange={(event) => setDateTo(event.target.value)}
+              onChange={(event) => handleDateToChange(event.target.value)}
               className="h-10 text-sm w-36"
               aria-label="Date To"
             />
           </div>
 
           <div className="w-full sm:w-40 min-w-0">
-            <Select value={paymentFilter} onChange={(event) => setPaymentFilter(event.target.value)} className="h-10 text-sm" aria-label="Payment Method">
+            <Select value={paymentFilter} onChange={(event) => handlePaymentChange(event.target.value)} className="h-10 text-sm" aria-label="Payment Method">
               <option value="All">All Methods</option>
               <option value="Cash">Cash</option>
               <option value="Card">Card</option>

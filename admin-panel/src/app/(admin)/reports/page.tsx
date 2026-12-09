@@ -14,7 +14,18 @@ const RevenueChart = dynamic(() => import('@/components/dashboard/RevenueChart')
   ssr: false,
   loading: () => <div className="h-[280px] w-full animate-pulse rounded-lg bg-slate-100" />
 });
-import { formatCurrency, formatInvoiceCode, useDebounceValue } from '@repairshop/shared';
+import {
+  buildSafeOrIlikeClause,
+  formatCurrency,
+  formatInvoiceCode,
+  getAttendanceDateIST,
+  getCurrentMonth,
+  getISTDateKey,
+  getISTLastNDaysWindow,
+  getISTMonthRangeUTC,
+  sanitizeSearchTerm,
+  useDebounceValue,
+} from '@repairshop/shared';
 import { formatDate } from '@/utils/formatDate';
 import { useToast } from "@/components/common/ToastProvider";
 import { Pagination } from "@/components/common/Pagination";
@@ -42,10 +53,7 @@ export default function ReportsPage() {
   // Tech Performance State
   const [techData, setTechData] = useState<{name: string, count: number, id: string}[]>([]);
   const [techLoading, setTechLoading] = useState(true);
-  const [techMonth, setTechMonth] = useState(() => {
-    const d = new Date();
-    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
-  });
+  const [techMonth, setTechMonth] = useState(() => getCurrentMonth());
 
   // Customer History State
   const [customerSearch, setCustomerSearch] = useState("");
@@ -54,6 +62,7 @@ export default function ReportsPage() {
   const [customerLoading, setCustomerLoading] = useState(false);
   const [customerPage, setCustomerPage] = useState(1);
   const [customerTotalPages, setCustomerTotalPages] = useState(1);
+  const customerReqSeqRef = useRef(0);
   const PAGE_SIZE = 20;
 
   // Revenue State
@@ -62,9 +71,10 @@ export default function ReportsPage() {
 
   // Drive Export State
   const [exportMonth, setExportMonth] = useState(() => {
-    const d = new Date();
-    d.setMonth(d.getMonth() - 1);
-    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
+    const [y, m] = getCurrentMonth().split('-').map(Number);
+    const prevY = m === 1 ? y - 1 : y;
+    const prevM = m === 1 ? 12 : m - 1;
+    return `${prevY}-${String(prevM).padStart(2, '0')}`;
   });
   const [exportJobs, setExportJobs] = useState<any[]>([]);
   const [exportLoading, setExportLoading] = useState(false);
@@ -73,33 +83,40 @@ export default function ReportsPage() {
   const fetchTechPerformance = useCallback(async (cancelled = false) => {
     if (!cancelled) setTechLoading(true);
     try {
-      const date = new Date(techMonth + "-01T00:00:00");
-      const nextMonth = new Date(date);
-      nextMonth.setMonth(nextMonth.getMonth() + 1);
+      const monthRange = getISTMonthRangeUTC(techMonth);
+      if (!monthRange.isValid || !monthRange.startUtcIso || !monthRange.endExclusiveUtcIso) {
+        if (!cancelled) setTechData([]);
+        return;
+      }
 
       const { data: jobs } = await supabase
         .from('jobs')
-        .select('technician_id, users!jobs_technician_id_fkey(name)')
+        .select('id, technician_id, users!jobs_technician_id_fkey(name), job_technicians(technician_id, removed_at, technician:users!job_technicians_technician_id_fkey(name))')
         .eq('status', 'Completed')
-        .gte('completed_at', date.toISOString())
-        .lt('completed_at', nextMonth.toISOString());
+        .gte('completed_at', monthRange.startUtcIso)
+        .lt('completed_at', monthRange.endExclusiveUtcIso);
 
       if (cancelled) return;
       if (jobs) {
         const counts: Record<string, {name: string, count: number, id: string}> = {};
-        jobs.forEach(job => {
+        jobs.forEach((job: any) => {
+          const creditedTechs = new Map<string, string>();
           if (job.technician_id) {
-            if (!counts[job.technician_id]) {
-              counts[job.technician_id] = {
-                id: job.technician_id,
-                name: (job.users as any)?.name || 'Unknown',
-                count: 0
-              };
-            }
-            counts[job.technician_id].count++;
+            creditedTechs.set(job.technician_id, job.users?.name || 'Unknown');
           }
+          (job.job_technicians || []).forEach((jt: any) => {
+            if (jt.technician_id && !jt.removed_at) {
+              creditedTechs.set(jt.technician_id, jt.technician?.name || creditedTechs.get(jt.technician_id) || 'Unknown');
+            }
+          });
+          creditedTechs.forEach((name, id) => {
+            if (!counts[id]) {
+              counts[id] = { id, name, count: 0 };
+            }
+            counts[id].count++;
+          });
         });
-        setTechData(Object.values(counts));
+        setTechData(Object.values(counts).sort((a, b) => b.count - a.count));
       }
     } finally {
       if (!cancelled) setTechLoading(false);
@@ -109,14 +126,12 @@ export default function ReportsPage() {
   const fetchRevenueData = useCallback(async (cancelled = false) => {
     if (!cancelled) setRevenueLoading(true);
     try {
-      const date = new Date();
-      date.setDate(date.getDate() - 30);
-      date.setHours(0,0,0,0);
+      const { startUtcIso } = getISTLastNDaysWindow(30);
 
       const { data: bills } = await supabase
         .from('invoices')
         .select('*, invoice_items(*), jobs!left(job_code, customer_name, completed_at)')
-        .gte('created_at', date.toISOString())
+        .gte('created_at', startUtcIso)
         .order('created_at', { ascending: false });
 
       if (cancelled) return;
@@ -255,8 +270,14 @@ export default function ReportsPage() {
   };
 
   const fetchCustomerJobs = useCallback(async (query: string, page = 1, cancelled = false) => {
-    const trimmed = query.trim();
-    if (!trimmed) {
+    const reqId = ++customerReqSeqRef.current;
+    const trimmed = sanitizeSearchTerm(query);
+    const orClause = buildSafeOrIlikeClause(
+      ['job_code', 'customer_name'],
+      trimmed,
+      ['customer_contact']
+    );
+    if (!trimmed || !orClause) {
       setCustomerJobs([]);
       setCustomerTotalPages(1);
       setCustomerLoading(false);
@@ -270,19 +291,19 @@ export default function ReportsPage() {
       const { data, error, count } = await supabase
         .from('jobs')
         .select('*', { count: 'exact' })
-        .or(`customer_name.ilike.%${trimmed}%,customer_contact.ilike.%${trimmed}%`)
+        .or(orClause)
         .order('created_at', { ascending: false })
         .range(from, to);
 
-      if (cancelled) return;
+      if (cancelled || reqId !== customerReqSeqRef.current) return;
       if (error) throw error;
       setCustomerJobs(data || []);
       if (count !== null) setCustomerTotalPages(Math.ceil(count / PAGE_SIZE) || 1);
     } catch (err: any) {
-      if (cancelled) return;
+      if (cancelled || reqId !== customerReqSeqRef.current) return;
       showToast('Error searching customer history.', 'error');
     } finally {
-      if (!cancelled) setCustomerLoading(false);
+      if (!cancelled && reqId === customerReqSeqRef.current) setCustomerLoading(false);
     }
   }, [showToast]);
 
@@ -325,7 +346,7 @@ export default function ReportsPage() {
   const handleExportCSV = async () => {
     setExporting(true);
     let csvData = "";
-    let filename = `report_${activeTab}_${new Date().toISOString().split('T')[0]}.csv`;
+    let filename = `report_${activeTab}_${getAttendanceDateIST()}.csv`;
 
     if (activeTab === "tech") {
       csvData = "Technician,Completed Jobs\n" + techData.map(t => `"${t.name}",${t.count}`).join("\n");
@@ -380,8 +401,8 @@ export default function ReportsPage() {
 
     for (const bill of sorted) {
       if (!bill.created_at) continue;
-      const d = new Date(bill.created_at);
-      const dayKey = d.toISOString().split('T')[0];
+      const dayKey = getISTDateKey(bill.created_at);
+      if (!dayKey) continue;
       const label = formatDate(bill.created_at).substring(0, 6);
 
       const existing = dayMap.get(dayKey);
@@ -522,9 +543,12 @@ export default function ReportsPage() {
                   <Search className="absolute left-3 top-1/2 -translate-y-1/2 text-admin-text-muted pointer-events-none" size={16} />
                   <Input 
                     type="text" 
-                    placeholder="Search by customer name or phone..." 
+                    placeholder="Search by job code, customer name, or phone..."
                     value={customerSearch}
-                    onChange={(e) => setCustomerSearch(e.target.value)}
+                    onChange={(e) => {
+                      setCustomerSearch(e.target.value);
+                      setCustomerPage(1);
+                    }}
                     onKeyDown={(e) => e.key === 'Enter' && onSearchSubmit()}
                     className="pl-9 pr-9 h-10 text-sm"
                     aria-label="Customer Search"

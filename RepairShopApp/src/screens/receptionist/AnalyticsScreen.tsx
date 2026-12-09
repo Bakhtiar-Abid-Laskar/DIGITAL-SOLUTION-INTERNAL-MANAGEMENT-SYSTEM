@@ -1,4 +1,5 @@
-import React, { useState, useCallback, useMemo } from 'react';
+import React, { useState, useCallback, useMemo, useRef } from 'react';
+import { formatMonthLabel, getCurrentMonth, getISTMonthRangeUTC } from '@repairshop/shared';
 import { View, Text, StyleSheet, ScrollView } from 'react-native';
 import { AppPressable } from '../../components/common/AppPressable';
 import { useFocusEffect, useNavigation } from '@react-navigation/native';
@@ -10,23 +11,12 @@ import { SkeletonList } from '../../components/common/SkeletonCard';
 import { colors, radius, spacing, shadow, typography } from '../../tokens';
 import { useBottomInsetPadding } from '../../hooks/useBottomInsetPadding';
 
-function getDefaultMonth(): string {
-  const now = new Date();
-  return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
-}
-
-function getMonthLabel(ym: string): string {
-  const [year, month] = ym.split('-');
-  const date = new Date(Number(year), Number(month) - 1, 1);
-  return date.toLocaleDateString(undefined, { month: 'long', year: 'numeric' });
-}
-
 function generateMonthOptions(): string[] {
   const months: string[] = [];
-  const now = new Date();
+  const [curY, curM] = getCurrentMonth().split('-').map(Number);
   for (let i = 0; i < 12; i++) {
-    const d = new Date(now.getFullYear(), now.getMonth() - i, 1);
-    months.push(`${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`);
+    const d = new Date(Date.UTC(curY, curM - 1 - i, 1));
+    months.push(`${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, '0')}`);
   }
   return months;
 }
@@ -36,9 +26,10 @@ export default function AnalyticsScreen() {
   const bottomPadding = useBottomInsetPadding('nav');
   const [loading, setLoading] = useState(true);
 
-  const [month, setMonth] = useState(() => getDefaultMonth());
+  const [month, setMonth] = useState(() => getCurrentMonth());
   const [monthPicker, setMonthPicker] = useState(false);
   const monthOptions = useMemo(() => generateMonthOptions(), []);
+  const requestSeqRef = useRef(0);
 
   // Bar Chart Stats
   const [received, setReceived] = useState(0);
@@ -46,16 +37,19 @@ export default function AnalyticsScreen() {
   const [completed, setCompleted] = useState(0);
 
   const fetchAnalyticsData = useCallback(async () => {
+    const reqId = ++requestSeqRef.current;
     try {
       setLoading(true);
 
-      const [y, m] = month.split('-').map(Number);
-      const start = `${month}-01T00:00:00.000Z`;
-      const nextMonth = m === 12
-        ? `${y + 1}-01-01T00:00:00.000Z`
-        : `${y}-${String(m + 1).padStart(2, '0')}-01T00:00:00.000Z`;
+      const range = getISTMonthRangeUTC(month);
+      if (!range.isValid || !range.startUtcIso || !range.endExclusiveUtcIso) {
+        setLoading(false);
+        return;
+      }
+      const start = range.startUtcIso;
+      const nextMonth = range.endExclusiveUtcIso;
 
-      const [recRes, progRes, waitRes, compRes] = await Promise.all([
+      const [recRes, progRes, waitRes, delayRes, otherRes, compRes] = await Promise.all([
         supabase
           .from('jobs')
           .select('id', { count: 'exact', head: true })
@@ -77,19 +71,36 @@ export default function AnalyticsScreen() {
         supabase
           .from('jobs')
           .select('id', { count: 'exact', head: true })
-          .eq('status', 'Completed')
+          .eq('status', 'Delay for Customer Response')
+          .gte('created_at', start)
+          .lt('created_at', nextMonth),
+        supabase
+          .from('jobs')
+          .select('id', { count: 'exact', head: true })
+          .eq('status', 'Other')
+          .gte('created_at', start)
+          .lt('created_at', nextMonth),
+        supabase
+          .from('jobs')
+          .select('id', { count: 'exact', head: true })
+          .in('status', ['Completed', 'Delivered'])
           .gte('created_at', start)
           .lt('created_at', nextMonth),
       ]);
 
+      if (reqId !== requestSeqRef.current) return;
       setReceived(recRes.count ?? 0);
-      setInProgress((progRes.count ?? 0) + (waitRes.count ?? 0));
+      setInProgress((progRes.count ?? 0) + (waitRes.count ?? 0) + (delayRes.count ?? 0) + (otherRes.count ?? 0));
       setCompleted(compRes.count ?? 0);
 
     } catch (err) {
-      console.error('Error fetching analytics data', err);
+      if (reqId === requestSeqRef.current) {
+        console.error('Error fetching analytics data', err);
+      }
     } finally {
-      setLoading(false);
+      if (reqId === requestSeqRef.current) {
+        setLoading(false);
+      }
     }
   }, [month]);
 
@@ -112,7 +123,7 @@ export default function AnalyticsScreen() {
         {/* DATE CONTROLS */}
         <View style={styles.dateRow}>
           <AppPressable style={styles.datePill} onPress={() => setMonthPicker(true)}>
-            <Text style={styles.datePillText}>{getMonthLabel(month)}</Text>
+            <Text style={styles.datePillText}>{formatMonthLabel(month)}</Text>
             <ChevronDown size={16} color={colors.textSecondary} style={{ marginLeft: spacing.sm }} />
           </AppPressable>
           <AppPressable style={styles.calendarBtn} onPress={() => setMonthPicker(true)}>
@@ -196,7 +207,7 @@ export default function AnalyticsScreen() {
             }}
           >
             <Text style={[styles.monthOptionText, month === m && { color: colors.primary, fontWeight: '700' }]}>
-              {getMonthLabel(m)}
+              {formatMonthLabel(m)}
             </Text>
           </AppPressable>
         ))}

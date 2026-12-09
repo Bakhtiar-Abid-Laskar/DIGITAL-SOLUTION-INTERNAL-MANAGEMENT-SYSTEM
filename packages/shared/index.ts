@@ -19,3 +19,5 @@ export * from './src/whatsappTemplates';
 export * from './src/technicianPerformance';
 export * from './src/inventoryStock';
 export * from './src/tokens';
+export * from './src/customerContact';
+export * from './src/jobFilters';

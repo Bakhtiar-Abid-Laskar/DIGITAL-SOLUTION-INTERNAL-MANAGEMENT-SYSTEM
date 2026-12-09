@@ -33,6 +33,7 @@ import {
   getTodayDateString,
   getStartOfTodayIST,
   MIN_RANKING_REVIEWS,
+  OPEN_JOB_STATUSES,
   selectTopTechnician,
   TechnicianPerformanceRow,
   TechnicianPerformanceSummary,
@@ -91,7 +92,7 @@ export default function OverviewScreen() {
         supabase
           .from('jobs')
           .select('*', { count: 'exact', head: true })
-          .not('status', 'in', '("Completed","Delivered","Cancelled")'),
+          .in('status', [...OPEN_JOB_STATUSES]),
         supabase
           .from('invoices')
           .select('grand_total')
@@ -113,7 +114,7 @@ export default function OverviewScreen() {
           .from('jobs')
           .select('*', { count: 'exact', head: true })
           .eq('priority', 'Urgent')
-          .not('status', 'in', '("Completed","Delivered","Cancelled")'),
+          .in('status', [...OPEN_JOB_STATUSES]),
         supabase
           .from('notifications')
           .select('id', { count: 'exact', head: true })

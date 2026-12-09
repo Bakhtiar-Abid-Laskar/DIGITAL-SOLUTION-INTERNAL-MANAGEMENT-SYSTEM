@@ -20,7 +20,19 @@ import {
   UserCheck,
   Wrench,
 } from "lucide-react";
-import { formatCurrency, formatInvoiceCode, Job, getDateIST, getAttendanceDateIST } from "@repairshop/shared";
+import {
+  formatCurrency,
+  formatInvoiceCode,
+  Job,
+  JOB_STATUSES,
+  OPEN_JOB_STATUSES,
+  getDateIST,
+  getAttendanceDateIST,
+  getISTDateKey,
+  getISTLastNDaysWindow,
+  matchesPhoneSearch,
+  useDebounceValue,
+} from "@repairshop/shared";
 import { supabase } from "@/lib/supabase";
 import { useAuth } from "@/context/AuthContext";
 import { useToast } from "@/components/common/ToastProvider";
@@ -43,7 +55,7 @@ const RevenueChart = dynamic(() => import("@/components/dashboard/RevenueChart")
   loading: () => <div className="h-[280px] w-full rounded-lg bg-admin-bg-subtle skeleton-pulse" />
 });
 
-const ACTIVE_JOB_STATUSES = ["Received", "In Progress", "Waiting for Materials"] as const;
+const ACTIVE_JOB_STATUSES = OPEN_JOB_STATUSES;
 const PIPELINE_STATUSES = ["Received", "In Progress", "Waiting for Materials", "Completed"] as const;
 const MAX_TECH_ACTIVE_JOBS = 5;
 
@@ -136,6 +148,7 @@ export default function OverviewPage() {
   const [error, setError] = useState<string | null>(null);
   const [returningId, setReturningId] = useState<string | null>(null);
   const [recentSearch, setRecentSearch] = useState("");
+  const debouncedRecentSearch = useDebounceValue(recentSearch, 200);
   const [recentStatus, setRecentStatus] = useState("All");
   const [recentTechnician, setRecentTechnician] = useState("All");
 
@@ -233,7 +246,7 @@ export default function OverviewPage() {
       const [jobsRes, techRes, invoicesRes, paymentsRes, inventoryRes, materialReturns] = await Promise.all([
         supabase
           .from("jobs")
-          .select("*, technician:users!jobs_technician_id_fkey(name), job_technicians(technician_id, technician:users!job_technicians_technician_id_fkey(name))")
+          .select("*, technician:users!jobs_technician_id_fkey(name), job_technicians(technician_id, removed_at, technician:users!job_technicians_technician_id_fkey(name))")
           .order("created_at", { ascending: false })
           .limit(250),
         supabase
@@ -373,7 +386,11 @@ export default function OverviewPage() {
     }));
 
     const technicianWorkload = data.technicians.map((technician) => {
-      const techJobs = activeJobs.filter((job) => job.technician_id === technician.id);
+      const techJobs = activeJobs.filter(
+        (job) =>
+          job.technician_id === technician.id ||
+          (job.job_technicians || []).some((jt) => jt.technician_id === technician.id && !jt.removed_at)
+      );
       const breakdown = techJobs.reduce((acc, job) => {
         acc[job.status] = (acc[job.status] || 0) + 1;
         return acc;
@@ -424,20 +441,21 @@ export default function OverviewPage() {
       })),
     ].slice(0, 10);
 
-    const trend = Array.from({ length: 7 }, (_, index) => {
-      const day = new Date();
-      day.setHours(0, 0, 0, 0);
-      day.setDate(day.getDate() - (6 - index));
-      const next = new Date(day);
-      next.setDate(day.getDate() + 1);
-      const revenue = paidInvoices
-        .filter((invoice) => new Date(invoice.created_at) >= day && new Date(invoice.created_at) < next)
-        .reduce((sum, invoice) => sum + numberValue(invoice.grand_total), 0);
-      return {
-        date: new Intl.DateTimeFormat("en-US", { month: "short", day: "numeric" }).format(day),
-        revenue,
-      };
-    });
+    const { dateKeys } = getISTLastNDaysWindow(7);
+    const revenueByDay = new Map<string, number>();
+    for (const invoice of paidInvoices) {
+      const key = getISTDateKey(invoice.created_at);
+      if (!key) continue;
+      revenueByDay.set(key, (revenueByDay.get(key) || 0) + numberValue(invoice.grand_total));
+    }
+    const trend = dateKeys.map((key) => ({
+      date: new Intl.DateTimeFormat("en-US", {
+        month: "short",
+        day: "numeric",
+        timeZone: "Asia/Kolkata",
+      }).format(new Date(`${key}T00:00:00.000+05:30`)),
+      revenue: revenueByDay.get(key) || 0,
+    }));
 
     const activity = [
       ...data.jobs.slice(0, 6).map((job) => ({
@@ -489,21 +507,29 @@ export default function OverviewPage() {
 
   const filteredRecentJobs = useMemo(() => {
     if (!data) return [];
-    const query = recentSearch.trim().toLowerCase();
+    const query = debouncedRecentSearch.trim().toLowerCase();
     return data.jobs
       .filter((job) => recentStatus === "All" || job.status === recentStatus)
-      .filter((job) => recentTechnician === "All" || job.technician_id === recentTechnician)
+      .filter(
+        (job) =>
+          recentTechnician === "All" ||
+          job.technician_id === recentTechnician ||
+          (job.job_technicians || []).some(
+            (jt) => jt.technician_id === recentTechnician && !jt.removed_at
+          )
+      )
       .filter((job) => {
         if (!query) return true;
         return (
           job.job_code.toLowerCase().includes(query) ||
           job.customer_name.toLowerCase().includes(query) ||
-          job.customer_contact.toLowerCase().includes(query) ||
+          matchesPhoneSearch(job.customer_contact, query) ||
+          (job.serial_number || '').toLowerCase().includes(query) ||
           (job.device_type || (job as any).device_type_id || '').toLowerCase().includes(query)
         );
       })
       .slice(0, 10);
-  }, [data, recentSearch, recentStatus, recentTechnician]);
+  }, [data, debouncedRecentSearch, recentStatus, recentTechnician]);
 
   const handleReturnMaterial = async (material: MaterialReturn) => {
     if (material.source !== "material_allotments") {
@@ -558,7 +584,9 @@ export default function OverviewPage() {
   const getTechLabel = (job: Job) => {
     const techNames = [
       job.technician?.name,
-      ...(job.job_technicians || []).map((jt: { technician?: { name?: string | null } | null }) => jt.technician?.name),
+      ...(job.job_technicians || [])
+        .filter((jt) => !jt.removed_at)
+        .map((jt: { technician?: { name?: string | null } | null }) => jt.technician?.name),
     ].filter((v): v is string => Boolean(v));
     const uniqueNames = Array.from(new Set(techNames));
     return uniqueNames.length > 0 ? uniqueNames.join(', ') : 'Unassigned';
@@ -807,9 +835,9 @@ export default function OverviewPage() {
               <Search className="absolute left-3 top-1/2 -translate-y-1/2 text-admin-text-muted" size={16} />
               <Input placeholder="Search jobs, customers, serials..." value={recentSearch} onChange={(event) => setRecentSearch(event.target.value)} className="pl-9 h-10 w-full" />
             </div>
-            <Select value={recentStatus} onChange={(event) => setRecentStatus(event.target.value)} className="h-10 w-full sm:w-40">
+            <Select value={recentStatus} onChange={(event) => setRecentStatus(event.target.value)} className="h-10 w-full sm:w-44">
               <option value="All">All Statuses</option>
-              {PIPELINE_STATUSES.map((status) => <option key={status} value={status}>{status}</option>)}
+              {JOB_STATUSES.map((status) => <option key={status} value={status}>{status}</option>)}
             </Select>
             <Select value={recentTechnician} onChange={(event) => setRecentTechnician(event.target.value)} className="h-10 w-full sm:w-44">
               <option value="All">All Technicians</option>

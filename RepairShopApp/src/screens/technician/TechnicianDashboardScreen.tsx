@@ -4,7 +4,7 @@ import { AppPressable } from '../../components/common/AppPressable';
 import { useFocusEffect, useNavigation } from '@react-navigation/native';
 
 import { supabase } from '../../lib/supabase';
-import { getTodayDateString, getStartOfTodayIST } from '@repairshop/shared';
+import { getTodayDateString, getStartOfTodayIST, OPEN_JOB_STATUSES } from '@repairshop/shared';
 import { useAuth } from '../../context/AuthContext';
 import { playNotificationSound } from '../../utils/playNotificationSound';
 import RoleDashboard, { QuickAction, StatCard } from '../../components/shared/RoleDashboard';
@@ -113,10 +113,10 @@ export default function TechnicianDashboardScreen() {
           .eq('recipient_user_id', user.id),
         supabase
           .from('jobs')
-          .select('*, job_technicians!inner(technician_id, removed_at)')
+          .select('*, customer:customers(id, name, phone, email, address), job_technicians!inner(technician_id, removed_at)')
           .eq('job_technicians.technician_id', user.id)
           .is('job_technicians.removed_at', null)
-          .neq('status', 'Completed')
+          .in('status', [...OPEN_JOB_STATUSES])
           .order('created_at', { ascending: false })
           .limit(20)
       ]);
@@ -151,7 +151,7 @@ export default function TechnicianDashboardScreen() {
             .eq('job_technicians.technician_id', user.id)
             .is('job_technicians.removed_at', null)
             .eq('priority', 'Urgent')
-            .neq('status', 'Completed'),
+            .in('status', [...OPEN_JOB_STATUSES]),
         ]);
         totalAssigned = totalRes.count ?? 0;
         inProgress = inProgressRes.count ?? 0;
@@ -302,6 +302,7 @@ export default function TechnicianDashboardScreen() {
                 <JobCard 
                   key={job.id} 
                   job={job} 
+                  isTechnicianView={true}
                   onPress={() => navigation.navigate('UpdateWork', { jobId: job.id })}
                 />
               ))

@@ -1,21 +1,38 @@
 "use client";
 
-import { useEffect, useState, useCallback } from "react";
+import { useEffect, useState, useCallback, useMemo } from "react";
 import { useAuth } from "@/context/AuthContext";
 import { supabase } from "@/lib/supabase";
 import { PageHeader } from "@/components/common/PageHeader";
 import { DataTable, DataTableColumn } from "@/components/common/DataTable";
+import { SearchFilterBar } from "@/components/common/SearchFilterBar";
+import { Tabs } from "@/components/common/Tabs";
+import { Pagination } from "@/components/common/Pagination";
 import { useToast } from "@/components/common/ToastProvider";
 import { Badge } from "@/components/common/Badge";
 import { EmptyState } from "@/components/common/EmptyState";
 import { CalendarX, Check, X, Lock } from "lucide-react";
 import { ConfirmationModal } from "@/components/common/ConfirmationModal";
 import { formatDate } from "@/utils/formatDate";
+import { sanitizeSearchTerm, useDebounceValue } from "@repairshop/shared";
+
+interface LeaveRecord {
+  id: string;
+  leave_date: string;
+  reason?: string | null;
+  status: 'pending' | 'approved' | 'rejected';
+  user?: { name?: string | null } | null;
+}
 
 export default function LeavesPage() {
   const { role, isLoading: authLoading } = useAuth();
   const [leaves, setLeaves] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
+  const [statusFilter, setStatusFilter] = useState<'all' | 'pending' | 'approved' | 'rejected'>('all');
+  const [searchQuery, setSearchQuery] = useState('');
+  const debouncedSearch = useDebounceValue(searchQuery, 300);
+  const [currentPage, setCurrentPage] = useState(1);
+  const PAGE_SIZE = 20;
   const { showToast } = useToast();
 
   const fetchLeaves = useCallback(async () => {
@@ -80,6 +97,35 @@ export default function LeavesPage() {
     });
   };
 
+  const typedLeaves = leaves as LeaveRecord[];
+  const statusCounts = useMemo(() => {
+    const counts = { all: typedLeaves.length, pending: 0, approved: 0, rejected: 0 };
+    typedLeaves.forEach((l) => {
+      if (l.status === 'pending') counts.pending++;
+      else if (l.status === 'approved') counts.approved++;
+      else if (l.status === 'rejected') counts.rejected++;
+    });
+    return counts;
+  }, [typedLeaves]);
+
+  const filteredLeaves = useMemo(() => {
+    const q = sanitizeSearchTerm(debouncedSearch).toLowerCase();
+    return typedLeaves.filter((leave) => {
+      if (statusFilter !== 'all' && leave.status !== statusFilter) return false;
+      if (!q) return true;
+      const empName = (leave.user?.name || '').toLowerCase();
+      const reason = (leave.reason || '').toLowerCase();
+      const dateStr = (leave.leave_date || '').toLowerCase();
+      return empName.includes(q) || reason.includes(q) || dateStr.includes(q);
+    });
+  }, [typedLeaves, statusFilter, debouncedSearch]);
+
+  const totalPages = Math.max(1, Math.ceil(filteredLeaves.length / PAGE_SIZE));
+  const paginatedLeaves = useMemo(() => {
+    const start = (currentPage - 1) * PAGE_SIZE;
+    return filteredLeaves.slice(start, start + PAGE_SIZE);
+  }, [filteredLeaves, currentPage]);
+
   if (authLoading) return <DataTable isLoading={true} skeletonRows={5} skeletonCols={5}>{null}</DataTable>;
 
   if (role !== 'admin') {
@@ -92,14 +138,6 @@ export default function LeavesPage() {
         />
       </div>
     );
-  }
-
-  interface LeaveRecord {
-    id: string;
-    leave_date: string;
-    reason?: string | null;
-    status: 'pending' | 'approved' | 'rejected';
-    user?: { name?: string | null } | null;
   }
 
   const leaveColumns: DataTableColumn<LeaveRecord>[] = [
@@ -176,6 +214,13 @@ export default function LeavesPage() {
     },
   ];
 
+  const leaveTabs = [
+    { id: 'all', label: `All (${statusCounts.all})` },
+    { id: 'pending', label: `Pending (${statusCounts.pending})` },
+    { id: 'approved', label: `Approved (${statusCounts.approved})` },
+    { id: 'rejected', label: `Rejected (${statusCounts.rejected})` },
+  ];
+
   return (
     <div className="space-y-5 w-full max-w-full min-w-0">
       <PageHeader 
@@ -183,8 +228,32 @@ export default function LeavesPage() {
         description="Manage and approve employee leave applications."
       />
 
+      <Tabs
+        items={leaveTabs}
+        activeId={statusFilter}
+        onChange={(id) => {
+          setStatusFilter(id as 'all' | 'pending' | 'approved' | 'rejected');
+          setCurrentPage(1);
+        }}
+      />
+
+      <SearchFilterBar
+        searchQuery={searchQuery}
+        onSearchChange={(val) => {
+          setSearchQuery(val);
+          setCurrentPage(1);
+        }}
+        searchPlaceholder="Search by employee name, reason, or date..."
+        showClearButton={Boolean(searchQuery || statusFilter !== 'all')}
+        onClearFilters={() => {
+          setSearchQuery('');
+          setStatusFilter('all');
+          setCurrentPage(1);
+        }}
+      />
+
       <DataTable<LeaveRecord>
-        data={leaves as LeaveRecord[]}
+        data={paginatedLeaves}
         columns={leaveColumns}
         keyExtractor={(leave) => leave.id}
         isLoading={loading}
@@ -194,9 +263,22 @@ export default function LeavesPage() {
           <EmptyState
             icon={<CalendarX size={40} className="text-admin-text-muted" />}
             heading="No leave requests"
-            subtext="There are currently no leave requests to manage."
+            subtext={
+              searchQuery || statusFilter !== 'all'
+                ? "No leave requests match your current filters."
+                : "There are currently no leave requests to manage."
+            }
             asCard={false}
           />
+        }
+        footer={
+          filteredLeaves.length > PAGE_SIZE ? (
+            <Pagination
+              currentPage={currentPage}
+              totalPages={totalPages}
+              onPageChange={setCurrentPage}
+            />
+          ) : undefined
         }
         renderMobileCard={(leave) => (
           <div className="space-y-2 min-w-0">

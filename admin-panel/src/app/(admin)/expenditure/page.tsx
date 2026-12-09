@@ -1,6 +1,7 @@
 'use client';
 
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect, useCallback, useRef } from 'react';
+import { getISTMonthRangeUTC, sanitizeSearchTerm, useDebounceValue } from '@repairshop/shared';
 import { useAuth } from '@/context/AuthContext';
 import { supabase } from '@/lib/supabase';
 import { Payment, PaymentType } from '@/types/salary';
@@ -33,24 +34,28 @@ export default function ExpenditurePage() {
   const [month, setMonth] = useState(getCurrentMonth);
   const [typeFilter, setTypeFilter] = useState<PaymentType | 'all'>('all');
   const [search, setSearch] = useState('');
+  const debouncedSearch = useDebounceValue(search, 300);
   const [refreshKey, setRefreshKey] = useState(0);
   const [exporting, setExporting] = useState(false);
+  const requestSeqRef = useRef(0);
   const { showToast } = useToast();
 
   const fetchPayments = useCallback(async () => {
-    setLoading(true);
-    const start = `${month}-01`;
-    const [y, m] = month.split('-').map(Number);
-    const nextMonth = m === 12
-      ? `${y + 1}-01-01`
-      : `${y}-${String(m + 1).padStart(2, '0')}-01`;
+    const reqId = ++requestSeqRef.current;
+    const monthRange = getISTMonthRangeUTC(month);
+    if (!monthRange.isValid || !monthRange.startUtcIso || !monthRange.endExclusiveUtcIso) {
+      setPayments([]);
+      setLoading(false);
+      return;
+    }
 
+    setLoading(true);
     let query = supabase
       .from('payments')
       .select('*')
       .in('type', ['materials_purchase', 'daily_expenditure', 'office_development', 'staff_salary'])
-      .gte('created_at', start + 'T00:00:00.000Z')
-      .lt('created_at', nextMonth + 'T00:00:00.000Z')
+      .gte('created_at', monthRange.startUtcIso)
+      .lt('created_at', monthRange.endExclusiveUtcIso)
       .order('created_at', { ascending: false });
 
     if (typeFilter !== 'all') {
@@ -59,13 +64,16 @@ export default function ExpenditurePage() {
 
     try {
       const { data, error } = await query;
+      if (reqId !== requestSeqRef.current) return;
       if (error) {
         showToast('Failed to fetch expenditure records', 'error');
       } else {
         setPayments(data || []);
       }
     } finally {
-      setLoading(false);
+      if (reqId === requestSeqRef.current) {
+        setLoading(false);
+      }
     }
   }, [month, typeFilter, refreshKey, showToast]);
 
@@ -87,8 +95,16 @@ export default function ExpenditurePage() {
     );
   }
 
-  const filtered = search.trim()
-    ? payments.filter(p => p.description?.toLowerCase().includes(search.toLowerCase()))
+  const searchLower = sanitizeSearchTerm(debouncedSearch).toLowerCase();
+  const filtered = searchLower
+    ? payments.filter(p => {
+        const typeLabel = EXPENDITURE_TYPES.find(t => t.value === p.type)?.label.toLowerCase() || '';
+        return (
+          (p.description || '').toLowerCase().includes(searchLower) ||
+          typeLabel.includes(searchLower) ||
+          String(p.amount).includes(searchLower)
+        );
+      })
     : payments;
 
   const handleExportXLSX = async () => {

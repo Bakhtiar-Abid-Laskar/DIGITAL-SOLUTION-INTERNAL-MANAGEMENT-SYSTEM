@@ -2,7 +2,7 @@ import React, { useState, useCallback } from 'react';
 import { View, Text, StyleSheet, FlatList, RefreshControl, Modal, TextInput } from 'react-native';
 import { AppPressable } from '../../components/common/AppPressable';
 import { useNavigation, useFocusEffect, useRoute } from '@react-navigation/native';
-import { Package, ArrowRight, Info, AlertCircle, CheckCircle } from 'lucide-react-native';
+import { Package, ArrowRight, Info, AlertCircle, CheckCircle, Lock } from 'lucide-react-native';
 import { supabase } from '../../lib/supabase';
 import { useAuth } from '../../context/AuthContext';
 import { colors, radius, spacing, typography } from '../../tokens';
@@ -14,7 +14,8 @@ import ErrorState from '../../components/common/ErrorState';
 import { SkeletonList } from '../../components/common/SkeletonCard';
 import EmptyState from '../../components/common/EmptyState';
 import { mapErrorToUserMessage } from '../../utils/errorMessages';
-import { formatCurrency } from '@repairshop/shared';
+import { formatCurrency, isJobLockedForRole, getTechnicianJobLockMessage } from '@repairshop/shared';
+import { assertJobUnlockedForActor, isJobLockedError } from '../../utils/jobLockGuard';
 
 interface Allotment {
   id: string;
@@ -32,11 +33,12 @@ export default function AllottedMaterialsScreen() {
   const jobId = route.params?.jobId;
   const bottomPadding = useBottomInsetPadding('nav');
   
-  const { user } = useAuth();
+  const { user, role } = useAuth();
   
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [allotments, setAllotments] = useState<Allotment[]>([]);
+  const [jobStatus, setJobStatus] = useState<string | null>(null);
   const [refreshing, setRefreshing] = useState(false);
   const [selectedAllotment, setSelectedAllotment] = useState<Allotment | null>(null);
   const [useQty, setUseQty] = useState('');
@@ -74,6 +76,17 @@ export default function AllottedMaterialsScreen() {
       const { data, error: fetchError } = await query;
       if (fetchError) throw fetchError;
 
+      if (jobId) {
+        const { data: jobRow } = await supabase
+          .from('jobs')
+          .select('status')
+          .eq('id', jobId)
+          .maybeSingle();
+        setJobStatus(jobRow?.status ?? null);
+      } else {
+        setJobStatus(null);
+      }
+
       setAllotments((data || []).map((item: any) => ({
         id: item.id,
         inventory_id: item.inventory_id,
@@ -107,6 +120,7 @@ export default function AllottedMaterialsScreen() {
 
     try {
       setIsUsing(true);
+      await assertJobUnlockedForActor(jobId, role);
       const { error } = await supabase.rpc('use_material_allotment', {
         p_allotment_id: selectedAllotment.id,
         p_job_id: jobId,
@@ -119,10 +133,16 @@ export default function AllottedMaterialsScreen() {
       navigation.goBack(); // Return to job details
     } catch (err: any) {
       alert(mapErrorToUserMessage(err));
+      if (isJobLockedError(err)) {
+        setSelectedAllotment(null);
+        await fetchAllotments(true);
+      }
     } finally {
       setIsUsing(false);
     }
   };
+
+  const isTargetJobLocked = Boolean(jobId && isJobLockedForRole(role, jobStatus));
 
   const renderItem = ({ item }: { item: Allotment }) => (
     <View style={styles.card}>
@@ -140,7 +160,7 @@ export default function AllottedMaterialsScreen() {
           <Text style={styles.qtyText}>{item.quantity} {item.unit}</Text>
         </View>
       </View>
-      {jobId && (
+      {jobId && !isTargetJobLocked && (
         <AppPressable 
           style={styles.useBtn} 
           onPress={() => {
@@ -160,10 +180,15 @@ export default function AllottedMaterialsScreen() {
       <Header title="My Allotted Materials" showBack />
       
       <View style={styles.infoBanner}>
-        <Info size={18} color={colors.primary} style={{ marginTop: 2 }} />
+        {isTargetJobLocked ? (
+          <Lock size={18} color={colors.textSecondary} style={{ marginTop: 2 }} />
+        ) : (
+          <Info size={18} color={colors.primary} style={{ marginTop: 2 }} />
+        )}
         <Text style={styles.infoText}>
-          These are materials you have checked out but haven't consumed on jobs. 
-          You can use these directly when logging materials on future jobs.
+          {isTargetJobLocked
+            ? getTechnicianJobLockMessage(jobStatus)
+            : "These are materials you have checked out but haven't consumed on jobs. You can use these directly when logging materials on future jobs."}
         </Text>
       </View>
 

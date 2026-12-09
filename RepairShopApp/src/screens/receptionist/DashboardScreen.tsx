@@ -3,7 +3,7 @@ import { View, StyleSheet, Text, ScrollView } from 'react-native';
 import { AppPressable } from '../../components/common/AppPressable';
 import { useFocusEffect, useNavigation } from '@react-navigation/native';
 import { supabase } from '../../lib/supabase';
-import { getTodayDateString, getStartOfTodayIST } from '@repairshop/shared';
+import { getTodayDateString, getStartOfTodayIST, OPEN_JOB_STATUSES } from '@repairshop/shared';
 import { useAuth } from '../../context/AuthContext';
 import RoleDashboard, { QuickAction, StatCard } from '../../components/shared/RoleDashboard';
 import { PlusSquare, ClipboardList, Users, Bell, LogOut, User, CheckCircle2, AlertTriangle, Activity, Menu, Receipt, BarChart3, Package, MessageCircle, Mail, CreditCard } from 'lucide-react-native';
@@ -78,7 +78,7 @@ export default function DashboardScreen() {
         supabase.from('jobs').select('id', { count: 'exact', head: true }).eq('status', 'Received'),
         supabase.from('jobs').select('id', { count: 'exact', head: true }).eq('status', 'In Progress'),
         supabase.from('jobs').select('id', { count: 'exact', head: true }).eq('status', 'Completed').gte('completed_at', startOfToday),
-        supabase.from('jobs').select('id', { count: 'exact', head: true }).eq('priority', 'Urgent').neq('status', 'Completed'),
+        supabase.from('jobs').select('id', { count: 'exact', head: true }).eq('priority', 'Urgent').in('status', [...OPEN_JOB_STATUSES]),
         supabase.from('notifications').select('id', { count: 'exact', head: true }).eq('recipient_user_id', user?.id),
       ]);
 

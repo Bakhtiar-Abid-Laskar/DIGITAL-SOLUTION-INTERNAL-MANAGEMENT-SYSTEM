@@ -1,10 +1,12 @@
 import React, { useState, useCallback, useMemo } from 'react';
 import { View, Text, StyleSheet, TextInput, FlatList, RefreshControl } from 'react-native';
 import { useNavigation, useRoute, useFocusEffect } from '@react-navigation/native';
-import { Search, Package } from 'lucide-react-native';
+import { Search, Package, X } from 'lucide-react-native';
+import { useDebounceValue } from '@repairshop/shared';
 import { supabase } from '../../lib/supabase';
 import { useAuth } from '../../context/AuthContext';
 import AppHeader from '../../components/common/AppHeader';
+import { AppPressable } from '../../components/common/AppPressable';
 import { SkeletonList } from '../../components/common/SkeletonCard';
 import ErrorState from '../../components/common/ErrorState';
 import EmptyState from '../../components/common/EmptyState';
@@ -31,6 +33,7 @@ export default function AllottedMaterialsScreen({ mode: propMode }: AllottedMate
   const [error, setError] = useState<string | null>(null);
   const [allotments, setAllotments] = useState<AllottedMaterialRecord[]>([]);
   const [searchQuery, setSearchQuery] = useState('');
+  const debouncedSearchQuery = useDebounceValue(searchQuery, 300);
   const [returningId, setReturningId] = useState<string | null>(null);
 
   const fetchAllotments = useCallback(async (isRefresh = false) => {
@@ -105,7 +108,7 @@ export default function AllottedMaterialsScreen({ mode: propMode }: AllottedMate
       fetchAllotments();
 
       const channel = supabase
-        .channel('mobile_allotted_materials_realtime')
+        .channel(`mobile_allotted_materials_${user?.id || 'all'}`)
         .on(
           'postgres_changes',
           { event: '*', schema: 'public', table: 'material_allotments' },
@@ -169,15 +172,15 @@ export default function AllottedMaterialsScreen({ mode: propMode }: AllottedMate
   }, [showToast]);
 
   const filteredAllotments = useMemo(() => {
-    if (!searchQuery.trim()) return allotments;
-    const q = searchQuery.toLowerCase().trim();
+    const q = debouncedSearchQuery.toLowerCase().trim();
+    if (!q) return allotments;
     return allotments.filter((item) =>
       item.material_name.toLowerCase().includes(q) ||
       (item.technician_name && item.technician_name.toLowerCase().includes(q)) ||
       (item.job_code && item.job_code.toLowerCase().includes(q)) ||
       (item.customer_name && item.customer_name.toLowerCase().includes(q))
     );
-  }, [allotments, searchQuery]);
+  }, [allotments, debouncedSearchQuery]);
 
   const totalHeldUnits = useMemo(() => {
     return allotments.reduce((sum, item) => sum + item.quantity, 0);
@@ -200,8 +203,18 @@ export default function AllottedMaterialsScreen({ mode: propMode }: AllottedMate
             placeholderTextColor={colors.textMuted}
             value={searchQuery}
             onChangeText={setSearchQuery}
-            clearButtonMode="while-editing"
+            returnKeyType="search"
           />
+          {searchQuery.length > 0 && (
+            <AppPressable
+              style={styles.clearSearchBtn}
+              onPress={() => setSearchQuery('')}
+              accessibilityRole="button"
+              accessibilityLabel="Clear search"
+            >
+              <X size={16} color={colors.textMuted} />
+            </AppPressable>
+          )}
         </View>
 
         {/* List Content */}
@@ -213,6 +226,8 @@ export default function AllottedMaterialsScreen({ mode: propMode }: AllottedMate
           <FlatList
             data={filteredAllotments}
             keyExtractor={(item) => item.id}
+            extraData={debouncedSearchQuery}
+            keyboardShouldPersistTaps="handled"
             contentContainerStyle={styles.listContent}
             showsVerticalScrollIndicator={false}
             refreshControl={
@@ -290,6 +305,13 @@ const styles = StyleSheet.create({
     height: '100%',
     color: colors.textPrimary,
     ...typography.body,
+  },
+  clearSearchBtn: {
+    minWidth: 44,
+    minHeight: 44,
+    justifyContent: 'center',
+    alignItems: 'center',
+    marginRight: -spacing.xs,
   },
   listContent: {
     paddingBottom: spacing.xxl,

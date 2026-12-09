@@ -1,10 +1,10 @@
-import React, { useState, useCallback, useMemo } from 'react';
+import React, { useState, useCallback, useMemo, useRef } from 'react';
 import { View, Text, StyleSheet, FlatList, RefreshControl, TextInput, KeyboardAvoidingView, Platform, ScrollView } from 'react-native';
 import { AppPressable } from '../../components/common/AppPressable';
 import { useFocusEffect } from '@react-navigation/native';
 import { TrendingDown, Plus, ChevronDown, ChevronRight, Check } from 'lucide-react-native';
 import { supabase } from '../../lib/supabase';
-import { formatCurrency } from '@repairshop/shared';
+import { formatCurrency, formatDate, formatMonthLabel, getCurrentMonth, getISTMonthRangeUTC } from '@repairshop/shared';
 import AppHeader from '../../components/common/AppHeader';
 import BottomSheet from '../../components/common/BottomSheet';
 import Button from '../../components/common/Button';
@@ -45,31 +45,15 @@ const EXPENDITURE_TYPES: Array<{ value: PaymentType; label: string }> = [
   { value: 'office_development', label: 'Office Development' },
 ];
 
-function getDefaultMonth(): string {
-  const now = new Date();
-  return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
-}
-
-function getMonthLabel(ym: string): string {
-  const [year, month] = ym.split('-');
-  const date = new Date(Number(year), Number(month) - 1, 1);
-  return date.toLocaleDateString(undefined, { month: 'long', year: 'numeric' });
-}
-
 function generateMonthOptions(): string[] {
   const months: string[] = [];
-  const now = new Date();
+  const [curY, curM] = getCurrentMonth().split('-').map(Number);
   for (let i = 0; i < 12; i++) {
-    const d = new Date(now.getFullYear(), now.getMonth() - i, 1);
-    months.push(`${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`);
+    const d = new Date(Date.UTC(curY, curM - 1 - i, 1));
+    months.push(`${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, '0')}`);
   }
   return months;
 }
-
-const formatDate = (iso: string) => {
-  const d = new Date(iso);
-  return d.toLocaleDateString(undefined, { day: '2-digit', month: 'short', year: 'numeric' });
-};
 
 const ExpenditureRow = React.memo(function ExpenditureRow({ item }: { item: Payment }) {
   const typeColor = TYPE_COLORS[item.type] ?? { bg: colors.backgroundAlt, fg: colors.textSecondary };
@@ -103,9 +87,10 @@ export default function ExpenditureScreen() {
     <ExpenditureRow item={item} />
   ), []);
 
-  const [month, setMonth] = useState(() => getDefaultMonth());
+  const [month, setMonth] = useState(() => getCurrentMonth());
   const [monthPicker, setMonthPicker] = useState(false);
   const monthOptions = useMemo(() => generateMonthOptions(), []);
+  const requestSeqRef = useRef(0);
 
   const [selectedCategory, setSelectedCategory] = useState<CategoryFilter>('all');
   const [categorySheetVisible, setCategorySheetVisible] = useState(false);
@@ -123,12 +108,14 @@ export default function ExpenditureScreen() {
   const [saving, setSaving] = useState(false);
 
   const fetchPayments = async () => {
+    const reqId = ++requestSeqRef.current;
     try {
-      const [y, m] = month.split('-').map(Number);
-      const start = `${month}-01T00:00:00.000Z`;
-      const nextMonth = m === 12
-        ? `${y + 1}-01-01T00:00:00.000Z`
-        : `${y}-${String(m + 1).padStart(2, '0')}-01T00:00:00.000Z`;
+      const range = getISTMonthRangeUTC(month);
+      if (!range.isValid || !range.startUtcIso || !range.endExclusiveUtcIso) {
+        return;
+      }
+      const start = range.startUtcIso;
+      const nextMonth = range.endExclusiveUtcIso;
 
       const { data, error } = await supabase
         .from('payments')
@@ -138,13 +125,18 @@ export default function ExpenditureScreen() {
         .lt('created_at', nextMonth)
         .order('created_at', { ascending: false });
 
+      if (reqId !== requestSeqRef.current) return;
       if (error) throw error;
       setPayments((data || []) as Payment[]);
     } catch (err) {
-      console.error('Failed to fetch payments:', err);
+      if (reqId === requestSeqRef.current) {
+        console.error('Failed to fetch payments:', err);
+      }
     } finally {
-      setLoading(false);
-      setRefreshing(false);
+      if (reqId === requestSeqRef.current) {
+        setLoading(false);
+        setRefreshing(false);
+      }
     }
   };
 
@@ -241,7 +233,7 @@ export default function ExpenditureScreen() {
             <View style={styles.monthRow}>
               <Text style={styles.sectionLabel}>Month</Text>
               <AppPressable style={styles.monthPill} onPress={() => setMonthPicker(true)}>
-                <Text style={styles.monthPillText}>{getMonthLabel(month)}</Text>
+                <Text style={styles.monthPillText}>{formatMonthLabel(month)}</Text>
                 <ChevronDown size={16} color={colors.textSecondary} style={{ marginLeft: spacing.sm }} />
               </AppPressable>
             </View>
@@ -311,7 +303,7 @@ export default function ExpenditureScreen() {
             <EmptyState
               icon={<TrendingDown size={44} color={colors.textMuted} strokeWidth={1.5} />}
               heading="No expenditures"
-              subtext={selectedCategory === 'all' ? `No entries recorded for ${getMonthLabel(month)}.` : `No ${TYPE_LABELS[selectedCategory]} entries recorded for ${getMonthLabel(month)}.`}
+              subtext={selectedCategory === 'all' ? `No entries recorded for ${formatMonthLabel(month)}.` : `No ${TYPE_LABELS[selectedCategory]} entries recorded for ${formatMonthLabel(month)}.`}
             />
           ) : null
         }
@@ -328,7 +320,7 @@ export default function ExpenditureScreen() {
             onPress={() => { setMonth(m); setMonthPicker(false); }}
           >
             <Text style={[styles.monthOptionText, month === m && { color: colors.primary, fontWeight: '700' }]}>
-              {getMonthLabel(m)}
+              {formatMonthLabel(m)}
             </Text>
           </AppPressable>
         ))}
@@ -338,7 +330,7 @@ export default function ExpenditureScreen() {
       <BottomSheet visible={categorySheetVisible} onClose={() => setCategorySheetVisible(false)}>
         <Text style={{ ...typography.h2, marginBottom: spacing.xs }}>Expenditure by Category</Text>
         <Text style={{ ...typography.caption, color: colors.textSecondary, marginBottom: spacing.lg }}>
-          Select a category to filter entries for {getMonthLabel(month)}.
+          Select a category to filter entries for {formatMonthLabel(month)}.
         </Text>
 
         {(['all', 'daily_expenditure', 'office_development', 'materials_purchase', 'staff_salary'] as CategoryFilter[]).map(cat => {

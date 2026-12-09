@@ -21,9 +21,15 @@ import { ArrivalSelfieBanner } from '../../components/work/ArrivalSelfieBanner';
 import { MaterialUsageModal } from '../../components/work/MaterialUsageModal';
 import { colors, radius, spacing, shadow, typography } from '../../tokens';
 import { useToast } from '../../context/ToastContext';
-import { formatCurrency, canCompleteJobMaterials } from '@repairshop/shared';
-import { Plus, ChevronDown, Package, Tag, CheckCircle2, AlertTriangle, Wrench } from 'lucide-react-native';
+import {
+  formatCurrency,
+  canCompleteJobMaterials,
+  isJobLockedForRole,
+  getTechnicianJobLockMessage,
+} from '@repairshop/shared';
+import { Plus, ChevronDown, Package, Tag, CheckCircle2, AlertTriangle, Wrench, Lock } from 'lucide-react-native';
 import { mapErrorToUserMessage } from '../../utils/errorMessages';
+import { assertJobUnlockedForActor, isJobLockedError } from '../../utils/jobLockGuard';
 
 const ALL_STATUS_OPTIONS: JobStatus[] = [
   'In Progress',
@@ -152,7 +158,7 @@ export default function UpdateWorkScreen() {
       
       const { data: jobData, error: jobError } = await supabase
         .from('jobs')
-        .select('*')
+        .select('*, customer:customers(id, name, phone, email, address)')
         .eq('id', jobId)
         .single();
 
@@ -232,7 +238,7 @@ export default function UpdateWorkScreen() {
 
         if (!hasArrivalSelfie) {
           isArrivalRequired = true;
-        } else if (!hasDepartureSelfie && jobData.status !== 'Completed') {
+        } else if (!hasDepartureSelfie && !isJobLockedForRole(role, jobData.status)) {
           isCompletionRequired = true;
         }
       }
@@ -253,7 +259,7 @@ export default function UpdateWorkScreen() {
         !isCompletionRequired &&
         !jobData.onsite_pin_verified_at &&
         !jobData.onsite_pin_override_at &&
-        jobData.status !== 'Completed'
+        !isJobLockedForRole(role, jobData.status)
       ) {
         const { data: pinStatus } = await supabase.functions.invoke('onsite-completion-pin', {
           body: { action: 'status', jobId },
@@ -275,8 +281,8 @@ export default function UpdateWorkScreen() {
 
       if (matsData) setState({ materials: matsData });
 
-      // If arrival check-in is required, automatically route technician to OnsiteVisitScreen
-      if (isArrivalRequired) {
+      // If arrival check-in is required on an unlocked job, route technician to OnsiteVisitScreen
+      if (isArrivalRequired && !isJobLockedForRole(role, jobData.status)) {
         navigation.replace('OnsiteVisit', { jobId });
         return;
       }
@@ -330,6 +336,14 @@ export default function UpdateWorkScreen() {
   };
 
   const handleAssignServiceType = async () => {
+    if (isJobLockedForRole(role, job?.status)) {
+      showToast({
+        title: 'Job Locked',
+        message: getTechnicianJobLockMessage(job?.status),
+        type: 'error',
+      });
+      return;
+    }
     if (!selectedCatalogId) {
       showToast({
         title: 'Select Service Type',
@@ -340,6 +354,7 @@ export default function UpdateWorkScreen() {
     }
     setState({ savingServiceType: true });
     try {
+      await assertJobUnlockedForActor(jobId, role);
       const { error: rpcError } = await supabase.rpc('set_job_service_type', {
         p_job_id: jobId,
         p_job_type_ref_id: selectedCatalogId,
@@ -354,16 +369,27 @@ export default function UpdateWorkScreen() {
       await fetchJobData();
     } catch (err: any) {
       showToast({
-        title: 'Assignment Failed',
+        title: isJobLockedError(err) ? 'Job Locked' : 'Assignment Failed',
         message: mapErrorToUserMessage(err),
         type: 'error',
       });
+      if (isJobLockedError(err)) {
+        await fetchJobData();
+      }
     } finally {
       setState({ savingServiceType: false });
     }
   };
 
-  const handleOpenAddMaterial = () => {
+  const handleOpenAddMaterial = async () => {
+    if (isJobLockedForRole(role, job?.status)) {
+      showToast({
+        title: 'Job Locked',
+        message: getTechnicianJobLockMessage(job?.status),
+        type: 'error',
+      });
+      return;
+    }
     if (!job?.job_type_ref_id) {
       showToast({
         title: 'Diagnosis Required',
@@ -372,13 +398,26 @@ export default function UpdateWorkScreen() {
       });
       return;
     }
-    setState({ showMaterialModal: true });
+    try {
+      await assertJobUnlockedForActor(jobId, role);
+      setState({ showMaterialModal: true });
+    } catch (err: any) {
+      showToast({
+        title: 'Job Locked',
+        message: mapErrorToUserMessage(err),
+        type: 'error',
+      });
+      if (isJobLockedError(err)) {
+        await fetchJobData();
+      }
+    }
   };
 
   const finalizeUpdate = async () => {
     if (!job) return;
     try {
       setState({ updating: true });
+      await assertJobUnlockedForActor(jobId, role);
 
       const unconfirmed = materials.filter((m: any) => m.checkout_status === 'checked_out');
 
@@ -418,7 +457,15 @@ export default function UpdateWorkScreen() {
       showToast({ title: 'Success', message: 'Job updated successfully.', type: 'success' });
       await fetchJobData();
     } catch (err: any) {
-      showToast({ title: 'Update Failed', message: mapErrorToUserMessage(err), type: 'error' });
+      showToast({
+        title: isJobLockedError(err) ? 'Job Locked' : 'Update Failed',
+        message: mapErrorToUserMessage(err),
+        type: 'error',
+      });
+      if (isJobLockedError(err)) {
+        setState({ confirmingMaterialsVisible: false });
+        await fetchJobData();
+      }
     } finally {
       setState({ updating: false });
     }
@@ -445,8 +492,13 @@ export default function UpdateWorkScreen() {
 
   const handleSendCompletionPin = async () => {
     if (!job || pinSending || pinCooldown > 0) return;
+    if (isJobLockedForRole(role, job.status)) {
+      showToast({ title: 'Job Locked', message: getTechnicianJobLockMessage(job.status), type: 'error' });
+      return;
+    }
     setState({ pinSending: true, pinError: null });
     try {
+      await assertJobUnlockedForActor(jobId, role);
       const actionName = pinExpiresAt ? 'resend' : 'generate_and_send';
       const { data, error } = await supabase.functions.invoke('onsite-completion-pin', {
         body: { action: actionName, jobId },
@@ -502,6 +554,7 @@ export default function UpdateWorkScreen() {
     }
     setState({ pinVerifying: true, pinError: null });
     try {
+      await assertJobUnlockedForActor(jobId, role);
       const { data, error } = await supabase.functions.invoke('onsite-completion-pin', {
         body: { action: 'verify', jobId, pin: cleanPin },
       });
@@ -537,6 +590,14 @@ export default function UpdateWorkScreen() {
 
   const handleUpdate = async () => {
     if (!job) return;
+    if (isJobLockedForRole(role, job.status)) {
+      showToast({
+        title: 'Job Locked',
+        message: getTechnicianJobLockMessage(job.status),
+        type: 'error',
+      });
+      return;
+    }
     if (!job.job_type_ref_id) {
       showToast({
         title: 'Diagnosis Required',
@@ -588,7 +649,7 @@ export default function UpdateWorkScreen() {
   if (loading) return <View style={styles.container}><SkeletonList count={4} /></View>;
   if (error || !job) return <View style={styles.container}><ErrorState message={error || 'Failed to load'} onRetry={fetchJobData} /></View>;
 
-  if (arrivalRequired) {
+  if (arrivalRequired && !isJobLockedForRole(role, job.status)) {
     return (
       <KeyboardAvoidingView style={styles.container} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
         <JobDetailShell job={job}>
@@ -598,7 +659,7 @@ export default function UpdateWorkScreen() {
     );
   }
 
-  const isCompleted = job.status === 'Completed';
+  const isJobLocked = isJobLockedForRole(role, job.status);
   const hasServiceType = !!job.job_type_ref_id;
   const isOnsite = job.job_type === 'Onsite';
   const isOnsitePinVerified = !isOnsite || Boolean(job.onsite_pin_verified_at || job.onsite_pin_override_at);
@@ -618,6 +679,13 @@ export default function UpdateWorkScreen() {
   return (
     <KeyboardAvoidingView style={styles.container} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
       <JobDetailShell job={job}>
+
+        {isJobLocked && (
+          <View style={styles.lockBanner} accessibilityRole="text">
+            <Lock size={16} color={colors.textSecondary} />
+            <Text style={styles.lockBannerText}>{getTechnicianJobLockMessage(job.status)}</Text>
+          </View>
+        )}
 
         {/* JOB LOCATION TYPE (Read-only for technicians; managed by reception/admin) */}
         <SectionLabel title="JOB LOCATION" />
@@ -648,8 +716,12 @@ export default function UpdateWorkScreen() {
             )
           }
         />
-        <View style={[styles.card, !hasServiceType && styles.cardHighlight]}>
-          {!hasServiceType ? (
+        <View style={[styles.card, !hasServiceType && !isJobLocked && styles.cardHighlight]}>
+          {!hasServiceType && isJobLocked ? (
+            <Text style={styles.diagnosisHelperText}>
+              No service / repair type was recorded before this job became {job.status}.
+            </Text>
+          ) : !hasServiceType ? (
             <View style={{ gap: spacing.md }}>
               <Text style={styles.diagnosisHelperText}>
                 Diagnose the device and assign the Service / Repair Type to establish baseline labor and customer pricing.
@@ -698,7 +770,7 @@ export default function UpdateWorkScreen() {
         {/* MATERIALS */}
         <SectionLabel
           title="MATERIALS / PARTS USED"
-          rightElement={!isCompleted ? (
+          rightElement={!isJobLocked ? (
             <AppPressable style={styles.addBtnChip} onPress={handleOpenAddMaterial}
               accessibilityRole="button" accessibilityLabel="Add Material">
               <Plus size={14} color={colors.textInverse} style={{ marginRight: 4 }} />
@@ -709,10 +781,10 @@ export default function UpdateWorkScreen() {
         <View style={styles.card}>
           {materials.length === 0 ? (
             <EmptyState icon={Package} message="No materials added yet"
-              subMessage={!isCompleted ? 'Tap Add Item above to log parts or materials' : undefined} compact />
+              subMessage={!isJobLocked ? 'Tap Add Item above to log parts or materials' : undefined} compact />
           ) : (
             <>
-              <MaterialList materials={materials} onDelete={role === 'admin' ? confirmDeleteMaterial : undefined} canEdit={!isCompleted} hidePricing />
+              <MaterialList materials={materials} onDelete={role === 'admin' && !isJobLocked ? confirmDeleteMaterial : undefined} canEdit={!isJobLocked} hidePricing />
             </>
           )}
         </View>
@@ -725,19 +797,19 @@ export default function UpdateWorkScreen() {
             placeholder="Type your work notes here…"
             placeholderTextColor={colors.textMuted}
             multiline value={notes} onChangeText={(v) => setState({ notes: v })}
-            editable={!isCompleted}
+            editable={!isJobLocked}
             onFocus={() => setState({ notesFocused: true })}
             onBlur={() => setState({ notesFocused: false })}
           />
         </View>
 
         {/* COMPLETION SELFIE GATE */}
-        {completionSelfieRequired && !isCompleted && (
+        {completionSelfieRequired && !isJobLocked && (
           <CompletionSelfieBanner onNavigate={() => navigation.navigate('OnsiteVisit', { jobId })} />
         )}
 
         {/* STEP 4: CUSTOMER 6-DIGIT COMPLETION PIN GATE (ONSITE ONLY AFTER COMPLETION SELFIE) */}
-        {isOnsite && !completionSelfieRequired && (
+        {isOnsite && !completionSelfieRequired && (!isJobLocked || isOnsitePinVerified) && (
           <>
             <SectionLabel title="CUSTOMER COMPLETION PIN" />
             <View
@@ -836,21 +908,21 @@ export default function UpdateWorkScreen() {
         <SectionLabel title="STATUS" />
         <View style={styles.card}>
           <AppPressable
-            style={[styles.statusDropdown, isCompleted && styles.dropdownDisabled]}
-            onPress={() => !isCompleted && setState({ statusSelectorVisible: true })}
-            disabled={isCompleted}
+            style={[styles.statusDropdown, isJobLocked && styles.dropdownDisabled]}
+            onPress={() => !isJobLocked && setState({ statusSelectorVisible: true })}
+            disabled={isJobLocked}
             accessibilityRole="button" accessibilityLabel="Change Status"
           >
             <View style={{ flexDirection: 'row', alignItems: 'center', gap: spacing.md }}>
               <StatusBadge status={selectedStatus} />
-              {!isCompleted && <Text style={styles.statusHint}>Tap to change</Text>}
+              {!isJobLocked && <Text style={styles.statusHint}>Tap to change</Text>}
             </View>
-            {!isCompleted && <ChevronDown size={20} color={colors.textSecondary} />}
+            {!isJobLocked ? <ChevronDown size={20} color={colors.textSecondary} /> : <Lock size={16} color={colors.textMuted} />}
           </AppPressable>
         </View>
 
         {/* UPDATE BUTTON */}
-        {!isCompleted && (
+        {!isJobLocked && (
           <View style={styles.footerWrap}>
             <Button label="Update & Notify" onPress={handleUpdate} loading={updating} disabled={updating} variant="primary" style={styles.primaryBtn} />
           </View>
@@ -930,9 +1002,26 @@ export default function UpdateWorkScreen() {
             label="Save Reason"
             onPress={async () => {
               if (!otherReasonText.trim()) return;
-              setState({ otherReasonModalVisible: false });
-              await supabase.from('jobs').update({ other_status_reason: otherReasonText.trim() }).eq('id', jobId);
-              await finalizeUpdate();
+              try {
+                await assertJobUnlockedForActor(jobId, role);
+                setState({ otherReasonModalVisible: false });
+                const { error: reasonErr } = await supabase
+                  .from('jobs')
+                  .update({ other_status_reason: otherReasonText.trim() })
+                  .eq('id', jobId);
+                if (reasonErr) throw reasonErr;
+                await finalizeUpdate();
+              } catch (err: any) {
+                setState({ otherReasonModalVisible: false });
+                showToast({
+                  title: isJobLockedError(err) ? 'Job Locked' : 'Update Failed',
+                  message: mapErrorToUserMessage(err),
+                  type: 'error',
+                });
+                if (isJobLockedError(err)) {
+                  await fetchJobData();
+                }
+              }
             }}
             disabled={!otherReasonText.trim()}
             style={{ flex: 1.5 }}
@@ -945,6 +1034,25 @@ export default function UpdateWorkScreen() {
 
 const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: colors.background },
+  lockBanner: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.sm,
+    backgroundColor: colors.surfaceSubtle,
+    borderWidth: 1,
+    borderColor: colors.border,
+    borderRadius: radius.md,
+    paddingHorizontal: spacing.md,
+    paddingVertical: spacing.md,
+    marginBottom: spacing.lg,
+  },
+  lockBannerText: {
+    ...typography.caption,
+    color: colors.textSecondary,
+    fontWeight: '600',
+    flex: 1,
+    lineHeight: 18,
+  },
   card: {
     backgroundColor: colors.surface, padding: spacing.md, borderRadius: radius.md,
     borderWidth: 1, borderColor: colors.border, marginBottom: spacing.lg,

@@ -4,7 +4,7 @@ import { AppPressable } from '../../components/common/AppPressable';
 import { useFocusEffect } from '@react-navigation/native';
 import { ChevronDown, Banknote, Users, CheckCircle, XCircle } from 'lucide-react-native';
 import { supabase } from '../../lib/supabase';
-import { formatCurrency } from '@repairshop/shared';
+import { formatCurrency, formatMonthLabel, getCurrentMonth } from '@repairshop/shared';
 import AppHeader from '../../components/common/AppHeader';
 import BottomSheet from '../../components/common/BottomSheet';
 import Button from '../../components/common/Button';
@@ -40,22 +40,19 @@ type SalaryBreakdown = {
 };
 
 function getMonthLabel(ym: string): string {
-  const [year, month] = ym.split('-');
-  const date = new Date(Number(year), Number(month) - 1, 1);
-  return date.toLocaleDateString(undefined, { month: 'long', year: 'numeric' });
+  return formatMonthLabel(ym);
 }
 
 function getDefaultMonth(): string {
-  const now = new Date();
-  return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
+  return getCurrentMonth();
 }
 
 function generateMonthOptions(): string[] {
   const months: string[] = [];
-  const now = new Date();
+  const [curY, curM] = getCurrentMonth().split('-').map(Number);
   for (let i = 0; i < 12; i++) {
-    const d = new Date(now.getFullYear(), now.getMonth() - i, 1);
-    months.push(`${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`);
+    const d = new Date(Date.UTC(curY, curM - 1 - i, 1));
+    months.push(`${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, '0')}`);
   }
   return months;
 }

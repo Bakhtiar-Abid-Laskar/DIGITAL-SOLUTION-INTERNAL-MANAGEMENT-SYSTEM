@@ -1,0 +1,96 @@
+import {
+  JOB_PRIORITIES,
+  JOB_STATUSES,
+  OPEN_JOB_STATUSES,
+  TERMINAL_JOB_STATUSES,
+  buildInvoiceSearchOrClause,
+  buildSafeOrIlikeClause,
+  escapePostgrestLike,
+  extractPhoneSearchVariants,
+  getInvoiceStatusFilterValues,
+  matchesPhoneSearch,
+  normalizeJobTabFilter,
+  quotePostgrestValue,
+  sanitizeSearchTerm,
+} from './jobFilters';
+
+describe('jobFilters shared constants & query helpers', () => {
+  it('defines complete canonical job statuses & valid priorities aligned with DB constraints', () => {
+    expect(JOB_STATUSES).toEqual([
+      'Received',
+      'In Progress',
+      'Waiting for Materials',
+      'Delay for Customer Response',
+      'Other',
+      'Completed',
+      'Not Repairable',
+      'Delivered',
+      'Cancelled',
+    ]);
+    expect(OPEN_JOB_STATUSES.length + TERMINAL_JOB_STATUSES.length).toBe(JOB_STATUSES.length);
+    expect(JOB_PRIORITIES).toEqual(['Normal', 'High', 'Urgent']);
+  });
+
+  it('maps invoice filter tabs cleanly and excludes "all"', () => {
+    expect(getInvoiceStatusFilterValues('all')).toBeNull();
+    expect(getInvoiceStatusFilterValues('paid')).toEqual(['paid', 'Paid']);
+    expect(getInvoiceStatusFilterValues('partial')).toEqual(['partial', 'Partial']);
+    expect(getInvoiceStatusFilterValues('amended')).toEqual(['amended', 'Amended']);
+    expect(getInvoiceStatusFilterValues('unpaid', { includePartialInUnpaid: true })).toEqual([
+      'unpaid',
+      'Unpaid',
+      'pending',
+      'Pending',
+      'partial',
+      'Partial',
+    ]);
+  });
+
+  it('normalizes job tab aliases', () => {
+    expect(normalizeJobTabFilter('')).toBe('All');
+    expect(normalizeJobTabFilter('Waiting')).toBe('Waiting for Materials');
+    expect(normalizeJobTabFilter('Completed Today')).toBe('Completed');
+    expect(normalizeJobTabFilter('Delay for Customer Response')).toBe('Delay for Customer Response');
+  });
+
+  it('escapes %, _, and \\ and safely quotes commas/parens in PostgREST .or() filters', () => {
+    expect(sanitizeSearchTerm('  foo  ')).toBe('foo');
+    expect(escapePostgrestLike('100%_test\\a')).toBe('100\\%\\_test\\\\a');
+    expect(quotePostgrestValue('"%a,b(1)%"')).toBe('"%a,b(1)%"');
+
+    const clause = buildSafeOrIlikeClause(['customer_name', 'reported_issue'], ' 50%_off, (urgent) ');
+    expect(clause).toBe(
+      'customer_name.ilike."%50\\%\\_off, (urgent)%",reported_issue.ilike."%50\\%\\_off, (urgent)%"'
+    );
+    expect(buildSafeOrIlikeClause(['customer_name'], '   ')).toBeNull();
+  });
+
+  it('extracts Indian phone variants and matches formatted numbers consistently', () => {
+    expect(extractPhoneSearchVariants('+91 98765 43210')).toEqual(['919876543210', '9876543210']);
+    expect(extractPhoneSearchVariants('09876-54321')).toEqual(['0987654321', '987654321']);
+    expect(extractPhoneSearchVariants('98')).toEqual([]);
+
+    expect(matchesPhoneSearch('9876543210', '+91 98765 43210')).toBe(true);
+    expect(matchesPhoneSearch('+919876543210', '98765-43210')).toBe(true);
+    expect(matchesPhoneSearch('9876543210', '098765')).toBe(true);
+    expect(matchesPhoneSearch('9876543210', '99999')).toBe(false);
+
+    const orWithPhone = buildSafeOrIlikeClause(
+      ['customer_name'],
+      '+91 98765-43210',
+      ['customer_contact']
+    );
+    expect(orWithPhone).toContain('customer_contact.ilike."%9876543210%"');
+  });
+
+  it('builds safe invoice search .or() clause with DS code shorthand and matched item IDs', () => {
+    const clause = buildInvoiceSearchOrClause('DS/2026-27/0066', {
+      textColumns: ['customer_name', 'notes'],
+      phoneColumns: ['customer_contact'],
+      matchedInvoiceIds: ['inv-1', 'inv-2'],
+    });
+    expect(clause).toContain('invoice_code.ilike."%DS/2026-27/0066%"');
+    expect(clause).toContain('invoice_code.ilike."%-0066%"');
+    expect(clause).toContain('id.in.(inv-1,inv-2)');
+  });
+});

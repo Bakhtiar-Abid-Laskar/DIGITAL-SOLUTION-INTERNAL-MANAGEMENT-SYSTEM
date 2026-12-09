@@ -1,9 +1,9 @@
 "use client";
 
-import { useEffect, useState, useCallback } from "react";
+import { useEffect, useState, useCallback, useRef } from "react";
 import { useAuth } from "@/context/AuthContext";
 import { supabase } from "@/lib/supabase";
-import { User, useDebounceValue } from '@repairshop/shared';
+import { buildSafeOrIlikeClause, User, useDebounceValue } from '@repairshop/shared';
 import { Check, Ban, CalendarDays, Users, Plus, Trash2, Lock, Pencil } from "lucide-react";
 
 import Link from 'next/link';
@@ -38,6 +38,7 @@ export default function StaffPage() {
 
   const [currentPage, setCurrentPage] = useState(1);
   const [totalPages, setTotalPages] = useState(1);
+  const requestSeqRef = useRef(0);
   const PAGE_SIZE = 20;
 
   const { showToast } = useToast();
@@ -46,6 +47,7 @@ export default function StaffPage() {
 
   const fetchStaff = useCallback(async (cancelled = false) => {
     if (role !== 'admin') return;
+    const reqId = ++requestSeqRef.current;
     if (!cancelled) setLoading(true);
 
     try {
@@ -54,8 +56,9 @@ export default function StaffPage() {
       if (roleFilter !== "All") query = query.eq('role', roleFilter);
       if (statusFilter === "Active") query = query.eq('is_active', true);
       if (statusFilter === "Inactive" || statusFilter === "Pending/Blocked") query = query.eq('is_active', false);
-      if (debouncedSearchQuery) {
-        query = query.or(`name.ilike.%${debouncedSearchQuery}%,email.ilike.%${debouncedSearchQuery}%`);
+      const searchOr = buildSafeOrIlikeClause(['name', 'email'], debouncedSearchQuery, ['phone']);
+      if (searchOr) {
+        query = query.or(searchOr);
       }
 
       const from = (currentPage - 1) * PAGE_SIZE;
@@ -63,18 +66,20 @@ export default function StaffPage() {
       query = query.range(from, to);
 
       const { data, error, count } = await query;
-      if (cancelled) return;
+      if (cancelled || reqId !== requestSeqRef.current) return;
       if (error) throw error;
       if (data) setStaff(data as User[]);
       if (count !== null) setTotalPages(Math.ceil(count / PAGE_SIZE) || 1);
     } catch (err: any) {
-      if (cancelled) return;
+      if (cancelled || reqId !== requestSeqRef.current) return;
       console.error(err);
       showToast('Failed to fetch staff data.', 'error');
     } finally {
-      setLoading(false);
+      if (!cancelled && reqId === requestSeqRef.current) {
+        setLoading(false);
+      }
     }
-  }, [roleFilter, statusFilter, debouncedSearchQuery, currentPage, showToast]);
+  }, [role, roleFilter, statusFilter, debouncedSearchQuery, currentPage, showToast]);
 
   useEffect(() => {
     setCurrentPage(1);

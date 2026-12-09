@@ -10,8 +10,16 @@ import EmptyState from '../../components/common/EmptyState';
 import { SkeletonList } from '../../components/common/SkeletonCard';
 import { colors, radius, spacing, typography, shadow } from '../../tokens';
 import { useBottomInsetPadding } from '../../hooks/useBottomInsetPadding';
-import { formatCurrency, formatDate, formatInvoiceCode, getInvoiceSearchPatterns, useDebounceValue } from '@repairshop/shared';
-import { Receipt, FileText, Search } from 'lucide-react-native';
+import {
+  formatCurrency,
+  formatDate,
+  formatInvoiceCode,
+  useDebounceValue,
+  getInvoiceStatusFilterValues,
+  buildSafeOrIlikeClause,
+  buildInvoiceSearchOrClause,
+} from '@repairshop/shared';
+import { Receipt, FileText, Search, X } from 'lucide-react-native';
 
 export type UnifiedSaleItem = {
   id: string;
@@ -23,13 +31,15 @@ export type UnifiedSaleItem = {
   status: string;
 };
 
-type SaleFilterTab = 'all' | 'paid' | 'unpaid' | 'draft';
+type SaleFilterTab = 'all' | 'paid' | 'unpaid' | 'draft' | 'amended' | 'cancelled';
 
 const FILTER_TABS: { value: SaleFilterTab; label: string }[] = [
   { value: 'all', label: 'All' },
   { value: 'paid', label: 'Paid' },
   { value: 'unpaid', label: 'Unpaid' },
   { value: 'draft', label: 'Draft' },
+  { value: 'amended', label: 'Amended' },
+  { value: 'cancelled', label: 'Cancelled' },
 ];
 
 function getInvoiceStatusVisuals(status: string) {
@@ -153,37 +163,41 @@ export default function SalesListScreen() {
     isRefetching: refreshing,
     refetch,
   } = useQuery<UnifiedSaleItem[]>({
-    queryKey: ['mobile-sales', debouncedSearchQuery],
+    queryKey: ['mobile-sales', debouncedSearchQuery, statusFilter],
     queryFn: async () => {
       let matchedSaleIds: string[] = [];
-      if (debouncedSearchQuery) {
-        const queryStr = `%${debouncedSearchQuery}%`;
+      const itemClause = buildSafeOrIlikeClause(['serial_number', 'item_name'], debouncedSearchQuery);
+      if (itemClause) {
         const { data: itemMatches } = await supabase
           .from('invoice_items')
           .select('invoice_id')
-          .or(`serial_number.ilike.${queryStr},item_name.ilike.${queryStr}`);
+          .or(itemClause)
+          .limit(200);
         if (itemMatches && itemMatches.length > 0) {
-          matchedSaleIds = itemMatches.map(i => i.invoice_id).filter(Boolean);
+          matchedSaleIds = Array.from(new Set(itemMatches.map(i => i.invoice_id).filter(Boolean)));
         }
       }
 
       let query = supabase
         .from('invoices')
         .select('id, invoice_code, customer_name, created_at, grand_total, status, job_id')
-        .order('created_at', { ascending: false })
-        .limit(100);
+        .order('created_at', { ascending: false });
 
-      if (debouncedSearchQuery) {
-        const queryStr = `%${debouncedSearchQuery}%`;
-        const codeFilters = getInvoiceSearchPatterns(debouncedSearchQuery).map(p => `invoice_code.ilike.${p}`).join(',');
-        let orString = `${codeFilters},customer_name.ilike.${queryStr},customer_contact.ilike.${queryStr}`;
-        if (matchedSaleIds.length > 0) {
-          orString += `,id.in.(${matchedSaleIds.join(',')})`;
-        }
-        query = query.or(orString);
+      const statusValues = getInvoiceStatusFilterValues(statusFilter, { includePartialInUnpaid: true });
+      if (statusValues) {
+        query = query.in('status', statusValues);
       }
 
-      const { data: invoicesData, error } = await query;
+      const invoiceOr = buildInvoiceSearchOrClause(debouncedSearchQuery, {
+        textColumns: ['customer_name'],
+        phoneColumns: ['customer_contact'],
+        matchedInvoiceIds: matchedSaleIds,
+      });
+      if (invoiceOr) {
+        query = query.or(invoiceOr);
+      }
+
+      const { data: invoicesData, error } = await query.limit(100);
       if (error) throw error;
 
       return (invoicesData || []).map((inv: any) => ({
@@ -214,18 +228,19 @@ export default function SalesListScreen() {
   }, [queryClient]);
 
   const sections = useMemo(() => {
-    const filtered = items.filter((item) => {
-      const s = (item.status || '').toLowerCase();
-      if (statusFilter === 'paid') return s === 'paid';
-      if (statusFilter === 'unpaid') return s === 'unpaid' || s === 'partial' || s === 'pending';
-      if (statusFilter === 'draft') return s === 'draft';
-      return true;
-    });
+    const allowedStatuses = getInvoiceStatusFilterValues(statusFilter, { includePartialInUnpaid: true });
+    const filtered = allowedStatuses
+      ? items.filter((item) => allowedStatuses.includes(item.status) || allowedStatuses.includes((item.status || '').toLowerCase()))
+      : items;
 
     const groups = new Map<string, UnifiedSaleItem[]>();
     for (const item of filtered) {
       const monthLabel = item.date
-        ? new Date(item.date).toLocaleDateString('en-IN', { month: 'long', year: 'numeric' })
+        ? new Date(item.date).toLocaleDateString('en-IN', {
+            month: 'long',
+            year: 'numeric',
+            timeZone: 'Asia/Kolkata',
+          })
         : 'Unknown Month';
       const arr = groups.get(monthLabel);
       if (arr) {
@@ -264,7 +279,18 @@ export default function SalesListScreen() {
             onChangeText={setSearchQuery}
             onFocus={() => setIsSearchFocused(true)}
             onBlur={() => setIsSearchFocused(false)}
+            returnKeyType="search"
           />
+          {searchQuery.length > 0 && (
+            <AppPressable
+              style={styles.clearSearchBtn}
+              onPress={() => setSearchQuery('')}
+              accessibilityRole="button"
+              accessibilityLabel="Clear search"
+            >
+              <X size={16} color={colors.textMuted} />
+            </AppPressable>
+          )}
         </View>
 
         <View style={styles.chipsWrap}>
@@ -310,6 +336,8 @@ export default function SalesListScreen() {
         <SectionList
           sections={sections}
           keyExtractor={(item) => item.id}
+          extraData={`${statusFilter}|${debouncedSearchQuery}`}
+          keyboardShouldPersistTaps="handled"
           renderItem={renderItem}
           stickySectionHeadersEnabled={true}
           renderSectionHeader={({ section }) => (
@@ -322,7 +350,6 @@ export default function SalesListScreen() {
           initialNumToRender={12}
           maxToRenderPerBatch={8}
           windowSize={7}
-          removeClippedSubviews={Platform.OS === 'android'}
           refreshControl={
             <RefreshControl
               refreshing={refreshing}
@@ -370,6 +397,13 @@ const styles = StyleSheet.create({
     marginLeft: spacing.sm,
     color: colors.textPrimary,
     fontSize: 15,
+  },
+  clearSearchBtn: {
+    minWidth: 44,
+    minHeight: 44,
+    justifyContent: 'center',
+    alignItems: 'center',
+    marginRight: -spacing.xs,
   },
   chipsWrap: {
     position: 'relative',

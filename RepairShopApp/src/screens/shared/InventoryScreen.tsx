@@ -12,7 +12,7 @@ import {
   Platform,
 } from 'react-native';
 import { useFocusEffect, useNavigation } from '@react-navigation/native';
-import { Search, Plus, PackageOpen, Layers, History, Building2, ChevronRight, Edit2, PackagePlus, Trash2, AlertCircle } from 'lucide-react-native';
+import { Search, Plus, PackageOpen, Layers, History, Building2, ChevronRight, Edit2, PackagePlus, Trash2, AlertCircle, X } from 'lucide-react-native';
 import { supabase } from '../../lib/supabase';
 import { useAuth } from '../../context/AuthContext';
 import {
@@ -22,6 +22,8 @@ import {
   formatCurrency,
   formatDate,
   parseInventorySummary,
+  useDebounceValue,
+  buildSafeOrIlikeClause,
 } from '@repairshop/shared';
 import AppHeader from '../../components/common/AppHeader';
 import BottomSheet from '../../components/common/BottomSheet';
@@ -52,12 +54,15 @@ export default function InventoryScreen() {
   const [loadingMore, setLoadingMore] = useState(false);
   const [items, setItems]           = useState<InventoryItem[]>([]);
   const [searchQuery, setSearchQuery] = useState('');
+  const debouncedSearchQuery        = useDebounceValue(searchQuery, 300);
   const [isSearchFocused, setIsSearchFocused] = useState(false);
   const [activeTab, setActiveTab]   = useState<TabValue>('All');
   const [page, setPage]             = useState(0);
   const [hasMore, setHasMore]       = useState(true);
   const fetchingMoreRef             = useRef(false);
   const requestSeqRef               = useRef(0);
+  const tabCountsReqRef             = useRef(0);
+  const purchaseReqRef              = useRef(0);
 
   // Purchase History State
   const [purchases, setPurchases] = useState<PurchaseWithDetails[]>([]);
@@ -90,11 +95,13 @@ export default function InventoryScreen() {
   const [saving,     setSaving]     = useState(false);
 
   const fetchTabCounts = async () => {
+    const reqId = ++tabCountsReqRef.current;
     try {
       const { data, error } = await supabase.rpc('get_inventory_summary', {
-        p_search: searchQuery.trim() || null,
+        p_search: debouncedSearchQuery.trim() || null,
       });
       if (error) throw error;
+      if (reqId !== tabCountsReqRef.current) return;
       const summary = parseInventorySummary(data);
       setCounts({
         All: summary.total_count,
@@ -102,17 +109,19 @@ export default function InventoryScreen() {
         'Out of Stock': summary.out_of_stock_count,
       });
     } catch (err) {
-      console.error('Error fetching inventory counts:', err);
+      if (reqId === tabCountsReqRef.current) {
+        console.error('Error fetching inventory counts:', err);
+      }
     }
   };
 
   const fetchInventory = async (pageNum: number, replace: boolean) => {
     if (!replace && fetchingMoreRef.current) return;
     if (!replace) fetchingMoreRef.current = true;
-    const reqId = ++requestSeqRef.current;
+    const reqId = replace ? ++requestSeqRef.current : requestSeqRef.current;
 
     try {
-      const searchTrim = searchQuery.trim();
+      const searchTrim = debouncedSearchQuery.trim();
       let query = supabase
         .from('inventory_stock_view')
         .select('*')
@@ -124,8 +133,9 @@ export default function InventoryScreen() {
         query = query.eq('is_out_of_stock', true);
       }
 
-      if (searchTrim) {
-        query = query.or(`name.ilike.%${searchTrim}%,sku.ilike.%${searchTrim}%`);
+      const searchClause = buildSafeOrIlikeClause(['name', 'sku'], searchTrim);
+      if (searchClause) {
+        query = query.or(searchClause);
       }
 
       const from = pageNum * PAGE_SIZE;
@@ -168,9 +178,11 @@ export default function InventoryScreen() {
       }
       setHasMore((data || []).length === PAGE_SIZE);
     } catch (err) {
-      console.error('Error fetching inventory:', err);
+      if (reqId === requestSeqRef.current) {
+        console.error('Error fetching inventory:', err);
+      }
     } finally {
-      fetchingMoreRef.current = false;
+      if (!replace) fetchingMoreRef.current = false;
       if (reqId === requestSeqRef.current) {
         setLoading(false);
         setRefreshing(false);
@@ -180,19 +192,25 @@ export default function InventoryScreen() {
   };
 
   const fetchPurchaseHistory = async () => {
+    const reqId = ++purchaseReqRef.current;
     setPurchaseLoading(true);
     try {
       const { data, error } = await supabase.rpc('get_purchase_history', {
-        p_search: searchQuery.trim() || null,
+        p_search: debouncedSearchQuery.trim() || null,
         p_limit: 30,
         p_offset: 0,
       });
       if (error) throw error;
+      if (reqId !== purchaseReqRef.current) return;
       setPurchases((data || []) as PurchaseWithDetails[]);
     } catch (err) {
-      console.error('Error fetching mobile purchase history:', err);
+      if (reqId === purchaseReqRef.current) {
+        console.error('Error fetching mobile purchase history:', err);
+      }
     } finally {
-      setPurchaseLoading(false);
+      if (reqId === purchaseReqRef.current) {
+        setPurchaseLoading(false);
+      }
     }
   };
 
@@ -224,7 +242,7 @@ export default function InventoryScreen() {
     setPage(0); setLoading(true);
     fetchTabCounts(); fetchInventory(0, true);
     if (mainSection === 'purchases') fetchPurchaseHistory();
-  }, [activeTab, searchQuery, mainSection]));
+  }, [activeTab, debouncedSearchQuery, mainSection]));
 
   const onRefresh = () => {
     setRefreshing(true); setPage(0);
@@ -470,10 +488,27 @@ export default function InventoryScreen() {
             placeholder={mainSection === 'stock' ? 'Search products or SKU...' : 'Search POs, suppliers, products...'}
             placeholderTextColor={colors.textMuted}
             value={searchQuery}
-            onChangeText={setSearchQuery}
+            onChangeText={(text) => {
+              setPage(0);
+              setSearchQuery(text);
+            }}
             onFocus={() => setIsSearchFocused(true)}
             onBlur={() => setIsSearchFocused(false)}
+            returnKeyType="search"
           />
+          {searchQuery.length > 0 && (
+            <AppPressable
+              style={styles.clearSearchBtn}
+              onPress={() => {
+                setPage(0);
+                setSearchQuery('');
+              }}
+              accessibilityRole="button"
+              accessibilityLabel="Clear search"
+            >
+              <X size={16} color={colors.textMuted} />
+            </AppPressable>
+          )}
         </View>
 
         {mainSection === 'stock' && (
@@ -482,7 +517,10 @@ export default function InventoryScreen() {
               <AppPressable
                 key={tab}
                 style={[styles.tabPill, activeTab === tab && styles.tabPillActive]}
-                onPress={() => setActiveTab(tab)}
+                onPress={() => {
+                  setPage(0);
+                  setActiveTab(tab);
+                }}
                 accessibilityRole="button"
                 accessibilityState={{ selected: activeTab === tab }}
               >
@@ -501,6 +539,8 @@ export default function InventoryScreen() {
           <FlatList
             data={items}
             keyExtractor={item => item.id}
+            extraData={`${activeTab}|${debouncedSearchQuery}`}
+            keyboardShouldPersistTaps="handled"
             contentContainerStyle={[styles.listContent, { paddingBottom: bottomPadding }]}
             refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={colors.primary} colors={[colors.primary]} />}
             onEndReached={onLoadMore}
@@ -509,7 +549,6 @@ export default function InventoryScreen() {
             initialNumToRender={10}
             maxToRenderPerBatch={5}
             windowSize={11}
-            removeClippedSubviews={true}
             ListEmptyComponent={
               <EmptyState
                 icon={PackageOpen}
@@ -698,6 +737,13 @@ const styles = StyleSheet.create({
   searchFocused: { borderColor: colors.primary, backgroundColor: colors.surface },
   searchIcon: { marginRight: spacing.sm },
   searchInput: { flex: 1, ...typography.body, color: colors.textPrimary, height: '100%' },
+  clearSearchBtn: {
+    minWidth: 44,
+    minHeight: 44,
+    justifyContent: 'center',
+    alignItems: 'center',
+    marginRight: -spacing.xs,
+  },
   tabsContainer: {
     flexDirection: 'row',
     gap: spacing.xs,

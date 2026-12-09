@@ -49,10 +49,7 @@ export function SearchFilterBar({
             {searchQuery.length > 0 && (
               <button
                 type="button"
-                onClick={() => {
-                  onSearchChange('');
-                  if (onClearFilters) onClearFilters();
-                }}
+                onClick={() => onSearchChange('')}
                 className="absolute right-0.5 top-1/2 -translate-y-1/2 min-w-[40px] min-h-[40px] flex items-center justify-center text-admin-text-muted hover:text-admin-text-primary rounded-md hover:bg-admin-bg-hover transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-admin-accent"
                 aria-label="Clear search"
                 title="Clear search"

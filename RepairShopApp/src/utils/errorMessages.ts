@@ -49,6 +49,12 @@ export function mapErrorToUserMessage(err: unknown): string {
     }
   }
 
+  // Clean up JOB_LOCKED server error prefix into a friendly read-only message
+  if (message.includes('JOB_LOCKED:')) {
+    const cleaned = message.replace(/^.*JOB_LOCKED:\s*/i, '').trim();
+    if (cleaned) return cleaned;
+  }
+
   // Build the complete exact error message
   const parts: string[] = [message];
   if (details && details !== message) {

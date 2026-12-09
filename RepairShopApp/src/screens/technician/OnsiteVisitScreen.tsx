@@ -13,8 +13,10 @@ import Button from '../../components/common/Button';
 import SelfieCapture from '../../components/shared/SelfieCapture';
 import { colors, radius, spacing, shadow, typography } from '../../tokens';
 import { useToast } from '../../context/ToastContext';
-import { formatTime } from '@repairshop/shared';
-import { CheckCircle2, MapPin, Camera } from 'lucide-react-native';
+import { formatTime, isJobLockedForRole, getTechnicianJobLockMessage } from '@repairshop/shared';
+import { CheckCircle2, MapPin, Camera, Lock } from 'lucide-react-native';
+import { mapErrorToUserMessage } from '../../utils/errorMessages';
+import { assertJobUnlockedForActor, isJobLockedError } from '../../utils/jobLockGuard';
 
 export default function OnsiteVisitScreen() {
   const route = useRoute<any>();
@@ -36,7 +38,7 @@ export default function OnsiteVisitScreen() {
       setError(null);
       const { data: jobData, error: jobError } = await supabase
         .from('jobs')
-        .select('*')
+        .select('*, customer:customers(id, name, phone, email, address)')
         .eq('id', jobId)
         .single();
 
@@ -85,8 +87,17 @@ export default function OnsiteVisitScreen() {
 
   const handleCaptureComplete = async (mode: 'arrival' | 'device' | 'departure', data: { uri: string; driveFileId: string; driveLink: string; gpsLat: number; gpsLng: number }) => {
     if (!user) return;
+    if (isJobLockedForRole(role, job?.status)) {
+      showToast({
+        title: 'Job Locked',
+        message: getTechnicianJobLockMessage(job?.status),
+        type: 'error',
+      });
+      return;
+    }
     try {
       setSaving(true);
+      await assertJobUnlockedForActor(jobId, role);
       const timestamp = new Date().toISOString();
       if (mode === 'arrival') {
         // Attempt atomic server-side RPC first
@@ -163,7 +174,14 @@ export default function OnsiteVisitScreen() {
       await fetchJobAndVisit();
       showToast({ title: 'Success', message: 'Photo and GPS saved.', type: 'success' });
     } catch (e: any) {
-      showToast({ title: 'Error', message: e.message, type: 'error' });
+      showToast({
+        title: isJobLockedError(e) ? 'Job Locked' : 'Error',
+        message: mapErrorToUserMessage(e),
+        type: 'error',
+      });
+      if (isJobLockedError(e)) {
+        await fetchJobAndVisit();
+      }
     } finally {
       setSaving(false);
     }
@@ -192,9 +210,16 @@ export default function OnsiteVisitScreen() {
   const arrivalDone = !!visit?.arrival_selfie_drive_file_id;
   const deviceDone = !!visit?.device_photo_drive_file_id;
   const departureDone = !!visit?.departure_selfie_drive_file_id;
+  const isJobLocked = isJobLockedForRole(role, job.status);
 
   return (
     <JobDetailShell job={job}>
+      {isJobLocked && (
+        <View style={styles.lockBanner}>
+          <Lock size={16} color={colors.textSecondary} />
+          <Text style={styles.lockBannerText}>{getTechnicianJobLockMessage(job.status)}</Text>
+        </View>
+      )}
       
       {/* START VISIT SECTION */}
       <SectionLabel title="START VISIT" />
@@ -207,15 +232,17 @@ export default function OnsiteVisitScreen() {
               </View>
               <Text style={styles.instructionText}>Take selfie at location</Text>
             </View>
-            <View style={styles.actionWrap}>
-              <SelfieCapture
-                label=""
-                uploadEndpoint="upload-job-photo"
-                uploadPayload={{ staffName: displayName || user?.email || 'Unknown', jobCode: job?.job_code || jobId, timestamp: new Date().toISOString(), type: 'arrival' }}
-                onCaptureComplete={(data) => handleCaptureComplete('arrival', data)}
-                buttonLabel="Start Visit Selfie"
-              />
-            </View>
+            {!isJobLocked && (
+              <View style={styles.actionWrap}>
+                <SelfieCapture
+                  label=""
+                  uploadEndpoint="upload-job-photo"
+                  uploadPayload={{ staffName: displayName || user?.email || 'Unknown', jobCode: job?.job_code || jobId, timestamp: new Date().toISOString(), type: 'arrival' }}
+                  onCaptureComplete={(data) => handleCaptureComplete('arrival', data)}
+                  buttonLabel="Start Visit Selfie"
+                />
+              </View>
+            )}
           </>
         ) : (
           <View style={styles.completedState}>
@@ -243,7 +270,7 @@ export default function OnsiteVisitScreen() {
                 Take photo of the device (Optional)
               </Text>
             </View>
-            {arrivalDone && (
+            {arrivalDone && !isJobLocked && (
               <View style={styles.actionWrap}>
                 <SelfieCapture
                   label=""
@@ -279,7 +306,7 @@ export default function OnsiteVisitScreen() {
                 Take selfie after completing/leaving
               </Text>
             </View>
-            {arrivalDone && (
+            {arrivalDone && !isJobLocked && (
               <View style={styles.actionWrap}>
                 <SelfieCapture
                   label=""
@@ -308,10 +335,10 @@ export default function OnsiteVisitScreen() {
       {arrivalDone && (
         <View style={styles.footerWrap}>
           <Button
-            label={departureDone ? 'Proceed to Complete Job' : 'Log Work Progress'}
+            label={isJobLocked ? 'View Work Details (Read-Only)' : departureDone ? 'Proceed to Complete Job' : 'Log Work Progress'}
             onPress={handleProceedToUpdate}
-            variant="primary"
-            style={departureDone ? styles.btnActive : styles.btnProgress}
+            variant={isJobLocked ? 'secondary' : 'primary'}
+            style={isJobLocked ? undefined : departureDone ? styles.btnActive : styles.btnProgress}
           />
         </View>
       )}
@@ -322,6 +349,26 @@ export default function OnsiteVisitScreen() {
 
 const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: colors.background },
+  lockBanner: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.sm,
+    backgroundColor: colors.surfaceSubtle,
+    borderWidth: 1,
+    borderColor: colors.border,
+    borderRadius: radius.md,
+    paddingHorizontal: spacing.md,
+    paddingVertical: spacing.md,
+    marginHorizontal: spacing.lg,
+    marginBottom: spacing.lg,
+  },
+  lockBannerText: {
+    ...typography.caption,
+    color: colors.textSecondary,
+    fontWeight: '600',
+    flex: 1,
+    lineHeight: 18,
+  },
   card: {
     backgroundColor: colors.background,
     borderRadius: radius.md,
