@@ -12,6 +12,7 @@ import {
   normalizeJobTabFilter,
   quotePostgrestValue,
   sanitizeSearchTerm,
+  sanitizeSpreadsheetCell,
 } from './jobFilters';
 
 describe('jobFilters shared constants & query helpers', () => {
@@ -92,5 +93,14 @@ describe('jobFilters shared constants & query helpers', () => {
     expect(clause).toContain('invoice_code.ilike."%DS/2026-27/0066%"');
     expect(clause).toContain('invoice_code.ilike."%-0066%"');
     expect(clause).toContain('id.in.(inv-1,inv-2)');
+  });
+
+  it('neutralizes leading spreadsheet formula characters cleanly', () => {
+    expect(sanitizeSpreadsheetCell('=SUM(A1:A2)')).toBe("'=SUM(A1:A2)");
+    expect(sanitizeSpreadsheetCell('+123')).toBe("'+123");
+    expect(sanitizeSpreadsheetCell('-100')).toBe("'-100");
+    expect(sanitizeSpreadsheetCell('@cmd')).toBe("'@cmd");
+    expect(sanitizeSpreadsheetCell('Shop electricity bill')).toBe('Shop electricity bill');
+    expect(sanitizeSpreadsheetCell(null)).toBe('');
   });
 });

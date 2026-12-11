@@ -3,6 +3,7 @@
 import { useState, useEffect, useCallback } from 'react';
 import Link from 'next/link';
 import { useAuth } from '@/context/AuthContext';
+import { fetchWithFreshAuth } from '@/lib/authFetch';
 import { supabase } from '@/lib/supabase';
 import {
   Shield,
@@ -93,7 +94,7 @@ export default function SettingsPage() {
 
     const loadModuleSummaries = async () => {
       try {
-        const [{ data: geoData }, { data: waSettingsData }, { data: sessionData }] =
+        const [{ data: geoData }, { data: waSettingsData }, statusRes] =
           await Promise.all([
             supabase
               .from('geofence_settings')
@@ -101,7 +102,7 @@ export default function SettingsPage() {
               .limit(1)
               .maybeSingle(),
             supabase.from('whatsapp_settings').select('is_active').limit(1).maybeSingle(),
-            supabase.auth.getSession(),
+            fetchWithFreshAuth('/api/whatsapp/status', { cache: 'no-store' }).catch(() => null),
           ]);
 
         if (!cancelled && geoData) {
@@ -114,17 +115,10 @@ export default function SettingsPage() {
 
         let gatewayStatus: string | null = null;
         let phoneNumber: string | null = null;
-        const token = sessionData?.session?.access_token;
-        if (token) {
-          const res = await fetch('/api/whatsapp/status', {
-            headers: { Authorization: `Bearer ${token}` },
-            cache: 'no-store',
-          }).catch(() => null);
-          if (res?.ok) {
-            const payload = await res.json().catch(() => null);
-            gatewayStatus = payload?.status || null;
-            phoneNumber = payload?.phoneNumber || null;
-          }
+        if (statusRes?.ok) {
+          const payload = await statusRes.json().catch(() => null);
+          gatewayStatus = payload?.status || null;
+          phoneNumber = payload?.phoneNumber || null;
         }
 
         if (!cancelled) {

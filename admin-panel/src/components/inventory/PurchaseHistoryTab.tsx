@@ -15,6 +15,7 @@ import {
 import { Search, Filter, Calendar, Building2, Package, Eye, ExternalLink, Image as ImageIcon, Plus, FileText, ArrowUpDown, X } from 'lucide-react';
 import { Button } from '../common/Button';
 import { Input } from '../common/Input';
+import { FILTER_FIELD_CLASSES } from '../common/SearchFilterBar';
 import { DataTable, DataTableColumn } from '../common/DataTable';
 import { EmptyState } from '../common/EmptyState';
 import { formatDate } from '@/utils/formatDate';
@@ -207,7 +208,7 @@ export function PurchaseHistoryTab({ onOpenIntakeModal, refreshKey = 0 }: Purcha
       <div className="flex flex-wrap items-center justify-between gap-3 bg-admin-bg-surface p-4 rounded-xl border border-admin-border shadow-sm w-full min-w-0">
         <div className="flex-1 flex flex-wrap items-center gap-3 min-w-0">
           {/* Search Box */}
-          <div className="relative w-full sm:flex-1 sm:min-w-[180px] max-w-md min-w-0">
+          <div className="relative w-full min-w-0 sm:flex-1 sm:min-w-[200px] sm:max-w-md">
             <Input
               type="text"
               placeholder="Search by PO code, supplier, product, or invoice ID..."
@@ -235,7 +236,7 @@ export function PurchaseHistoryTab({ onOpenIntakeModal, refreshKey = 0 }: Purcha
           </div>
 
           {/* Date Filters */}
-          <div className="flex flex-wrap items-center gap-2 min-w-0">
+          <div className={FILTER_FIELD_CLASSES.datePair}>
             <Input
               type="date"
               value={startDate}
@@ -243,11 +244,11 @@ export function PurchaseHistoryTab({ onOpenIntakeModal, refreshKey = 0 }: Purcha
                 setStartDate(e.target.value);
                 setCurrentPage(1);
               }}
-              className="text-xs w-36"
+              className={`h-11 sm:h-10 text-sm sm:text-xs ${FILTER_FIELD_CLASSES.date}`}
               placeholder="Start Date"
               aria-label="Purchase Start Date"
             />
-            <span className="text-xs text-admin-text-muted">to</span>
+            <span className="text-xs text-admin-text-muted sm:px-0.5">to</span>
             <Input
               type="date"
               value={endDate}
@@ -255,7 +256,7 @@ export function PurchaseHistoryTab({ onOpenIntakeModal, refreshKey = 0 }: Purcha
                 setEndDate(e.target.value);
                 setCurrentPage(1);
               }}
-              className="text-xs w-36"
+              className={`h-11 sm:h-10 text-sm sm:text-xs ${FILTER_FIELD_CLASSES.date}`}
               placeholder="End Date"
               aria-label="Purchase End Date"
             />

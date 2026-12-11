@@ -624,6 +624,7 @@ const styles = StyleSheet.create({
   },
   filterBar: {
     flexDirection: 'row',
+    flexWrap: 'wrap',
     paddingHorizontal: spacing.lg,
     paddingTop: spacing.md,
     paddingBottom: spacing.xs,

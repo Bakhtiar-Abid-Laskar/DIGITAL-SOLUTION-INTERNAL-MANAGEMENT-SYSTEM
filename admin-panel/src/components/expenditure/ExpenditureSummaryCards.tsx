@@ -13,10 +13,11 @@ export default function ExpenditureSummaryCards({ payments }: Props) {
   const sum = (type: string) =>
     payments.filter(p => p.type === type).reduce((s, p) => s + p.amount, 0);
 
-  const materials = sum('materials_purchase');
-  const daily     = sum('daily_expenditure');
-  const office    = sum('office_development');
-  const total     = materials + daily + office;
+  const materials   = sum('materials_purchase');
+  const daily       = sum('daily_expenditure');
+  const office      = sum('office_development');
+  const staffSalary = sum('staff_salary');
+  const total       = materials + daily + office + staffSalary;
 
   return (
     <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
@@ -44,7 +45,7 @@ export default function ExpenditureSummaryCards({ payments }: Props) {
       <StatCard
         title="Total Expenditure"
         value={formatCurrency(total)}
-        detail="Combined expenses this month"
+        detail={staffSalary > 0 ? `Includes ${formatCurrency(staffSalary)} staff salary` : 'Combined expenses this month'}
         icon={<IndianRupee size={18} />}
         tone="danger"
       />

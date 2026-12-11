@@ -13,7 +13,7 @@ export function ComingSoon({
   icon,
 }: ComingSoonProps) {
   return (
-    <div className="w-full max-w-md mx-auto my-auto p-8 rounded-2xl bg-admin-surface border border-admin-border shadow-card flex flex-col items-center text-center animate-in fade-in zoom-in-95 duration-200">
+    <div className="w-full max-w-md mx-auto my-auto p-8 rounded-2xl bg-admin-bg-surface border border-admin-border shadow-card flex flex-col items-center text-center animate-in fade-in zoom-in-95 duration-200">
       <div className="w-16 h-16 rounded-2xl bg-admin-accent/10 border border-admin-accent/20 flex items-center justify-center text-admin-accent mb-5 shadow-inner">
         {icon || <Clock className="w-8 h-8 text-admin-accent" />}
       </div>

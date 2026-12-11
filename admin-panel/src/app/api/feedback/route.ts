@@ -1,214 +1,70 @@
-import { createClient } from '@supabase/supabase-js';
 import { NextRequest, NextResponse } from 'next/server';
-import { SHOP_CONFIG } from '@repairshop/shared/shopConfig';
-import { cleanWhatsAppUrl } from '@repairshop/shared/whatsappTemplates';
 import {
   INVALID_FEEDBACK_LINK_MESSAGE,
   buildRateLimitBucketKey,
   extractClientIp,
   hashFeedbackToken,
   isValidFeedbackTokenFormat,
-  timingSafeHashEqual,
   validateFeedbackPayloadStructure,
   validateSameOriginCsrf,
   verifyRatingsMatchSnapshot,
 } from '@/lib/feedbackSecurity';
+import {
+  NO_STORE_HEADERS,
+  ServerSupabaseClient,
+  checkFeedbackRateLimit,
+  formatNeutralInvalidPayload,
+  getEdgeProxyConfig,
+  getServerAdminHandle,
+  resolveFeedbackRequestServer,
+  resolveGoogleReviewLinkServer,
+} from '@/lib/feedbackServer';
+import { REDIRECT_IF_ALREADY_SUBMITTED, resolveMainSiteUrl } from '@/lib/feedbackConfig';
 
 export const dynamic = 'force-dynamic';
 
-interface SnapshotTechnician {
-  technician_id: string;
-  first_name: string;
-  full_name?: string;
+function neutralGoneResponse() {
+  return NextResponse.json(
+    formatNeutralInvalidPayload(),
+    {
+      status: 410,
+      headers: NO_STORE_HEADERS,
+    },
+  );
 }
 
-interface FeedbackRequestRow {
-  id: string;
-  job_id: string;
-  token_hash: string;
-  reminder_token_hash: string | null;
-  template_type: 'completed' | 'not_repairable';
-  status: 'pending' | 'submitted' | 'expired';
-  expires_at: string;
-  assigned_technician_snapshot: SnapshotTechnician[] | null;
-}
-
-function makeAdminClient(supabaseUrl: string, serviceRoleKey: string) {
-  return createClient(supabaseUrl, serviceRoleKey, {
-    auth: { persistSession: false, autoRefreshToken: false },
-  });
-}
-
-type ServerClient = ReturnType<typeof makeAdminClient>;
-
-interface ServerSupabaseHandle {
-  supabaseUrl: string;
-  serviceRoleKey: string;
-  client: ServerClient;
-}
-
-function getServerAdminClient(): ServerSupabaseHandle | null {
-  const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL?.trim() || '';
-  const serviceRoleKey = process.env.SUPABASE_SERVICE_ROLE_KEY?.trim() || '';
-
-  if (!supabaseUrl || !serviceRoleKey) {
-    return null;
-  }
-
-  return {
-    supabaseUrl,
-    serviceRoleKey,
-    client: makeAdminClient(supabaseUrl, serviceRoleKey),
-  };
-}
-
-function getEdgeProxyConfig(): { supabaseUrl: string; anonKey: string } | null {
-  const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL?.trim().replace(/\/+$/, '') || '';
-  const anonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY?.trim() || '';
-  if (!supabaseUrl || !anonKey) return null;
-  return { supabaseUrl, anonKey };
-}
-
-async function proxyToFeedbackEdgeFunction(
-  req: NextRequest,
-  options: { method: 'GET' | 'POST'; tokenQuery?: string; body?: unknown }
-) {
+async function proxyPostToEdgeFunction(req: NextRequest, rawBody: unknown) {
   const edgeCfg = getEdgeProxyConfig();
   if (!edgeCfg) {
     return NextResponse.json(
       { error: 'Feedback service is temporarily unavailable.' },
-      { status: 500, headers: { 'Cache-Control': 'no-store' } }
+      { status: 500, headers: NO_STORE_HEADERS },
     );
   }
 
-  const targetUrl =
-    options.method === 'GET'
-      ? `${edgeCfg.supabaseUrl}/functions/v1/customer-feedback?token=${encodeURIComponent(options.tokenQuery || '')}`
-      : `${edgeCfg.supabaseUrl}/functions/v1/customer-feedback`;
-
   const clientIp = extractClientIp(req.headers);
-  const edgeRes = await fetch(targetUrl, {
-    method: options.method,
+  const edgeRes = await fetch(`${edgeCfg.supabaseUrl}/functions/v1/customer-feedback`, {
+    method: 'POST',
     headers: {
       apikey: edgeCfg.anonKey,
       'Content-Type': 'application/json',
       ...(clientIp !== 'unknown' ? { 'x-forwarded-for': clientIp } : {}),
     },
-    ...(options.method === 'POST' ? { body: JSON.stringify(options.body) } : {}),
+    body: JSON.stringify(rawBody),
     cache: 'no-store',
   });
 
-  const payload = await edgeRes.json().catch(() => ({
-    error: edgeRes.ok ? undefined : INVALID_FEEDBACK_LINK_MESSAGE,
-  }));
-
+  const payload = await edgeRes.json().catch(() => formatNeutralInvalidPayload());
   return NextResponse.json(payload, {
-    status: edgeRes.status,
-    headers: {
-      'Cache-Control': 'no-store, no-cache, must-revalidate',
-      Pragma: 'no-cache',
-    },
+    status: edgeRes.status === 404 ? 410 : edgeRes.status,
+    headers: NO_STORE_HEADERS,
   });
-}
-
-function neutralInvalidResponse(status = 404) {
-  return NextResponse.json(
-    { error: INVALID_FEEDBACK_LINK_MESSAGE },
-    {
-      status,
-      headers: {
-        'Cache-Control': 'no-store, no-cache, must-revalidate',
-        Pragma: 'no-cache',
-      },
-    }
-  );
-}
-
-async function resolveGoogleReviewLink(supabase: ServerClient): Promise<string> {
-  try {
-    const { data } = await supabase
-      .from('whatsapp_settings')
-      .select('google_review_url')
-      .limit(1)
-      .maybeSingle();
-
-    const row = data as { google_review_url?: string | null } | null;
-    const dbUrl = cleanWhatsAppUrl(row?.google_review_url);
-    if (dbUrl) return dbUrl;
-  } catch {
-    // Fall back to environment or config
-  }
-
-  const envUrl = cleanWhatsAppUrl(process.env.GOOGLE_REVIEW_URL);
-  if (envUrl) return envUrl;
-
-  return SHOP_CONFIG.defaultReviewUrl;
-}
-
-async function checkRateLimit(
-  supabase: ServerClient,
-  bucketKey: string,
-  maxHits: number,
-  windowSeconds: number
-): Promise<boolean> {
-  const { data, error } = await (supabase.rpc as unknown as (
-    fn: string,
-    args: Record<string, unknown>
-  ) => Promise<{ data: unknown; error: { message: string } | null }>)(
-    'check_feedback_rate_limit',
-    {
-      p_bucket_key: bucketKey,
-      p_max_hits: maxHits,
-      p_window_seconds: windowSeconds,
-    }
-  );
-
-  if (error) {
-    console.error('[api/feedback] Rate limit RPC error:', error.message);
-    return false;
-  }
-
-  return Boolean(data);
-}
-
-async function findValidRequestByToken(
-  supabase: ServerClient,
-  rawToken: string
-): Promise<{ row: FeedbackRequestRow; matched: true } | { matched: false }> {
-  const tokenHash = hashFeedbackToken(rawToken);
-  const { data, error } = await supabase
-    .from('feedback_requests')
-    .select(
-      'id, job_id, token_hash, reminder_token_hash, template_type, status, expires_at, assigned_technician_snapshot'
-    )
-    .or(`token_hash.eq.${tokenHash},reminder_token_hash.eq.${tokenHash}`)
-    .maybeSingle();
-
-  if (error || !data) {
-    return { matched: false };
-  }
-
-  const row = data as FeedbackRequestRow;
-  const primaryMatch = timingSafeHashEqual(row.token_hash, tokenHash);
-  const reminderMatch = row.reminder_token_hash
-    ? timingSafeHashEqual(row.reminder_token_hash, tokenHash)
-    : false;
-
-  if (!primaryMatch && !reminderMatch) {
-    return { matched: false };
-  }
-
-  if (row.status !== 'pending' || new Date(row.expires_at).getTime() <= Date.now()) {
-    return { matched: false };
-  }
-
-  return { row, matched: true };
 }
 
 async function dispatchLowRatingAdminAlert(params: {
   supabaseUrl: string;
   serviceRoleKey: string;
-  supabase: ServerClient;
+  supabase: ServerSupabaseClient;
   feedbackRequestId: string;
   jobId: string;
   jobDisplayId: string;
@@ -248,11 +104,10 @@ async function dispatchLowRatingAdminAlert(params: {
   } catch (err: unknown) {
     console.error(
       '[api/feedback] Low-rating Edge dispatch error:',
-      err instanceof Error ? err.message : 'Unknown error'
+      err instanceof Error ? err.message : 'Unknown error',
     );
   }
 
-  // Fallback to direct in-app admin notification records if Edge Function is unreachable.
   try {
     const { data: admins } = await supabase
       .from('users')
@@ -271,7 +126,7 @@ async function dispatchLowRatingAdminAlert(params: {
           channel: 'in_app',
           sent_at: now,
           status: 'sent',
-        }))
+        })),
       );
     }
   } catch {
@@ -282,70 +137,51 @@ async function dispatchLowRatingAdminAlert(params: {
 export async function GET(req: NextRequest) {
   const rawToken = req.nextUrl.searchParams.get('token');
   if (!isValidFeedbackTokenFormat(rawToken)) {
-    return neutralInvalidResponse(404);
+    return neutralGoneResponse();
   }
 
-  const admin = getServerAdminClient();
-  if (!admin) {
-    return proxyToFeedbackEdgeFunction(req, { method: 'GET', tokenQuery: rawToken });
+  const resolved = await resolveFeedbackRequestServer(rawToken, req.headers);
+
+  if (resolved.state === 'invalid') {
+    return neutralGoneResponse();
   }
 
-  const clientIp = extractClientIp(req.headers);
-  const ipBucket = buildRateLimitBucketKey('ip', `get:${clientIp}`);
-  const allowed = await checkRateLimit(admin.client, ipBucket, 30, 600);
-  if (!allowed) {
+  if (resolved.state === 'rate_limited') {
     return NextResponse.json(
-      { error: 'Too many requests. Please wait a few minutes and try again.' },
-      { status: 429, headers: { 'Cache-Control': 'no-store' } }
+      { error: resolved.message },
+      { status: 429, headers: NO_STORE_HEADERS },
     );
   }
 
-  const found = await findValidRequestByToken(admin.client, rawToken);
-  if (!found.matched) {
-    return neutralInvalidResponse(404);
+  if (resolved.state === 'error') {
+    return NextResponse.json(
+      { error: resolved.message },
+      { status: 500, headers: NO_STORE_HEADERS },
+    );
   }
 
-  const { data: rawJobRow } = await admin.client
-    .from('jobs')
-    .select('job_code, device_type_id')
-    .eq('id', found.row.job_id)
-    .maybeSingle();
-
-  const jobRow = rawJobRow as {
-    job_code?: string | null;
-    device_type_id?: string | null;
-  } | null;
-
-  const snapshot = Array.isArray(found.row.assigned_technician_snapshot)
-    ? found.row.assigned_technician_snapshot
-    : [];
-
-  const publicTechnicians = snapshot
-    .filter((t) => t && typeof t.technician_id === 'string')
-    .map((t) => ({
-      technician_id: t.technician_id,
-      first_name: t.first_name || 'Technician',
-    }));
-
-  const deviceLabel =
-    typeof jobRow?.device_type_id === 'string' && jobRow.device_type_id.trim().length > 0
-      ? jobRow.device_type_id.trim()
-      : 'Device Repair';
+  if (resolved.state === 'submitted') {
+    if (REDIRECT_IF_ALREADY_SUBMITTED) {
+      return neutralGoneResponse();
+    }
+    return NextResponse.json(
+      {
+        state: 'submitted',
+        job_display_id: resolved.jobDisplayId,
+        submitted_at: resolved.submittedAt,
+        main_site_url: resolved.mainSiteUrl,
+      },
+      { status: 200, headers: NO_STORE_HEADERS },
+    );
+  }
 
   return NextResponse.json(
     {
-      job_display_id: jobRow?.job_code || 'Service Job',
-      device_label: deviceLabel || 'Device Repair',
-      template_type: found.row.template_type,
-      technicians: publicTechnicians,
+      state: 'valid',
+      ...resolved.context,
+      main_site_url: resolved.mainSiteUrl,
     },
-    {
-      status: 200,
-      headers: {
-        'Cache-Control': 'no-store, no-cache, must-revalidate',
-        Pragma: 'no-cache',
-      },
-    }
+    { status: 200, headers: NO_STORE_HEADERS },
   );
 }
 
@@ -359,9 +195,10 @@ export async function POST(req: NextRequest) {
   });
 
   if (!csrfCheck.ok) {
+    console.warn('[api/feedback] CSRF check rejected');
     return NextResponse.json(
       { error: csrfCheck.error },
-      { status: 403, headers: { 'Cache-Control': 'no-store' } }
+      { status: 403, headers: NO_STORE_HEADERS },
     );
   }
 
@@ -369,20 +206,26 @@ export async function POST(req: NextRequest) {
   try {
     rawBody = await req.json();
   } catch {
-    return NextResponse.json({ error: 'Invalid request payload.' }, { status: 400 });
+    return NextResponse.json(
+      { error: 'Invalid request payload.' },
+      { status: 400, headers: NO_STORE_HEADERS },
+    );
   }
 
   const validated = validateFeedbackPayloadStructure(rawBody);
   if (!validated.ok) {
+    if (validated.invalidToken || validated.isHoneypot) {
+      return neutralGoneResponse();
+    }
     return NextResponse.json(
       { error: validated.error },
-      { status: validated.status, headers: { 'Cache-Control': 'no-store' } }
+      { status: validated.status, headers: NO_STORE_HEADERS },
     );
   }
 
-  const admin = getServerAdminClient();
+  const admin = getServerAdminHandle();
   if (!admin) {
-    return proxyToFeedbackEdgeFunction(req, { method: 'POST', body: rawBody });
+    return proxyPostToEdgeFunction(req, rawBody);
   }
 
   const clientIp = extractClientIp(req.headers);
@@ -390,61 +233,91 @@ export async function POST(req: NextRequest) {
   const tokenBucket = buildRateLimitBucketKey('tok', hashFeedbackToken(validated.token));
 
   const [ipAllowed, tokenAllowed] = await Promise.all([
-    checkRateLimit(admin.client, ipBucket, 10, 600),
-    checkRateLimit(admin.client, tokenBucket, 6, 600),
+    checkFeedbackRateLimit(admin.client, ipBucket, 10, 600),
+    checkFeedbackRateLimit(admin.client, tokenBucket, 6, 600),
   ]);
 
   if (!ipAllowed || !tokenAllowed) {
+    console.warn('[api/feedback] Submission rate limit exceeded', {
+      ipBucketPrefix: ipBucket.slice(0, 11),
+      tokenBucketPrefix: tokenBucket.slice(0, 11),
+    });
     return NextResponse.json(
       { error: 'Too many submission attempts. Please try again later.' },
-      { status: 429, headers: { 'Cache-Control': 'no-store' } }
+      { status: 429, headers: NO_STORE_HEADERS },
     );
   }
 
-  const found = await findValidRequestByToken(admin.client, validated.token);
-  if (!found.matched) {
-    return neutralInvalidResponse(404);
+  const resolved = await resolveFeedbackRequestServer(validated.token, req.headers, {
+    skipRateLimit: true,
+  });
+
+  if (resolved.state === 'submitted') {
+    if (REDIRECT_IF_ALREADY_SUBMITTED) {
+      return neutralGoneResponse();
+    }
+    return NextResponse.json(
+      {
+        error: 'Your feedback has already been received.',
+        already_submitted: true,
+        redirect_url: resolveMainSiteUrl(),
+      },
+      { status: 409, headers: NO_STORE_HEADERS },
+    );
   }
 
-  const snapshot = Array.isArray(found.row.assigned_technician_snapshot)
-    ? found.row.assigned_technician_snapshot
+  if (resolved.state !== 'valid' || !resolved.row) {
+    return neutralGoneResponse();
+  }
+
+  const snapshot = Array.isArray(resolved.row.assigned_technician_snapshot)
+    ? resolved.row.assigned_technician_snapshot
     : [];
   const snapshotIds = snapshot.map((t) => t.technician_id);
 
   const snapshotCheck = verifyRatingsMatchSnapshot(validated.technician_ratings, snapshotIds);
   if (!snapshotCheck.ok) {
-    return NextResponse.json({ error: snapshotCheck.error }, { status: 400 });
+    return NextResponse.json(
+      { error: snapshotCheck.error },
+      { status: 400, headers: NO_STORE_HEADERS },
+    );
   }
 
   const { data: rawSubmitResult, error: submitErr } = await admin.client.rpc(
     'submit_feedback_request',
     {
-      p_request_id: found.row.id,
+      p_request_id: resolved.row.id,
       p_experience_rating: validated.experience_rating,
       p_review_message: validated.review_message,
       p_tech_ratings: validated.technician_ratings,
-    }
+    },
   );
 
   const submitResult = rawSubmitResult as {
     success?: boolean;
+    reason?: string;
     has_low_rating?: boolean;
   } | null;
 
   if (submitErr || !submitResult || !submitResult.success) {
-    return neutralInvalidResponse(404);
+    if (submitResult?.reason === 'already_submitted' && !REDIRECT_IF_ALREADY_SUBMITTED) {
+      return NextResponse.json(
+        {
+          error: 'Your feedback has already been received.',
+          already_submitted: true,
+          redirect_url: resolveMainSiteUrl(),
+        },
+        { status: 409, headers: NO_STORE_HEADERS },
+      );
+    }
+    return neutralGoneResponse();
   }
 
-  const [googleReviewLink, jobResult] = await Promise.all([
-    resolveGoogleReviewLink(admin.client),
-    admin.client.from('jobs').select('job_code').eq('id', found.row.job_id).maybeSingle(),
-  ]);
-
-  const jobDisplayRow = jobResult.data as { job_code?: string | null } | null;
+  const googleReviewLink = await resolveGoogleReviewLinkServer(admin.client);
 
   if (submitResult.has_low_rating) {
     const lowTechIds = new Set(
-      validated.technician_ratings.filter((r) => r.rating <= 2).map((r) => r.technician_id)
+      validated.technician_ratings.filter((r) => r.rating <= 2).map((r) => r.technician_id),
     );
     const lowNames = snapshot
       .filter((t) => lowTechIds.has(t.technician_id.toLowerCase()))
@@ -454,9 +327,9 @@ export async function POST(req: NextRequest) {
       supabaseUrl: admin.supabaseUrl,
       serviceRoleKey: admin.serviceRoleKey,
       supabase: admin.client,
-      feedbackRequestId: found.row.id,
-      jobId: found.row.job_id,
-      jobDisplayId: jobDisplayRow?.job_code || 'Job',
+      feedbackRequestId: resolved.row.id,
+      jobId: resolved.row.job_id,
+      jobDisplayId: resolved.context.job_display_id || 'Job',
       lowTechnicianNames: lowNames,
     });
   }
@@ -465,13 +338,8 @@ export async function POST(req: NextRequest) {
     {
       submitted: true,
       google_review_link: googleReviewLink,
+      message: INVALID_FEEDBACK_LINK_MESSAGE,
     },
-    {
-      status: 200,
-      headers: {
-        'Cache-Control': 'no-store, no-cache, must-revalidate',
-        Pragma: 'no-cache',
-      },
-    }
+    { status: 200, headers: NO_STORE_HEADERS },
   );
 }

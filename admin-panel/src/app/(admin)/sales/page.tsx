@@ -6,6 +6,7 @@ import { supabase } from "@/lib/supabase";
 import { Invoice } from "@/types/sales";
 import { exportSalesToCSV } from "@/utils/salesCsv";
 import { ActiveFiltersBar, ActiveFilterItem } from "@/components/common/ActiveFiltersBar";
+import { FILTER_FIELD_CLASSES } from "@/components/common/SearchFilterBar";
 import { PageHeader } from "@/components/common/PageHeader";
 import { Card } from "@/components/common/Card";
 import { Button } from "@/components/common/Button";
@@ -402,14 +403,14 @@ export default function SalesPage() {
 
       <Card noAccentLine className="p-4 flex flex-col gap-3 bg-admin-bg-surface border border-admin-border rounded-lg shadow-xs">
         <div className="flex flex-wrap items-center gap-3 flex-1 min-w-0">
-          <div className="relative w-full sm:flex-1 sm:min-w-[180px] max-w-sm min-w-0">
+          <div className="relative w-full min-w-0 sm:flex-1 sm:min-w-[200px] sm:max-w-sm">
             <Search className="absolute left-3 top-1/2 -translate-y-1/2 text-admin-text-muted" size={16} />
             <Input
               type="text"
               placeholder="Search invoice code, name, phone..."
               value={searchQuery}
               onChange={(event) => handleSearchChange(event.target.value)}
-              className="pl-9 pr-11 h-10 text-sm w-full"
+              className="pl-9 pr-11 h-11 sm:h-10 text-sm w-full"
             />
             {searchQuery.length > 0 && (
               <button
@@ -423,26 +424,26 @@ export default function SalesPage() {
             )}
           </div>
 
-          <div className="flex flex-wrap items-center gap-2 min-w-0">
+          <div className={FILTER_FIELD_CLASSES.datePair}>
             <Input
               type="date"
               value={dateFrom}
               onChange={(event) => handleDateFromChange(event.target.value)}
-              className="h-10 text-sm w-36"
+              className={`h-11 sm:h-10 text-sm ${FILTER_FIELD_CLASSES.date}`}
               aria-label="Date From"
             />
-            <span className="text-xs text-admin-text-muted">to</span>
+            <span className="text-xs text-admin-text-muted sm:px-0.5">to</span>
             <Input
               type="date"
               value={dateTo}
               onChange={(event) => handleDateToChange(event.target.value)}
-              className="h-10 text-sm w-36"
+              className={`h-11 sm:h-10 text-sm ${FILTER_FIELD_CLASSES.date}`}
               aria-label="Date To"
             />
           </div>
 
-          <div className="w-full sm:w-40 min-w-0">
-            <Select value={paymentFilter} onChange={(event) => handlePaymentChange(event.target.value)} className="h-10 text-sm" aria-label="Payment Method">
+          <div className={FILTER_FIELD_CLASSES.select}>
+            <Select value={paymentFilter} onChange={(event) => handlePaymentChange(event.target.value)} className="h-11 sm:h-10 w-full text-sm" aria-label="Payment Method">
               <option value="All">All Methods</option>
               <option value="Cash">Cash</option>
               <option value="Card">Card</option>

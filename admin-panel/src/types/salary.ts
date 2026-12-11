@@ -180,6 +180,8 @@ export interface Payment {
   user_id?: string | null;
   created_by?: string | null;
   created_at: string;
+  source_type?: 'purchase' | 'salary' | null;
+  source_id?: string | null;
   user?: { name: string; role: string } | null;
   created_by_user?: { name: string } | null;
 }

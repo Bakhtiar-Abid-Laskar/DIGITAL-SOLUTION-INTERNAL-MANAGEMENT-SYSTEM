@@ -4,7 +4,7 @@ import React, { useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { AlertTriangle, X, RefreshCw } from 'lucide-react';
-import { supabase } from '@/lib/supabase';
+import { fetchWithFreshAuth } from '@/lib/authFetch';
 import { useAuth } from '@/context/AuthContext';
 
 type GatewayStatus =
@@ -31,15 +31,16 @@ export function WhatsAppStatusBanner() {
     if (!isActive || (role !== 'admin' && role !== 'receptionist')) return;
 
     try {
-      const {
-        data: { session },
-      } = await supabase.auth.getSession();
-      if (!session?.access_token) return;
-
-      const res = await fetch('/api/whatsapp/status', {
-        headers: { Authorization: `Bearer ${session.access_token}` },
+      const res = await fetchWithFreshAuth('/api/whatsapp/status', {
         cache: 'no-store',
       });
+      if (!res) return;
+
+      if (res.status === 401) {
+        // Session could not be refreshed yet; avoid false "WhatsApp disconnected" alarm
+        setStatus(null);
+        return;
+      }
 
       const data = await res.json().catch(() => ({}));
       if (res.status === 503 && data?.notConfigured) {

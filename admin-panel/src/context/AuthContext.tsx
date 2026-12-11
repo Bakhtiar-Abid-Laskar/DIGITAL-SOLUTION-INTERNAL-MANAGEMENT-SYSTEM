@@ -53,10 +53,31 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       setIsLoading(true);
       try {
         const { data: { session } } = await supabase.auth.getSession();
-        
+
         if (session?.user) {
-          if (mounted) setSessionUser(session.user);
-          await fetchProfile(session.user.id);
+          // Verify that the session_id is still active in Supabase Auth (`auth.sessions`).
+          // PostgREST queries alone accept unexpired JWTs even after server-side sign-out.
+          const { data: verified, error: userErr } = await supabase.auth.getUser();
+          const isRevokedSession = Boolean(
+            userErr &&
+              (userErr.name === 'AuthSessionMissingError' ||
+                userErr.status === 401 ||
+                userErr.status === 403 ||
+                /session missing|session_not_found|invalid jwt/i.test(userErr.message || ''))
+          );
+
+          if (isRevokedSession || (!verified?.user && !userErr)) {
+            await supabase.auth.signOut({ scope: 'local' }).catch(() => {});
+            if (mounted) {
+              setSessionUser(null);
+              setProfile(null);
+              redirectIfProtectedRoute();
+            }
+            return;
+          }
+
+          if (mounted) setSessionUser(verified?.user ?? session.user);
+          await fetchProfile((verified?.user ?? session.user).id);
         } else {
           if (mounted) {
             setSessionUser(null);

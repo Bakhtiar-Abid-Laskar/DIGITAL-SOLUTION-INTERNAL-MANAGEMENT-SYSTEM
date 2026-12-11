@@ -6,10 +6,11 @@ import { Card } from "@/components/common/Card";
 import { Button } from "@/components/common/Button";
 import { EmptyState } from "@/components/common/EmptyState";
 import { Input } from "@/components/common/Input";
+import { Modal } from "@/components/common/Modal";
 import { useAuth } from "@/context/AuthContext";
 import { useToast } from "@/components/common/ToastProvider";
 import { supabase } from "@/lib/supabase";
-import { MapPin, Map, Clock, X, ZoomIn, ShieldCheck, ShieldAlert, KeyRound } from "lucide-react";
+import { MapPin, Map, Clock, ZoomIn, ShieldCheck, ShieldAlert, KeyRound } from "lucide-react";
 
 interface OnsiteDetailsCardProps {
   onsiteVisits: any[];
@@ -206,27 +207,109 @@ export function OnsiteDetailsCard({ onsiteVisits, job, onJobUpdated }: OnsiteDet
     </div>
   ) : null;
 
+  const overrideModals = (
+    <>
+      <Modal
+        isOpen={Boolean(lightbox)}
+        onClose={() => setLightbox(null)}
+        title={lightbox ? `${lightbox.label} Photo` : 'Photo'}
+        size="xl"
+      >
+        {lightbox && (
+          <div className="bg-admin-bg-dark rounded-lg flex items-center justify-center p-2">
+            <Image
+              src={lightbox.thumbUrl.replace('sz=w400', 'sz=w1200')}
+              alt={lightbox.label}
+              width={800}
+              height={600}
+              className="max-w-full max-h-[75vh] object-contain w-auto h-auto rounded"
+              unoptimized
+            />
+          </div>
+        )}
+      </Modal>
+
+      <Modal
+        isOpen={showOverrideModal}
+        onClose={() => {
+          if (!overrideSubmitting) setShowOverrideModal(false);
+        }}
+        title="Override Completion PIN"
+        description="Use this only when the customer cannot share the WhatsApp PIN (e.g. phone unreachable). This override is permanently logged in the job audit log."
+        size="md"
+        closeOnOutsideClick={!overrideSubmitting}
+        footer={
+          <>
+            <Button
+              type="button"
+              variant="ghost"
+              size="sm"
+              onClick={() => setShowOverrideModal(false)}
+              disabled={overrideSubmitting}
+            >
+              Cancel
+            </Button>
+            <Button
+              type="submit"
+              form="override-completion-pin-form"
+              size="sm"
+              isLoading={overrideSubmitting}
+              disabled={overrideSubmitting || overrideReason.trim().length < 5}
+            >
+              Confirm Override
+            </Button>
+          </>
+        }
+      >
+        <form id="override-completion-pin-form" onSubmit={handleOverrideSubmit} className="space-y-3">
+          <div>
+            <label
+              htmlFor="override-pin-reason-input"
+              className="block text-xs font-semibold text-admin-text-secondary mb-1.5"
+            >
+              Override Reason (Required)
+            </label>
+            <Input
+              id="override-pin-reason-input"
+              value={overrideReason}
+              onChange={(e) => setOverrideReason(e.target.value)}
+              placeholder="e.g. Customer phone off; confirmed repair via alternate call"
+              disabled={overrideSubmitting}
+              required
+              autoFocus
+            />
+            <p className="text-[11px] text-admin-text-muted mt-1.5">
+              Minimum 5 characters required for the audit trail.
+            </p>
+          </div>
+        </form>
+      </Modal>
+    </>
+  );
+
   if (!onsiteVisits || onsiteVisits.length === 0) {
     return (
-      <Card>
-        <div className="p-5 border-b border-admin-border">
-          <h3 className="text-base font-semibold leading-none tracking-tight">Onsite Visit Details</h3>
-        </div>
-        <div className="p-5 space-y-4">
-          {pinStatusBanner}
-          <EmptyState
-            icon={<MapPin size={28} />}
-            heading="Onsite Tracking"
-            subtext="Onsite check-ins and selfies will appear here once logged by the technician."
-            asCard={false}
-          />
-        </div>
-      </Card>
+      <>
+        <Card>
+          <div className="p-5 border-b border-admin-border">
+            <h3 className="text-base font-semibold leading-none tracking-tight">Onsite Visit Details</h3>
+          </div>
+          <div className="p-5 space-y-4">
+            {pinStatusBanner}
+            <EmptyState
+              icon={<MapPin size={28} />}
+              heading="Onsite Tracking"
+              subtext="Onsite check-ins and selfies will appear here once logged by the technician."
+              asCard={false}
+            />
+          </div>
+        </Card>
+        {overrideModals}
+      </>
     );
   }
 
   const openLightbox = (thumbUrl: string, label: string) => setLightbox({ thumbUrl, label });
-  const closeLightbox = () => setLightbox(null);
 
   const renderVisitBlock = (
     title: string,
@@ -278,7 +361,7 @@ export function OnsiteDetailsCard({ onsiteVisits, job, onJobUpdated }: OnsiteDet
           {thumbUrl && (
             <button
               onClick={() => openLightbox(thumbUrl, title)}
-              className="w-16 h-16 rounded-md border border-admin-border overflow-hidden shrink-0 bg-admin-surface group relative"
+              className="w-16 h-16 rounded-md border border-admin-border overflow-hidden shrink-0 bg-admin-bg-surface group relative cursor-pointer"
               title={`View ${title} photo`}
             >
               <Image
@@ -340,7 +423,7 @@ export function OnsiteDetailsCard({ onsiteVisits, job, onJobUpdated }: OnsiteDet
                     <p className="text-xs font-semibold uppercase tracking-wide text-admin-text-muted mb-3">Device Photo</p>
                     <button
                       onClick={() => openLightbox(deviceThumb, 'Device Photo')}
-                      className="w-20 h-20 rounded-md border border-admin-border overflow-hidden bg-admin-surface group relative"
+                      className="w-20 h-20 rounded-md border border-admin-border overflow-hidden bg-admin-bg-surface group relative cursor-pointer"
                       title="View device photo"
                     >
                       <Image
@@ -365,99 +448,7 @@ export function OnsiteDetailsCard({ onsiteVisits, job, onJobUpdated }: OnsiteDet
         </div>
       </Card>
 
-      {/* Lightbox */}
-      {lightbox && (
-        <div
-          className="fixed inset-0 z-[9999] bg-black/80 flex items-center justify-center p-4"
-          onClick={closeLightbox}
-        >
-          <div
-            className="relative max-w-2xl w-full bg-admin-surface rounded-xl overflow-hidden shadow-2xl"
-            onClick={(e) => e.stopPropagation()}
-          >
-            {/* Header */}
-            <div className="flex items-center justify-between px-5 py-3 border-b border-admin-border">
-              <p className="font-semibold text-admin-text-primary">{lightbox.label} Photo</p>
-              <button
-                onClick={closeLightbox}
-                className="p-1 rounded-md hover:bg-admin-bg-subtle transition-colors text-admin-text-muted hover:text-admin-text-primary"
-              >
-                <X size={18} />
-              </button>
-            </div>
-            {/* Full-size image (use larger sz param) */}
-            <div className="bg-black flex items-center justify-center p-2">
-              <Image
-                src={lightbox.thumbUrl.replace('sz=w400', 'sz=w1200')}
-                alt={lightbox.label}
-                width={800}
-                height={600}
-                className="max-w-full max-h-[75vh] object-contain w-auto h-auto"
-                unoptimized
-              />
-            </div>
-          </div>
-        </div>
-      )}
-
-      {/* Admin Override Modal */}
-      {showOverrideModal && (
-        <div
-          className="fixed inset-0 z-[9999] bg-black/60 flex items-center justify-center p-4"
-          onClick={() => !overrideSubmitting && setShowOverrideModal(false)}
-        >
-          <form
-            onSubmit={handleOverrideSubmit}
-            className="w-full max-w-md bg-admin-surface border border-admin-border rounded-xl p-6 space-y-4 shadow-2xl"
-            onClick={(e) => e.stopPropagation()}
-          >
-            <div className="flex items-center justify-between">
-              <h4 className="text-base font-semibold text-admin-text-primary">Override Completion PIN</h4>
-              <button
-                type="button"
-                onClick={() => !overrideSubmitting && setShowOverrideModal(false)}
-                className="p-1 rounded-md text-admin-text-muted hover:text-admin-text-primary"
-              >
-                <X size={18} />
-              </button>
-            </div>
-            <p className="text-xs text-admin-text-secondary">
-              Use this only when the customer cannot share the WhatsApp PIN (e.g. phone unreachable). This override is permanently logged in the job audit log.
-            </p>
-            <div>
-              <label className="block text-xs font-medium text-admin-text-secondary mb-1">
-                Override Reason (Required)
-              </label>
-              <Input
-                value={overrideReason}
-                onChange={(e) => setOverrideReason(e.target.value)}
-                placeholder="e.g. Customer phone off; confirmed repair via alternate call"
-                disabled={overrideSubmitting}
-                required
-              />
-            </div>
-            <div className="flex justify-end gap-2 pt-2">
-              <Button
-                type="button"
-                variant="ghost"
-                size="sm"
-                onClick={() => setShowOverrideModal(false)}
-                disabled={overrideSubmitting}
-              >
-                Cancel
-              </Button>
-              <Button
-                type="submit"
-                size="sm"
-                isLoading={overrideSubmitting}
-                disabled={overrideSubmitting || overrideReason.trim().length < 5}
-              >
-                Confirm Override
-              </Button>
-            </div>
-          </form>
-        </div>
-      )}
+      {overrideModals}
     </>
   );
 }

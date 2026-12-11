@@ -28,10 +28,16 @@ import {
   OPEN_JOB_STATUSES,
   getDateIST,
   getAttendanceDateIST,
+  getCurrentMonth,
   getISTDateKey,
   getISTLastNDaysWindow,
+  getISTMonthRangeUTC,
   matchesPhoneSearch,
   useDebounceValue,
+  computeTechnicianWorkloads,
+  TechnicianWorkloadEntry,
+  WorkloadJobInput,
+  WorkloadLevel,
 } from "@repairshop/shared";
 import { supabase } from "@/lib/supabase";
 import { useAuth } from "@/context/AuthContext";
@@ -57,7 +63,11 @@ const RevenueChart = dynamic(() => import("@/components/dashboard/RevenueChart")
 
 const ACTIVE_JOB_STATUSES = OPEN_JOB_STATUSES;
 const PIPELINE_STATUSES = ["Received", "In Progress", "Waiting for Materials", "Completed"] as const;
-const MAX_TECH_ACTIVE_JOBS = 5;
+const WORKLOAD_BAR_COLOR: Record<WorkloadLevel, string> = {
+  idle: "bg-admin-success",
+  moderate: "bg-admin-warning",
+  swamped: "bg-admin-danger",
+};
 
 type Technician = {
   id: string;
@@ -105,6 +115,7 @@ type MaterialReturn = {
 
 type DashboardData = {
   jobs: Job[];
+  openWorkloadJobs: WorkloadJobInput[];
   technicians: Technician[];
   invoices: InvoiceRow[];
   payments: PaymentRow[];
@@ -243,12 +254,29 @@ export default function OverviewPage() {
       else setLoading(true);
       setError(null);
 
-      const [jobsRes, techRes, invoicesRes, paymentsRes, inventoryRes, materialReturns] = await Promise.all([
+      const currentMonthRange = getISTMonthRangeUTC(getCurrentMonth());
+      const paymentsBaseQuery = supabase
+        .from("payments")
+        .select("id, type, amount, description, created_at")
+        .in("type", ["materials_purchase", "daily_expenditure", "office_development", "staff_salary"])
+        .order("created_at", { ascending: false });
+      const paymentsQuery =
+        currentMonthRange.isValid && currentMonthRange.startUtcIso && currentMonthRange.endExclusiveUtcIso
+          ? paymentsBaseQuery
+              .gte("created_at", currentMonthRange.startUtcIso)
+              .lt("created_at", currentMonthRange.endExclusiveUtcIso)
+          : paymentsBaseQuery.limit(250);
+
+      const [jobsRes, openWorkloadJobsRes, techRes, invoicesRes, paymentsRes, inventoryRes, materialReturns] = await Promise.all([
         supabase
           .from("jobs")
           .select("*, technician:users!jobs_technician_id_fkey(name), job_technicians(technician_id, removed_at, technician:users!job_technicians_technician_id_fkey(name))")
           .order("created_at", { ascending: false })
           .limit(250),
+        supabase
+          .from("jobs")
+          .select("id, status, technician_id, job_technicians(technician_id, removed_at)")
+          .in("status", [...OPEN_JOB_STATUSES]),
         supabase
           .from("users")
           .select("id, name, is_active")
@@ -260,12 +288,7 @@ export default function OverviewPage() {
           .neq("status", "cancelled")
           .order("created_at", { ascending: false })
           .limit(250),
-        supabase
-          .from("payments")
-          .select("id, type, amount, description, created_at")
-          .in("type", ["materials_purchase", "daily_expenditure", "office_development", "staff_salary"])
-          .order("created_at", { ascending: false })
-          .limit(250),
+        paymentsQuery,
         supabase
           .from("inventory_stock_view")
           .select("id, name, sku, unit, quantity, low_stock_threshold")
@@ -290,6 +313,9 @@ export default function OverviewPage() {
 
       setData({
         jobs: (jobsRes.data || []) as any,
+        openWorkloadJobs: openWorkloadJobsRes.error
+          ? ((jobsRes.data || []) as WorkloadJobInput[])
+          : ((openWorkloadJobsRes.data || []) as WorkloadJobInput[]),
         technicians: (techRes.data || []) as Technician[],
         invoices: invoicesRes.error ? [] : ((invoicesRes.data || []) as InvoiceRow[]),
         payments: paymentsRes.error ? [] : ((paymentsRes.data || []) as PaymentRow[]),
@@ -357,7 +383,7 @@ export default function OverviewPage() {
       monthNet: 0,
       pendingPayments: 0,
       pipeline: [] as Array<{ status: string; count: number }>,
-      technicianWorkload: [] as Array<{ technician: Technician; activeCount: number; breakdown: Record<string, number> }>,
+      technicianWorkload: [] as TechnicianWorkloadEntry<Technician>[],
       actionItems: [] as ActionItem[],
       trend: [] as Array<{ date: string; revenue: number }>,
       activity: [] as Array<{ id: string; label: string; detail: string; time: string; href: string }>,
@@ -385,18 +411,10 @@ export default function OverviewPage() {
       count: data.jobs.filter((job) => job.status === status).length,
     }));
 
-    const technicianWorkload = data.technicians.map((technician) => {
-      const techJobs = activeJobs.filter(
-        (job) =>
-          job.technician_id === technician.id ||
-          (job.job_technicians || []).some((jt) => jt.technician_id === technician.id && !jt.removed_at)
-      );
-      const breakdown = techJobs.reduce((acc, job) => {
-        acc[job.status] = (acc[job.status] || 0) + 1;
-        return acc;
-      }, {} as Record<string, number>);
-      return { technician, activeCount: techJobs.length, breakdown };
-    }).sort((a, b) => b.activeCount - a.activeCount);
+    const technicianWorkload = computeTechnicianWorkloads(
+      data.technicians,
+      data.openWorkloadJobs,
+    );
 
     const waitingJobs = data.jobs.filter((job) => job.status === "Waiting for Materials").slice(0, 4);
     const pendingInvoices = data.invoices.filter((invoice) => invoice.status === "draft").slice(0, 3);
@@ -743,8 +761,8 @@ export default function OverviewPage() {
             {derived.technicianWorkload.length === 0 ? (
               <EmptyState asCard={false} icon={<UserCheck size={34} />} heading="No technicians found" subtext="Active technician records will appear here." />
             ) : (
-              derived.technicianWorkload.slice(0, 8).map(({ technician, activeCount, breakdown }) => {
-                const width = Math.min(100, (activeCount / MAX_TECH_ACTIVE_JOBS) * 100);
+              derived.technicianWorkload.slice(0, 8).map(({ technician, breakdown, workload }) => {
+                const barColorClass = WORKLOAD_BAR_COLOR[workload.level];
                 return (
                   <Link key={technician.id} href={technicianQuery(technician.id)} className="block rounded-lg border border-admin-border p-3 hover:bg-admin-bg-subtle transition-colors">
                     <div className="flex items-center justify-between gap-3">
@@ -754,10 +772,10 @@ export default function OverviewPage() {
                           {Object.entries(breakdown).map(([status, count]) => `${count} ${status.toLowerCase()}`).join(", ") || "No active jobs"}
                         </p>
                       </div>
-                      <Badge variant={activeCount > 0 ? "accent" : "success"}>{activeCount > 0 ? "Busy" : "Available"}</Badge>
+                      <Badge variant={workload.badgeVariant} dot>{workload.label}</Badge>
                     </div>
                     <div className="mt-3 h-2 rounded-full bg-admin-bg-subtle overflow-hidden">
-                      <div className={cn("h-full rounded-full transition-all", activeCount >= MAX_TECH_ACTIVE_JOBS ? "bg-admin-warning" : "bg-admin-success")} style={{ width: `${width}%` }} />
+                      <div className={cn("h-full rounded-full transition-all", barColorClass)} style={{ width: `${workload.barPercent}%` }} />
                     </div>
                   </Link>
                 );

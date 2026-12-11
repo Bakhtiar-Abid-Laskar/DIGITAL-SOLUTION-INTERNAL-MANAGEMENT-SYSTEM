@@ -5,6 +5,13 @@ import { Button } from './Button';
 import { Search, X } from 'lucide-react';
 import { cn } from '../../lib/utils';
 
+export const FILTER_FIELD_CLASSES = {
+  month: 'w-full sm:w-auto sm:min-w-[210px] shrink-0',
+  datePair: 'grid grid-cols-1 sm:flex sm:flex-wrap sm:items-center gap-2 w-full sm:w-auto shrink-0',
+  date: 'w-full sm:w-[164px] shrink-0',
+  select: 'w-full sm:w-auto sm:min-w-[184px] shrink-0',
+} as const;
+
 export interface SearchFilterBarProps extends React.HTMLAttributes<HTMLDivElement> {
   searchQuery?: string;
   onSearchChange?: (val: string) => void;
@@ -37,7 +44,7 @@ export function SearchFilterBar({
     >
       <div className="flex flex-wrap items-center gap-3 flex-1 min-w-0">
         {hasSearch && (
-          <div className="relative w-full sm:w-auto sm:flex-1 sm:min-w-[180px] max-w-md min-w-0">
+          <div className="relative w-full min-w-0 sm:flex-1 sm:min-w-[200px] sm:max-w-md">
             <Search className="absolute left-3 top-1/2 -translate-y-1/2 text-admin-text-muted pointer-events-none" size={16} />
             <Input
               type="text"

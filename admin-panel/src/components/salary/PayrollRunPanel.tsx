@@ -6,7 +6,7 @@ import { User } from '@repairshop/shared';
 import { formatCurrency } from '@repairshop/shared';
 import {
   PlayCircle, CheckCircle2, Clock, AlertTriangle,
-  RefreshCw, ChevronDown,
+  RefreshCw,
 } from 'lucide-react';
 import styles from '@/styles/salary.module.css';
 
@@ -198,16 +198,14 @@ export default function PayrollRunPanel({ staff }: Props) {
 
         <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
           {/* Month picker */}
-          <div style={{ position: 'relative', display: 'inline-flex', alignItems: 'center' }}>
+          <div style={{ minWidth: 205 }}>
             <input
               id="payroll-month-picker"
               className={styles.input}
               type="month"
               value={month}
               onChange={e => setMonth(e.target.value)}
-              style={{ paddingRight: 32 }}
             />
-            <ChevronDown size={14} style={{ position: 'absolute', right: 10, pointerEvents: 'none', color: 'var(--color-admin-text-muted)' }} />
           </div>
 
           {/* Refresh */}

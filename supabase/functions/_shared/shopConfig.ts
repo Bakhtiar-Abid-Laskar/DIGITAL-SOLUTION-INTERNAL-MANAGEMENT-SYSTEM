@@ -13,6 +13,9 @@ export interface ShopConfig {
   defaultReviewUrl: string;
 }
 
+export const MAIN_SITE_URL = 'https://digitalsolution.cc';
+export const FEEDBACK_LINK_VALIDITY_DAYS = 30;
+
 export const SHOP_CONFIG: ShopConfig = {
   name: 'Digital Solution',
   tagline: 'SMART SOLUTION FOR A DIGITAL FUTURE',

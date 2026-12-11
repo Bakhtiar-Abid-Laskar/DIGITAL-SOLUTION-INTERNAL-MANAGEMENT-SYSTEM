@@ -17,7 +17,7 @@ import {
 import { supabase } from "@/lib/supabase";
 import { PageHeader } from "@/components/common/PageHeader";
 import { StatCard } from "@/components/common/StatCard";
-import { SearchFilterBar } from "@/components/common/SearchFilterBar";
+import { SearchFilterBar, FILTER_FIELD_CLASSES } from "@/components/common/SearchFilterBar";
 import { DataTable, DataTableColumn } from "@/components/common/DataTable";
 import { Button } from "@/components/common/Button";
 import { Select } from "@/components/common/Select";
@@ -498,14 +498,14 @@ export default function MaterialsPage() {
             setCurrentPage(1);
           }}
         >
-          <div className="w-full sm:w-48 min-w-0">
+          <div className={FILTER_FIELD_CLASSES.select}>
             <Select
               value={selectedTech}
               onChange={(e) => {
                 setSelectedTech(e.target.value);
                 setCurrentPage(1);
               }}
-              className="h-10 text-sm"
+              className="h-11 sm:h-10 w-full text-sm"
               aria-label="Filter by Technician"
             >
               <option value="ALL">All Technicians</option>

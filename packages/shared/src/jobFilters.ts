@@ -219,3 +219,16 @@ export function buildInvoiceSearchOrClause(
 
   return parts.length > 0 ? parts.join(',') : null;
 }
+
+/**
+ * Prevents spreadsheet formula injection when exporting user-entered text to CSV/XLSX.
+ * Cells starting with `=`, `+`, `-`, `@`, tab, or carriage return are prefixed with `'`.
+ */
+export function sanitizeSpreadsheetCell(value: unknown): string {
+  if (value === null || value === undefined) return '';
+  const str = String(value);
+  if (/^[=+\-@\t\r]/.test(str)) {
+    return `'${str}`;
+  }
+  return str;
+}

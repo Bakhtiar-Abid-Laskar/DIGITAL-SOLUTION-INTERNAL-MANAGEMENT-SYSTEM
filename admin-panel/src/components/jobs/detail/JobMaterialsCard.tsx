@@ -157,60 +157,73 @@ export function JobMaterialsCard({
           </tbody>
         </table>
       </div>
-      <div className="bg-admin-bg-surface border-t border-admin-border p-3 grid grid-cols-1 sm:grid-cols-12 gap-2 items-center">
-        <div className="sm:col-span-4 min-w-0">
-          <Input 
-            placeholder="Material / Part name *" 
-            value={newMaterial.name} 
-            onChange={e => onUpdateNewMaterial({ name: e.target.value })} 
-            className="h-9 text-sm w-full"
-          />
+      <div className="bg-admin-bg-subtle/40 border-t border-admin-border p-3.5 space-y-2.5">
+        <div className="grid grid-cols-1 sm:grid-cols-12 gap-2.5">
+          <div className="sm:col-span-7 min-w-0">
+            <Input
+              placeholder="Material / Part name *"
+              value={newMaterial.name}
+              onChange={e => onUpdateNewMaterial({ name: e.target.value })}
+              className="h-9 text-sm w-full"
+              aria-label="Material or Part name"
+            />
+          </div>
+          <div className="sm:col-span-5 relative flex items-center min-w-0">
+            <Input
+              placeholder="Serial No. (optional)"
+              value={newMaterial.serialNumber || ''}
+              onChange={e => {
+                setSerialError(false);
+                onUpdateNewMaterial({ serialNumber: e.target.value });
+              }}
+              className="h-9 text-sm font-mono pr-10 w-full"
+              aria-label="Serial number optional"
+            />
+            <button
+              type="button"
+              onClick={() => setIsScannerOpen(true)}
+              className="absolute right-2 p-1 text-admin-text-muted hover:text-admin-text-primary focus:outline-none cursor-pointer"
+              title="Scan Barcode / Serial"
+              aria-label="Scan Barcode or Serial"
+            >
+              <ScanLine size={15} />
+            </button>
+          </div>
         </div>
-        <div className="sm:col-span-3 relative flex items-center min-w-0">
-          <Input 
-            placeholder="Serial No. (optional)" 
-            value={newMaterial.serialNumber || ''} 
-            onChange={e => {
-              setSerialError(false);
-              onUpdateNewMaterial({ serialNumber: e.target.value });
-            }} 
-            className="h-9 text-sm font-mono pr-8 w-full"
-          />
-          <button
-            type="button"
-            onClick={() => setIsScannerOpen(true)}
-            className="absolute right-2 p-1 text-admin-text-muted hover:text-admin-text-primary focus:outline-none"
-            title="Scan Barcode / Serial"
-          >
-            <ScanLine size={15} />
-          </button>
-        </div>
-        <div className="sm:col-span-1 min-w-0">
-          <Input 
-            type="number" min="1" 
-            value={newMaterial.qty.toString()} 
-            onChange={e => onUpdateNewMaterial({ qty: parseInt(e.target.value) || 0 })} 
-            className="h-9 text-sm text-center w-full"
-            aria-label="Quantity"
-          />
-        </div>
-        <div className="sm:col-span-2 min-w-0">
-          <Input 
-            type="number" min="0" 
-            placeholder="Price"
-            value={newMaterial.unitCost.toString()} 
-            onChange={e => onUpdateNewMaterial({ unitCost: parseFloat(e.target.value) || 0 })} 
-            className="h-9 text-sm text-right w-full"
-            aria-label="Unit Price"
-          />
-        </div>
-        <div className="sm:col-span-2 flex items-center justify-between sm:justify-end gap-2 min-w-0">
-          <span className="font-bold text-xs text-admin-text-primary truncate">
-            {formatCurrency(newMaterial.qty * newMaterial.unitCost)}
-          </span>
-          <Button onClick={handleAddMaterial} isLoading={addingMaterial} size="sm" leftIcon={<Plus size={14} />}>
-            Add
-          </Button>
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="flex flex-wrap items-center gap-2.5">
+            <div className="flex items-center gap-1.5">
+              <span className="text-xs font-medium text-admin-text-secondary">Qty</span>
+              <Input
+                type="number"
+                min="1"
+                value={newMaterial.qty.toString()}
+                onChange={e => onUpdateNewMaterial({ qty: parseInt(e.target.value) || 0 })}
+                className="h-9 w-20 text-sm text-center"
+                aria-label="Quantity"
+              />
+            </div>
+            <div className="flex items-center gap-1.5">
+              <span className="text-xs font-medium text-admin-text-secondary">Price (₹)</span>
+              <Input
+                type="number"
+                min="0"
+                placeholder="0.00"
+                value={newMaterial.unitCost.toString()}
+                onChange={e => onUpdateNewMaterial({ unitCost: parseFloat(e.target.value) || 0 })}
+                className="h-9 w-28 text-sm text-right"
+                aria-label="Unit Price"
+              />
+            </div>
+          </div>
+          <div className="flex items-center gap-3 ml-auto">
+            <span className="font-bold text-sm text-admin-text-primary tabular-nums">
+              {formatCurrency(newMaterial.qty * newMaterial.unitCost)}
+            </span>
+            <Button onClick={handleAddMaterial} isLoading={addingMaterial} size="sm" leftIcon={<Plus size={14} />}>
+              Add Part
+            </Button>
+          </div>
         </div>
       </div>
 

@@ -123,6 +123,8 @@ describe('feedbackSecurity', () => {
       [validTechId]
     );
     expect(foreignTech.ok).toBe(false);
+
+    expect(verifyRatingsMatchSnapshot([], []).ok).toBe(true);
   });
 
   test('enforces CSRF header and same-origin checks', () => {

@@ -155,11 +155,11 @@ export function validateFeedbackPayloadStructure(rawBody: unknown):
     };
   }
 
-  if (!Array.isArray(rawBody.technician_ratings) || rawBody.technician_ratings.length === 0) {
+  if (!Array.isArray(rawBody.technician_ratings)) {
     return {
       ok: false,
       status: 400,
-      error: 'Please rate all assigned technicians.',
+      error: 'Invalid technician ratings payload.',
     };
   }
 
@@ -219,7 +219,12 @@ export function verifyRatingsMatchSnapshot(
   snapshotTechIds: string[]
 ): { ok: true } | { ok: false; error: string } {
   const expectedSet = new Set(snapshotTechIds.map((id) => id.toLowerCase()));
-  if (expectedSet.size === 0 || submittedRatings.length !== expectedSet.size) {
+  if (expectedSet.size === 0) {
+    return submittedRatings.length === 0
+      ? { ok: true }
+      : { ok: false, error: 'Technician is not part of this feedback request.' };
+  }
+  if (submittedRatings.length !== expectedSet.size) {
     return { ok: false, error: 'Please rate every technician listed for this job.' };
   }
 

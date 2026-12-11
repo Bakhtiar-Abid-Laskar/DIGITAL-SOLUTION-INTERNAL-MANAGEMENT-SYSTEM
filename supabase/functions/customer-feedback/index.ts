@@ -3,7 +3,7 @@ import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 // @ts-ignore
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.45.4';
 import { cleanWhatsAppUrl } from '../_shared/whatsappTemplates.ts';
-import { SHOP_CONFIG } from '../_shared/shopConfig.ts';
+import { MAIN_SITE_URL, SHOP_CONFIG } from '../_shared/shopConfig.ts';
 
 declare const Deno: any;
 
@@ -41,10 +41,17 @@ interface FeedbackRequestRow {
   token_hash: string;
   reminder_token_hash: string | null;
   template_type: 'completed' | 'not_repairable';
-  status: 'pending' | 'submitted' | 'expired';
+  status: 'pending' | 'submitted' | 'expired' | 'revoked';
   expires_at: string;
+  submitted_at: string | null;
+  created_at: string;
   assigned_technician_snapshot: SnapshotTechnician[] | null;
 }
+
+type EdgeTokenLookupResult =
+  | { state: 'valid'; row: FeedbackRequestRow; jobRow: { id: string; job_code?: string | null; customer_name?: string | null; device_type_id?: string | null; completed_at?: string | null } }
+  | { state: 'submitted'; jobDisplayId: string; submittedAt: string | null }
+  | { state: 'invalid' };
 
 function jsonResponse(body: unknown, status = 200) {
   return new Response(JSON.stringify(body), {
@@ -221,21 +228,21 @@ function validateSubmissionPayload(rawBody: unknown):
   };
 }
 
-async function findValidRequestByToken(
+async function findRequestStateByToken(
   supabase: any,
   rawToken: string
-): Promise<{ row: FeedbackRequestRow; matched: true } | { matched: false }> {
+): Promise<EdgeTokenLookupResult> {
   const tokenHash = await sha256Hex(rawToken);
   const { data, error } = await supabase
     .from('feedback_requests')
     .select(
-      'id, job_id, token_hash, reminder_token_hash, template_type, status, expires_at, assigned_technician_snapshot'
+      'id, job_id, token_hash, reminder_token_hash, template_type, status, expires_at, submitted_at, created_at, assigned_technician_snapshot'
     )
     .or(`token_hash.eq.${tokenHash},reminder_token_hash.eq.${tokenHash}`)
     .maybeSingle();
 
   if (error || !data) {
-    return { matched: false };
+    return { state: 'invalid' };
   }
 
   const row = data as FeedbackRequestRow;
@@ -245,12 +252,44 @@ async function findValidRequestByToken(
     : false;
 
   if (!primaryMatch && !reminderMatch) {
-    return { matched: false };
+    return { state: 'invalid' };
   }
-  if (row.status !== 'pending' || new Date(row.expires_at).getTime() <= Date.now()) {
-    return { matched: false };
+
+  const { data: jobRow } = await supabase
+    .from('jobs')
+    .select('id, job_code, customer_name, device_type_id, status, completed_at')
+    .eq('id', row.job_id)
+    .maybeSingle();
+
+  if (!jobRow || !jobRow.id || jobRow.status === 'Cancelled') {
+    return { state: 'invalid' };
   }
-  return { row, matched: true };
+
+  if (row.status === 'submitted') {
+    return {
+      state: 'submitted',
+      jobDisplayId: jobRow.job_code || 'Service Job',
+      submittedAt: row.submitted_at,
+    };
+  }
+
+  if (
+    row.status === 'expired' ||
+    row.status === 'revoked' ||
+    row.status !== 'pending' ||
+    new Date(row.expires_at).getTime() <= Date.now()
+  ) {
+    if (row.status === 'pending') {
+      await supabase
+        .from('feedback_requests')
+        .update({ status: 'expired' })
+        .eq('id', row.id)
+        .eq('status', 'pending');
+    }
+    return { state: 'invalid' };
+  }
+
+  return { state: 'valid', row, jobRow };
 }
 
 async function resolveGoogleReviewLink(supabase: any): Promise<string> {
@@ -369,19 +408,25 @@ serve(async (req: Request) => {
     const url = new URL(req.url);
     const rawToken = url.searchParams.get('token') || '';
     if (!TOKEN_FORMAT_REGEX.test(rawToken)) {
-      return jsonResponse({ error: INVALID_FEEDBACK_LINK_MESSAGE }, 404);
+      return jsonResponse({ error: INVALID_FEEDBACK_LINK_MESSAGE, redirect_url: MAIN_SITE_URL }, 410);
     }
 
-    const found = await findValidRequestByToken(supabase, rawToken);
-    if (!found.matched) {
-      return jsonResponse({ error: INVALID_FEEDBACK_LINK_MESSAGE }, 404);
+    const found = await findRequestStateByToken(supabase, rawToken);
+    if (found.state === 'invalid') {
+      return jsonResponse({ error: INVALID_FEEDBACK_LINK_MESSAGE, redirect_url: MAIN_SITE_URL }, 410);
     }
 
-    const { data: jobRow } = await supabase
-      .from('jobs')
-      .select('job_code, device_type_id')
-      .eq('id', found.row.job_id)
-      .maybeSingle();
+    if (found.state === 'submitted') {
+      return jsonResponse(
+        {
+          state: 'submitted',
+          job_display_id: found.jobDisplayId,
+          submitted_at: found.submittedAt,
+          main_site_url: MAIN_SITE_URL,
+        },
+        200
+      );
+    }
 
     const snapshot = Array.isArray(found.row.assigned_technician_snapshot)
       ? found.row.assigned_technician_snapshot
@@ -395,16 +440,24 @@ serve(async (req: Request) => {
       }));
 
     const deviceLabel =
-      typeof jobRow?.device_type_id === 'string' && jobRow.device_type_id.trim().length > 0
-        ? jobRow.device_type_id.trim()
+      typeof found.jobRow?.device_type_id === 'string' && found.jobRow.device_type_id.trim().length > 0
+        ? found.jobRow.device_type_id.trim()
         : 'Device Repair';
+
+    const rawCustomerName = typeof found.jobRow?.customer_name === 'string' ? found.jobRow.customer_name.trim() : '';
+    const customerFirstName = rawCustomerName ? rawCustomerName.split(/\s+/)[0] || null : null;
 
     return jsonResponse(
       {
-        job_display_id: jobRow?.job_code || 'Service Job',
+        state: 'valid',
+        job_display_id: found.jobRow?.job_code || 'Service Job',
+        customer_first_name: customerFirstName,
         device_label: deviceLabel,
+        completed_at: found.jobRow?.completed_at || found.row.created_at || null,
         template_type: found.row.template_type,
+        expires_at: found.row.expires_at,
         technicians: publicTechnicians,
+        main_site_url: MAIN_SITE_URL,
       },
       200
     );
@@ -434,9 +487,19 @@ serve(async (req: Request) => {
       );
     }
 
-    const found = await findValidRequestByToken(supabase, validated.token);
-    if (!found.matched) {
-      return jsonResponse({ error: INVALID_FEEDBACK_LINK_MESSAGE }, 404);
+    const found = await findRequestStateByToken(supabase, validated.token);
+    if (found.state === 'submitted') {
+      return jsonResponse(
+        {
+          error: 'Your feedback has already been received.',
+          already_submitted: true,
+          redirect_url: MAIN_SITE_URL,
+        },
+        409
+      );
+    }
+    if (found.state !== 'valid') {
+      return jsonResponse({ error: INVALID_FEEDBACK_LINK_MESSAGE, redirect_url: MAIN_SITE_URL }, 410);
     }
 
     const snapshot = Array.isArray(found.row.assigned_technician_snapshot)
@@ -465,13 +528,20 @@ serve(async (req: Request) => {
     });
 
     if (submitErr || !submitResult || !submitResult.success) {
-      return jsonResponse({ error: INVALID_FEEDBACK_LINK_MESSAGE }, 404);
+      if (submitResult?.reason === 'already_submitted') {
+        return jsonResponse(
+          {
+            error: 'Your feedback has already been received.',
+            already_submitted: true,
+            redirect_url: MAIN_SITE_URL,
+          },
+          409
+        );
+      }
+      return jsonResponse({ error: INVALID_FEEDBACK_LINK_MESSAGE, redirect_url: MAIN_SITE_URL }, 410);
     }
 
-    const [googleReviewLink, jobResult] = await Promise.all([
-      resolveGoogleReviewLink(supabase),
-      supabase.from('jobs').select('job_code').eq('id', found.row.job_id).maybeSingle(),
-    ]);
+    const googleReviewLink = await resolveGoogleReviewLink(supabase);
 
     if (submitResult.has_low_rating) {
       const lowTechIds = new Set(
@@ -487,7 +557,7 @@ serve(async (req: Request) => {
         supabase,
         feedbackRequestId: found.row.id,
         jobId: found.row.job_id,
-        jobDisplayId: jobResult.data?.job_code || 'Job',
+        jobDisplayId: found.jobRow?.job_code || 'Job',
         lowTechnicianNames: lowNames,
       });
     }

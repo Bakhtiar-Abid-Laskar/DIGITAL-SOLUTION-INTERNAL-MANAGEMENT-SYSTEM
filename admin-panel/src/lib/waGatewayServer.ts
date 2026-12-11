@@ -33,6 +33,7 @@ export async function verifyGatewayCaller(
   const token = authHeader.startsWith('Bearer ') ? authHeader.slice(7).trim() : '';
 
   if (!token) {
+    console.warn('[waGatewayServer] 401: missing Bearer token');
     return {
       ok: false,
       response: NextResponse.json({ error: 'Authentication required' }, { status: 401 }),
@@ -46,6 +47,7 @@ export async function verifyGatewayCaller(
 
   const { data: userData, error: userErr } = await supabase.auth.getUser(token);
   if (userErr || !userData?.user) {
+    console.warn('[waGatewayServer] 401: invalid or expired Supabase session:', userErr?.message || 'no user');
     return {
       ok: false,
       response: NextResponse.json({ error: 'Invalid or expired session' }, { status: 401 }),
@@ -123,6 +125,19 @@ export async function proxyWaGateway(
     });
 
     const data = (await res.json().catch(() => ({}))) as Record<string, unknown>;
+    if (res.status === 401 || res.status === 403) {
+      console.error(`[waGatewayServer] Upstream gateway rejected WA_GATEWAY_SECRET (${res.status}) on ${method} ${path}`);
+      return {
+        ok: false,
+        response: NextResponse.json(
+          {
+            error: 'WhatsApp gateway authentication failed (check WA_GATEWAY_SECRET on server).',
+            gatewayAuthFailed: true,
+          },
+          { status: 502 }
+        ),
+      };
+    }
     return { ok: true, status: res.status, data };
   } catch (err) {
     return {

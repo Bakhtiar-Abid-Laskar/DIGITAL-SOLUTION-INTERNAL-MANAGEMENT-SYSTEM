@@ -19,6 +19,7 @@ import {
   WifiOff,
 } from 'lucide-react';
 import { supabase } from '@/lib/supabase';
+import { fetchWithFreshAuth, getFreshAccessToken } from '@/lib/authFetch';
 import { useAuth } from '@/context/AuthContext';
 import { PageHeader } from '@/components/common/PageHeader';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/common/Card';
@@ -187,21 +188,18 @@ export default function WhatsAppSettingsPage() {
   const socketRef = useRef<{ disconnect: () => void } | null>(null);
 
   const getAccessToken = useCallback(async (): Promise<string | null> => {
-    const {
-      data: { session },
-    } = await supabase.auth.getSession();
-    return session?.access_token || null;
+    return getFreshAccessToken();
   }, []);
 
   const fetchGatewayStatus = useCallback(async () => {
     try {
-      const token = await getAccessToken();
-      if (!token) return;
-
-      const res = await fetch('/api/whatsapp/status', {
-        headers: { Authorization: `Bearer ${token}` },
+      const res = await fetchWithFreshAuth('/api/whatsapp/status', {
         cache: 'no-store',
       });
+      if (!res) {
+        setGatewayConfigError('Session expired, please sign in again');
+        return;
+      }
 
       const data = await res.json().catch(() => ({}));
       if (!res.ok) {
@@ -224,7 +222,7 @@ export default function WhatsAppSettingsPage() {
     } finally {
       setGatewayLoading(false);
     }
-  }, [getAccessToken]);
+  }, []);
 
   const fetchSettings = useCallback(async () => {
     setLoadingSettings(true);
@@ -421,20 +419,17 @@ export default function WhatsAppSettingsPage() {
   const callGatewayPost = async (path: string, body: Record<string, unknown>) => {
     setGatewayActionBusy(true);
     try {
-      const token = await getAccessToken();
-      if (!token) {
-        showToast('Session expired, please sign in again', 'error');
-        return null;
-      }
-
-      const res = await fetch(path, {
+      const res = await fetchWithFreshAuth(path, {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
-          Authorization: `Bearer ${token}`,
         },
         body: JSON.stringify(body),
       });
+      if (!res) {
+        showToast('Session expired, please sign in again', 'error');
+        return null;
+      }
 
       const data = await res.json().catch(() => ({}));
       if (!res.ok) {

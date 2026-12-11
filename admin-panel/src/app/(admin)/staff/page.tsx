@@ -10,7 +10,7 @@ import Link from 'next/link';
 import { AddStaffModal } from "@/components/staff/AddStaffModal";
 import { EditStaffModal } from "@/components/staff/EditStaffModal";
 import { PageHeader } from "@/components/common/PageHeader";
-import { SearchFilterBar } from "@/components/common/SearchFilterBar";
+import { SearchFilterBar, FILTER_FIELD_CLASSES } from "@/components/common/SearchFilterBar";
 import { Card } from "@/components/common/Card";
 import { useToast } from "@/components/common/ToastProvider";
 import { Badge } from "@/components/common/Badge";
@@ -294,11 +294,11 @@ export default function StaffPage() {
           setStatusFilter("All");
         }}
       >
-        <div className="w-40">
+        <div className={FILTER_FIELD_CLASSES.select}>
           <Select
             value={roleFilter}
             onChange={(e) => setRoleFilter(e.target.value)}
-            className="h-10 text-sm"
+            className="h-11 sm:h-10 w-full text-sm"
             aria-label="Filter by Role"
           >
             <option value="All">All Roles</option>
@@ -308,11 +308,11 @@ export default function StaffPage() {
           </Select>
         </div>
 
-        <div className="w-40">
+        <div className={FILTER_FIELD_CLASSES.select}>
           <Select
             value={statusFilter}
             onChange={(e) => setStatusFilter(e.target.value)}
-            className="h-10 text-sm"
+            className="h-11 sm:h-10 w-full text-sm"
             aria-label="Filter by Status"
           >
             <option value="All">All Statuses</option>

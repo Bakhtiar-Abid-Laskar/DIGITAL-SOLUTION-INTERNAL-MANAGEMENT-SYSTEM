@@ -3,7 +3,7 @@
 import { useEffect, useState, useCallback, useMemo, useRef } from "react";
 import { useAuth } from "@/context/AuthContext";
 import { supabase } from "@/lib/supabase";
-import { Search, History, DollarSign, Cloud, ExternalLink, Users, Download, Wrench, Package, TrendingUp, X, Lock } from "lucide-react";
+import { Search, History, DollarSign, Cloud, ExternalLink, Users, Download, Wrench, Package, TrendingUp, TrendingDown, X, Lock } from "lucide-react";
 import dynamic from 'next/dynamic';
 
 const TechPerformanceChart = dynamic(() => import('@/components/dashboard/TechPerformanceChart'), {
@@ -34,6 +34,7 @@ import { StatCard } from "@/components/common/StatCard";
 import { Card, CardHeader, CardTitle, CardContent } from "@/components/common/Card";
 import { Button } from "@/components/common/Button";
 import { Input } from "@/components/common/Input";
+import { FILTER_FIELD_CLASSES } from "@/components/common/SearchFilterBar";
 import { DataTableSkeleton } from "@/components/common/Skeleton";
 import { EmptyState } from "@/components/common/EmptyState";
 import { Badge } from "@/components/common/Badge";
@@ -66,7 +67,14 @@ export default function ReportsPage() {
   const PAGE_SIZE = 20;
 
   // Revenue State
-  const [revenueData, setRevenueData] = useState<{ totalRevenue: number; totalLabour: number; totalParts: number; recentBills: any[] } | null>(null);
+  const [revenueData, setRevenueData] = useState<{
+    totalRevenue: number;
+    totalLabour: number;
+    totalParts: number;
+    totalExpenses: number;
+    netRevenue: number;
+    recentBills: any[];
+  } | null>(null);
   const [revenueLoading, setRevenueLoading] = useState(true);
 
   // Drive Export State
@@ -128,40 +136,50 @@ export default function ReportsPage() {
     try {
       const { startUtcIso } = getISTLastNDaysWindow(30);
 
-      const { data: bills } = await supabase
-        .from('invoices')
-        .select('*, invoice_items(*), jobs!left(job_code, customer_name, completed_at)')
-        .gte('created_at', startUtcIso)
-        .order('created_at', { ascending: false });
+      const [billsRes, expensesRes] = await Promise.all([
+        supabase
+          .from('invoices')
+          .select('*, invoice_items(*), jobs!left(job_code, customer_name, completed_at)')
+          .not('status', 'in', '("cancelled","Cancelled","amended","Amended")')
+          .gte('created_at', startUtcIso)
+          .order('created_at', { ascending: false }),
+        supabase
+          .from('payments')
+          .select('id, type, amount, created_at')
+          .in('type', ['materials_purchase', 'daily_expenditure', 'office_development', 'staff_salary'])
+          .gte('created_at', startUtcIso),
+      ]);
 
       if (cancelled) return;
-      if (bills) {
-        const totalRevenue = bills.reduce((acc, b) => acc + (b.grand_total || 0), 0);
-        
-        const isLabourItem = (item: any) => {
-          const name = (item.item_name || '').toLowerCase();
-          return !item.product_id || name.includes('labour') || name.includes('labor') || name.includes('service');
-        };
+      const bills = billsRes.data || [];
+      const totalRevenue = bills.reduce((acc, b) => acc + (Number(b.grand_total) || 0), 0);
+      const totalExpenses = (expensesRes.data || []).reduce((acc, p: any) => acc + (Number(p.amount) || 0), 0);
 
-        const totalLabour = bills.reduce((acc, b) => {
-          const labourItems = b.invoice_items?.filter(isLabourItem) || [];
-          return acc + labourItems.reduce((sum: number, item: any) => 
-            sum + Number(item.line_total || (item.quantity * item.selling_rate) || 0), 0);
-        }, 0);
+      const isLabourItem = (item: any) => {
+        const name = (item.item_name || '').toLowerCase();
+        return !item.product_id || name.includes('labour') || name.includes('labor') || name.includes('service');
+      };
 
-        const totalParts = bills.reduce((acc, b) => {
-          const partsItems = b.invoice_items?.filter((i: any) => !isLabourItem(i)) || [];
-          return acc + partsItems.reduce((sum: number, item: any) => 
-            sum + Number(item.line_total || (item.quantity * item.selling_rate) || 0), 0);
-        }, 0);
+      const totalLabour = bills.reduce((acc, b) => {
+        const labourItems = b.invoice_items?.filter(isLabourItem) || [];
+        return acc + labourItems.reduce((sum: number, item: any) => 
+          sum + Number(item.line_total || (item.quantity * item.selling_rate) || 0), 0);
+      }, 0);
 
-        setRevenueData({
-          totalRevenue,
-          totalLabour,
-          totalParts,
-          recentBills: bills
-        });
-      }
+      const totalParts = bills.reduce((acc, b) => {
+        const partsItems = b.invoice_items?.filter((i: any) => !isLabourItem(i)) || [];
+        return acc + partsItems.reduce((sum: number, item: any) => 
+          sum + Number(item.line_total || (item.quantity * item.selling_rate) || 0), 0);
+      }, 0);
+
+      setRevenueData({
+        totalRevenue,
+        totalLabour,
+        totalParts,
+        totalExpenses,
+        netRevenue: totalRevenue - totalExpenses,
+        recentBills: bills
+      });
     } finally {
       if (!cancelled) setRevenueLoading(false);
     }
@@ -480,15 +498,17 @@ export default function ReportsPage() {
             ) : (
               <div className="grid grid-cols-1 xl:grid-cols-2 gap-4">
                 <Card noAccentLine className="h-96 flex flex-col border border-admin-border bg-admin-bg-surface rounded-lg shadow-xs">
-                  <CardHeader className="flex flex-row items-center justify-between pb-2">
+                  <CardHeader className="flex flex-wrap items-center justify-between gap-3 pb-2">
                     <CardTitle className="text-base font-semibold">Jobs Completed</CardTitle>
-                    <Input 
-                      type="month" 
-                      value={techMonth} 
-                      onChange={(e) => setTechMonth(e.target.value)} 
-                      className="w-44 h-9 text-sm"
-                      aria-label="Filter Tech Month"
-                    />
+                    <div className={FILTER_FIELD_CLASSES.month}>
+                      <Input 
+                        type="month" 
+                        value={techMonth} 
+                        onChange={(e) => setTechMonth(e.target.value)} 
+                        className="w-full h-10 sm:h-9 text-sm"
+                        aria-label="Filter Tech Month"
+                      />
+                    </div>
                   </CardHeader>
                   <CardContent className="flex-1 pb-4">
                     <TechPerformanceChart data={techData} />
@@ -656,9 +676,9 @@ export default function ReportsPage() {
               </div>
             ) : revenueData ? (
               <>
-                <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4">
                   <StatCard
-                    title="Total Revenue (This Month)"
+                    title="Total Revenue (30d)"
                     value={formatCurrency(revenueData.totalRevenue)}
                     detail="Gross customer billed value"
                     icon={<TrendingUp size={18} />}
@@ -677,6 +697,20 @@ export default function ReportsPage() {
                     detail="Materials & inventory total"
                     icon={<Package size={18} />}
                     tone="warning"
+                  />
+                  <StatCard
+                    title="Expenses (30d)"
+                    value={formatCurrency(revenueData.totalExpenses)}
+                    detail="Recorded shop expenses"
+                    icon={<TrendingDown size={18} />}
+                    tone="danger"
+                  />
+                  <StatCard
+                    title="Net Revenue (30d)"
+                    value={formatCurrency(revenueData.netRevenue)}
+                    detail="Revenue minus expenses"
+                    icon={<DollarSign size={18} />}
+                    tone={revenueData.netRevenue >= 0 ? 'success' : 'danger'}
                   />
                 </div>
                 
@@ -780,15 +814,17 @@ export default function ReportsPage() {
                     Trigger manual exports of your shop data to Google Drive.
                   </p>
                 </div>
-                <div className="flex items-center gap-2">
-                  <span className="text-xs font-semibold text-admin-text-muted">Target Month:</span>
-                  <Input 
-                    type="month" 
-                    value={exportMonth} 
-                    onChange={(e) => setExportMonth(e.target.value)} 
-                    className="w-40 h-9 text-sm"
-                    aria-label="Target Export Month"
-                  />
+                <div className="flex flex-wrap items-center gap-2 w-full sm:w-auto">
+                  <span className="text-xs font-semibold text-admin-text-muted shrink-0">Target Month:</span>
+                  <div className={FILTER_FIELD_CLASSES.month}>
+                    <Input 
+                      type="month" 
+                      value={exportMonth} 
+                      onChange={(e) => setExportMonth(e.target.value)} 
+                      className="w-full h-10 sm:h-9 text-sm"
+                      aria-label="Target Export Month"
+                    />
+                  </div>
                 </div>
               </CardHeader>
               <CardContent className="p-6 space-y-4">

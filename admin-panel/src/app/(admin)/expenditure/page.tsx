@@ -1,23 +1,30 @@
 'use client';
 
 import { useState, useEffect, useCallback, useRef } from 'react';
-import { getISTMonthRangeUTC, sanitizeSearchTerm, useDebounceValue } from '@repairshop/shared';
+import {
+  formatMonthLabel,
+  getISTMonthRangeUTC,
+  sanitizeSearchTerm,
+  sanitizeSpreadsheetCell,
+  useDebounceValue,
+} from '@repairshop/shared';
 import { useAuth } from '@/context/AuthContext';
 import { supabase } from '@/lib/supabase';
 import { Payment, PaymentType } from '@/types/salary';
 import ExpenditureForm from '@/components/expenditure/ExpenditureForm';
-import ExpenditureTable from '@/components/expenditure/ExpenditureTable';
+import ExpenditureTable, { TYPE_LABELS } from '@/components/expenditure/ExpenditureTable';
 import ExpenditureSummaryCards from '@/components/expenditure/ExpenditureSummaryCards';
-import { getCurrentMonth } from '@/utils/formatDate';
+import { formatDate, getCurrentMonth } from '@/utils/formatDate';
 import { PageHeader } from '@/components/common/PageHeader';
-import { SearchFilterBar } from '@/components/common/SearchFilterBar';
+import { SearchFilterBar, FILTER_FIELD_CLASSES } from '@/components/common/SearchFilterBar';
 import { Input } from '@/components/common/Input';
 import { Select } from '@/components/common/Select';
 import { DataTableSkeleton } from '@/components/common/Skeleton';
 import { EmptyState } from '@/components/common/EmptyState';
 import { Button } from '@/components/common/Button';
+import { ConfirmationModal } from '@/components/common/ConfirmationModal';
 import { useToast } from '@/components/common/ToastProvider';
-import { Lock, Download } from 'lucide-react';
+import { Lock, Download, Plus } from 'lucide-react';
 
 const EXPENDITURE_TYPES: Array<{ value: PaymentType | 'all'; label: string }> = [
   { value: 'all', label: 'All Types' },
@@ -37,6 +44,9 @@ export default function ExpenditurePage() {
   const debouncedSearch = useDebounceValue(search, 300);
   const [refreshKey, setRefreshKey] = useState(0);
   const [exporting, setExporting] = useState(false);
+  const [isModalOpen, setIsModalOpen] = useState(false);
+  const [editingPayment, setEditingPayment] = useState<Payment | null>(null);
+  const [deletingPayment, setDeletingPayment] = useState<Payment | null>(null);
   const requestSeqRef = useRef(0);
   const { showToast } = useToast();
 
@@ -50,7 +60,7 @@ export default function ExpenditurePage() {
     }
 
     setLoading(true);
-    let query = supabase
+    const query = supabase
       .from('payments')
       .select('*')
       .in('type', ['materials_purchase', 'daily_expenditure', 'office_development', 'staff_salary'])
@@ -58,15 +68,11 @@ export default function ExpenditurePage() {
       .lt('created_at', monthRange.endExclusiveUtcIso)
       .order('created_at', { ascending: false });
 
-    if (typeFilter !== 'all') {
-      query = query.eq('type', typeFilter);
-    }
-
     try {
       const { data, error } = await query;
       if (reqId !== requestSeqRef.current) return;
       if (error) {
-        showToast('Failed to fetch expenditure records', 'error');
+        showToast(error.message || 'Failed to fetch expenditure records', 'error');
       } else {
         setPayments(data || []);
       }
@@ -75,7 +81,7 @@ export default function ExpenditurePage() {
         setLoading(false);
       }
     }
-  }, [month, typeFilter, refreshKey, showToast]);
+  }, [month, refreshKey, showToast]);
 
   useEffect(() => {
     if (role === 'admin') fetchPayments();
@@ -96,16 +102,34 @@ export default function ExpenditurePage() {
   }
 
   const searchLower = sanitizeSearchTerm(debouncedSearch).toLowerCase();
-  const filtered = searchLower
-    ? payments.filter(p => {
-        const typeLabel = EXPENDITURE_TYPES.find(t => t.value === p.type)?.label.toLowerCase() || '';
-        return (
-          (p.description || '').toLowerCase().includes(searchLower) ||
-          typeLabel.includes(searchLower) ||
-          String(p.amount).includes(searchLower)
-        );
-      })
-    : payments;
+  const filtered = payments.filter((p) => {
+    if (typeFilter !== 'all' && p.type !== typeFilter) return false;
+    if (!searchLower) return true;
+    const typeLabel = (TYPE_LABELS[p.type] || p.type).toLowerCase();
+    return (
+      (p.description || '').toLowerCase().includes(searchLower) ||
+      typeLabel.includes(searchLower) ||
+      String(p.amount).includes(searchLower)
+    );
+  });
+
+  const handleConfirmDelete = async () => {
+    if (!deletingPayment) return;
+    const target = deletingPayment;
+    setDeletingPayment(null);
+    const { error } = await supabase
+      .from('payments')
+      .delete()
+      .eq('id', target.id)
+      .is('source_id', null);
+
+    if (error) {
+      showToast(error.message || 'Failed to delete expenditure record', 'error');
+      return;
+    }
+    showToast('Expenditure deleted successfully', 'success');
+    setRefreshKey((k) => k + 1);
+  };
 
   const handleExportXLSX = async () => {
     setExporting(true);
@@ -118,15 +142,15 @@ export default function ExpenditurePage() {
     try {
       const XLSX = await import('xlsx');
       const data = filtered.map(p => ({
-        Date: new Date(p.created_at).toLocaleDateString(),
-        Type: p.type,
-        Description: p.description || '',
-        Amount: p.amount
+        Date: formatDate(p.created_at),
+        Type: TYPE_LABELS[p.type] || p.type,
+        Description: sanitizeSpreadsheetCell(p.description || ''),
+        Amount: Math.round(Number(p.amount || 0) * 100) / 100,
       }));
 
       const ws = XLSX.utils.json_to_sheet(data);
       const wb = XLSX.utils.book_new();
-      XLSX.utils.book_append_sheet(wb, ws, "Expenditures");
+      XLSX.utils.book_append_sheet(wb, ws, 'Expenditures');
       XLSX.writeFile(wb, `expenditure-${month}.xlsx`);
     } catch (e) {
       console.error(e);
@@ -142,18 +166,54 @@ export default function ExpenditurePage() {
         title="Expenditure Tracking" 
         description="Record and monitor all business expenses for the selected month."
         actions={
-          <Button onClick={handleExportXLSX} isLoading={exporting} variant="outline" size="sm" leftIcon={<Download size={14} />}>
-            Export XLSX
-          </Button>
+          <div className="flex flex-wrap items-center gap-2">
+            {profile && (
+              <Button
+                type="button"
+                onClick={() => {
+                  setEditingPayment(null);
+                  setIsModalOpen(true);
+                }}
+                variant="primary"
+                size="sm"
+                leftIcon={<Plus size={14} />}
+              >
+                Add Expenditure
+              </Button>
+            )}
+            <Button type="button" onClick={handleExportXLSX} isLoading={exporting} variant="outline" size="sm" leftIcon={<Download size={14} />}>
+              Export XLSX
+            </Button>
+          </div>
         }
       />
 
       <ExpenditureSummaryCards payments={payments} />
 
-      {profile && (
+      {profile && isModalOpen && (
         <ExpenditureForm
+          key={editingPayment?.id ?? 'new'}
+          isOpen={isModalOpen}
+          onClose={() => {
+            setIsModalOpen(false);
+            setEditingPayment(null);
+          }}
           currentAdminId={profile.id}
-          onSuccess={() => setRefreshKey(k => k + 1)}
+          initialPayment={editingPayment}
+          onSuccess={(savedMonth) => {
+            if (savedMonth && savedMonth !== month) {
+              showToast(
+                `Expenditure ${editingPayment ? 'updated' : 'recorded'} for ${formatMonthLabel(savedMonth)}. Select that month to view it.`,
+                'success'
+              );
+            } else {
+              showToast(
+                editingPayment ? 'Expenditure updated successfully!' : 'Expenditure recorded successfully!',
+                'success'
+              );
+            }
+            setRefreshKey((k) => k + 1);
+          }}
         />
       )}
 
@@ -168,20 +228,20 @@ export default function ExpenditurePage() {
           setTypeFilter('all');
         }}
       >
-        <div className="w-full sm:w-40 min-w-0">
+        <div className={FILTER_FIELD_CLASSES.month}>
           <Input 
             type="month" 
             value={month} 
             onChange={e => setMonth(e.target.value)} 
-            className="h-10 text-sm"
+            className="h-11 sm:h-10 w-full text-sm"
             aria-label="Filter Month"
           />
         </div>
-        <div className="w-full sm:w-48 min-w-0">
+        <div className={FILTER_FIELD_CLASSES.select}>
           <Select 
             value={typeFilter} 
             onChange={e => setTypeFilter(e.target.value as PaymentType | 'all')}
-            className="h-10 text-sm"
+            className="h-11 sm:h-10 w-full text-sm"
             aria-label="Filter by Type"
           >
             {EXPENDITURE_TYPES.map(t => <option key={t.value} value={t.value}>{t.label}</option>)}
@@ -190,8 +250,27 @@ export default function ExpenditurePage() {
       </SearchFilterBar>
 
       <div className="w-full min-w-0">
-        <ExpenditureTable payments={filtered} isLoading={loading} />
+        <ExpenditureTable
+          payments={filtered}
+          isLoading={loading}
+          onEdit={(payment) => {
+            setEditingPayment(payment);
+            setIsModalOpen(true);
+          }}
+          onDelete={(payment) => setDeletingPayment(payment)}
+        />
       </div>
+
+      {deletingPayment && (
+        <ConfirmationModal
+          title="Delete Expenditure"
+          message={`Delete this ${TYPE_LABELS[deletingPayment.type] || deletingPayment.type} entry (${deletingPayment.description || 'no description'})? This action cannot be undone.`}
+          confirmText="Delete"
+          isDestructive={true}
+          onConfirm={handleConfirmDelete}
+          onCancel={() => setDeletingPayment(null)}
+        />
+      )}
     </div>
   );
 }

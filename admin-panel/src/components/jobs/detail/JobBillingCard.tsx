@@ -498,12 +498,12 @@ export function JobBillingCard({
                             {line.item_name}
                           </span>
                           {line.is_labour && (
-                            <span className="text-[10px] font-bold bg-purple-500/15 text-purple-400 px-1.5 py-0.5 rounded border border-purple-500/20">
+                            <span className="text-[10px] font-bold bg-admin-info-dim text-admin-info px-1.5 py-0.5 rounded border border-admin-info-border">
                               SERVICE
                             </span>
                           )}
                           {line.hsn_code && (
-                            <span className="text-[10px] font-medium text-admin-text-muted bg-admin-surface px-1.5 py-0.5 rounded border border-admin-border flex items-center gap-1">
+                            <span className="text-[10px] font-medium text-admin-text-muted bg-admin-bg-surface px-1.5 py-0.5 rounded border border-admin-border flex items-center gap-1">
                               <Tag size={10} /> HSN: {line.hsn_code}
                             </span>
                           )}
@@ -626,7 +626,7 @@ export function JobBillingCard({
           </div>
 
           {/* Totals Breakdown */}
-          <div className="p-4 rounded-xl bg-admin-surface border border-admin-border space-y-2.5">
+          <div className="p-4 rounded-xl bg-admin-bg-surface border border-admin-border space-y-2.5">
             <div className="flex justify-between items-center text-sm">
               <span className="text-admin-text-secondary">Subtotal</span>
               <span className="font-medium text-admin-text-primary">{formatCurrency(subtotal)}</span>

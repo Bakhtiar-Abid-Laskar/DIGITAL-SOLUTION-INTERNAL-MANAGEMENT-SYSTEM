@@ -1,9 +1,12 @@
 import { queueCustomerWhatsApp } from './whatsappOutbox.ts';
 import {
   buildWhatsAppMessage,
-  SHOP_CONFIG,
   WhatsAppEventType,
 } from './whatsappTemplates.ts';
+import {
+  FEEDBACK_LINK_VALIDITY_DAYS,
+  SHOP_CONFIG,
+} from './shopConfig.ts';
 
 declare const Deno: any;
 
@@ -135,7 +138,9 @@ export async function createAndQueueFeedbackRequest(
   const templateType = job.status === 'Not Repairable' ? 'not_repairable' : 'completed';
   const { token, tokenHash } = await generateFeedbackToken();
   const snapshot = await snapshotAssignedTechnicians(supabase, job);
-  const expiresAt = new Date(Date.now() + 30 * 24 * 60 * 60 * 1000).toISOString();
+  const expiresAt = new Date(
+    Date.now() + FEEDBACK_LINK_VALIDITY_DAYS * 24 * 60 * 60 * 1000
+  ).toISOString();
 
   const { data: inserted, error: insertErr } = await supabase
     .from('feedback_requests')
