@@ -185,7 +185,7 @@ describe('Job Details Role Permissions & Actions Policy', () => {
       );
     });
 
-    it('never locks Admin or Receptionist regardless of status', () => {
+    it('never locks Admin or Receptionist regardless of job status', () => {
       ['Received', 'In Progress', 'Completed', 'Not Repairable', 'Delivered', 'Cancelled'].forEach(
         (status) => {
           expect(isJobLockedForRole('admin', status)).toBe(false);

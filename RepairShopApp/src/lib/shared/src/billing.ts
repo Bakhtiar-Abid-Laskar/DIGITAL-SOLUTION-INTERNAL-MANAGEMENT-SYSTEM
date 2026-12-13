@@ -113,6 +113,15 @@ export function getFinancialYear(date: Date | string): string {
 
 /**
  * Converts a stored invoice_code to the display format DS/YYYY-YY/NNNN.
+ *
+ * Financial year: April of one calendar year through March of the next.
+ *   April 2026 - March 2027  ->  "2026-27"
+ *
+ * Supported stored formats:
+ *   INV-2026-0066     ->  DS/2026-27/0066
+ *   INV-2026-0066-R1  ->  DS/2026-27/0066-R1
+ *   DS/2026-27/0001   ->  returned unchanged
+ *   Any other string  ->  returned unchanged (safe fallback)
  */
 export function formatInvoiceCode(storedCode: string, invoiceDate?: Date | string | null): string {
   if (!storedCode) return storedCode;
@@ -125,12 +134,20 @@ export function formatInvoiceCode(storedCode: string, invoiceDate?: Date | strin
   return `DS/${fy}/${seq}${rev}`;
 }
 
+/**
+ * Generates a new-format invoice code for a fresh invoice.
+ * Continues from the given sequence number (no restart, no gaps).
+ */
 export function generateNewInvoiceCode(seq: number, invoiceDate: Date | string = new Date()): string {
   const safeSeq = Math.max(1, Math.floor(Number(seq) || 1));
   const fy = getFinancialYear(invoiceDate);
   return `DS/${fy}/${String(safeSeq).padStart(4, '0')}`;
 }
 
+/**
+ * Returns additional invoice_code ILIKE search patterns so searching by new display
+ * format (e.g. "DS/2026-27/0066") also matches legacy stored codes ("INV-2026-0066").
+ */
 export function getInvoiceSearchPatterns(rawQuery: string): string[] {
   const q = rawQuery.trim();
   if (!q) return [];
@@ -144,6 +161,9 @@ export function getInvoiceSearchPatterns(rawQuery: string): string[] {
   return patterns;
 }
 
+/**
+ * Replaces path-unsafe characters (e.g. "/") in an invoice code for file downloads/shares.
+ */
 export function sanitizeInvoiceFilename(code: string): string {
   return (code || 'Invoice').replace(/[/\\:*?"<>|]/g, '-');
 }
