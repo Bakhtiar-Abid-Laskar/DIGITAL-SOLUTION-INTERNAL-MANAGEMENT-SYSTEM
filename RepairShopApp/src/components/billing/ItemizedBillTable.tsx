@@ -38,6 +38,8 @@ interface ItemizedBillTableProps {
   deviceSerialNumber?: string | null;
   editable?: boolean;
   canRemoveItems?: boolean;
+  canRemoveItem?: (item: ItemizedLineItem) => boolean;
+  addButtonLabel?: string;
   onUpdateItem?: (id: string, updates: Partial<ItemizedLineItem>) => void;
   onRemoveItem?: (id: string) => void;
   onAddItem?: () => void;
@@ -48,6 +50,8 @@ export default function ItemizedBillTable({
   deviceSerialNumber,
   editable = true,
   canRemoveItems = false,
+  canRemoveItem,
+  addButtonLabel = 'Add Item',
   onUpdateItem,
   onRemoveItem,
   onAddItem,
@@ -176,7 +180,7 @@ export default function ItemizedBillTable({
         {onAddItem && (
           <AppPressable style={styles.addBtn} onPress={onAddItem}>
             <Plus size={14} color={colors.textInverse} />
-            <Text style={styles.addBtnText}>Add Item</Text>
+            <Text style={styles.addBtnText}>{addButtonLabel}</Text>
           </AppPressable>
         )}
       </View>
@@ -200,9 +204,19 @@ export default function ItemizedBillTable({
                 ) : (
                   <Package size={16} color={colors.textSecondary} style={styles.typeIcon} />
                 )}
-                <Text style={styles.itemName} numberOfLines={2}>
-                  {item.item_name}
-                </Text>
+                {editable && item.is_labour ? (
+                  <TextInput
+                    style={styles.itemNameInput}
+                    value={item.item_name}
+                    onChangeText={(val) => onUpdateItem?.(item.id, { item_name: val })}
+                    placeholder="Service charge description"
+                    placeholderTextColor={colors.textMuted}
+                  />
+                ) : (
+                  <Text style={styles.itemName} numberOfLines={2}>
+                    {item.item_name}
+                  </Text>
+                )}
               </View>
 
               <View style={styles.badgesRow}>
@@ -217,7 +231,7 @@ export default function ItemizedBillTable({
                     <Text style={styles.badgeHsnText}>HSN: {item.hsn_code}</Text>
                   </View>
                 ) : null}
-                {canRemoveItems && onRemoveItem && (
+                {onRemoveItem && (canRemoveItem ? canRemoveItem(item) : canRemoveItems) && (
                   <AppPressable
                     style={styles.deleteBtn}
                     onPress={() => onRemoveItem(item.id)}
@@ -258,7 +272,7 @@ export default function ItemizedBillTable({
               {/* Quantity */}
               <View style={styles.controlGroupSmall}>
                 <Text style={styles.controlLabel}>Qty</Text>
-                {editable && !item.is_labour ? (
+                {editable ? (
                   <TextInput
                     style={styles.controlInput}
                     keyboardType="decimal-pad"
@@ -449,6 +463,18 @@ const styles = StyleSheet.create({
     color: colors.textPrimary,
     fontSize: 14,
     flex: 1,
+  },
+  itemNameInput: {
+    ...typography.bodyBold,
+    color: colors.textPrimary,
+    fontSize: 14,
+    flex: 1,
+    backgroundColor: colors.background,
+    borderWidth: 1,
+    borderColor: colors.border,
+    borderRadius: radius.sm,
+    paddingHorizontal: spacing.xs,
+    paddingVertical: 4,
   },
   badgesRow: {
     flexDirection: 'row',

@@ -3,8 +3,8 @@ import React, { useState, useEffect, useMemo } from 'react';
 import { Card } from "@/components/common/Card";
 import { Button } from "@/components/common/Button";
 import { Input } from "@/components/common/Input";
-import { Save, Printer, Wrench, Package, Hash, Tag, MessageCircle, AlertCircle } from "lucide-react";
-import { formatCurrency, formatInvoiceCode, buildWhatsAppLink, buildWhatsAppMessage, WhatsAppEventType, calculateBillingTotals, forwardCalcLine, reverseCalcLineFromTotal, recalcBill, reverseCalcBillFromGrandTotal, LineItem, sanitizeNumericDraft, parseNumericDraft, resolveTaxPercent, normalizeNumericBlur } from '@repairshop/shared';
+import { Save, Printer, Wrench, Package, Hash, Tag, MessageCircle, AlertCircle, Plus, Trash2 } from "lucide-react";
+import { formatCurrency, formatInvoiceCode, buildWhatsAppLink, buildWhatsAppMessage, WhatsAppEventType, calculateBillingTotals, forwardCalcLine, reverseCalcLineFromTotal, recalcBill, reverseCalcBillFromGrandTotal, LineItem, sanitizeNumericDraft, parseNumericDraft, resolveTaxPercent, normalizeNumericBlur, createExtraServiceLine, isServiceChargeInvoiceItem } from '@repairshop/shared';
 import { supabase } from "@/lib/supabase";
 import { useToast } from "@/components/common/ToastProvider";
 import { PaymentRecordingBox } from "@/components/billing/PaymentRecordingBox";
@@ -82,7 +82,7 @@ export function JobBillingCard({
           hsn_code: it.hsn_code || null,
           serial_number: it.serial_number || null,
           product_id: it.product_id || null,
-          is_labour: it.item_name === 'Labour Charge' || it.item_name === 'Service Charge' || it.item_name === job?.job_type_ref?.title,
+          is_labour: isServiceChargeInvoiceItem(it, job?.job_type_ref?.title, materials),
         };
       });
       setLines(loaded);
@@ -129,6 +129,14 @@ export function JobBillingCard({
 
   const updateLine = (id: string, updates: Partial<AdminItemizedLine>) => {
     setLines(prev => prev.map(l => (l.id === id ? { ...l, ...updates } : l)));
+  };
+
+  const handleAddServiceLine = () => {
+    setLines(prev => [...prev, createExtraServiceLine('extra-service', 'Service Charge')]);
+  };
+
+  const handleRemoveLine = (id: string) => {
+    setLines(prev => (prev.length <= 1 ? prev : prev.filter(l => l.id !== id)));
   };
 
   const [grandTotalInput, setGrandTotalInput] = useState<string | null>(null);
@@ -214,6 +222,10 @@ export function JobBillingCard({
 
   const executeSaveBilling = async (isRevision = false) => {
     for (const line of lines) {
+      if (!line.item_name.trim()) {
+        showToast('Please enter a description for every line item.', 'error');
+        return;
+      }
       const qtyDraft = line.quantity_input ?? String(line.quantity);
       const qtyVal = parseNumericDraft(qtyDraft, 0);
       if (qtyDraft.trim() === '' || qtyVal <= 0) {
@@ -519,8 +531,20 @@ export function JobBillingCard({
         <div className="p-6 space-y-5">
           {/* Itemized Line Items Table */}
           <div className="space-y-3">
-            <div className="text-xs font-semibold text-admin-text-secondary uppercase tracking-wider">
-              Line Items & Charges
+            <div className="flex items-center justify-between gap-2">
+              <div className="text-xs font-semibold text-admin-text-secondary uppercase tracking-wider">
+                Line Items & Charges
+              </div>
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={handleAddServiceLine}
+                leftIcon={<Plus size={14} />}
+                className="h-7 px-2.5 text-xs"
+              >
+                Add Service Charge
+              </Button>
             </div>
 
             <div className="space-y-2">
@@ -541,20 +565,31 @@ export function JobBillingCard({
                       <div className="flex flex-col gap-1">
                         <div className="flex items-center gap-2">
                           {line.is_labour ? (
-                            <Wrench size={15} className="text-indigo-400" />
+                            <Wrench size={15} className="text-indigo-400 shrink-0" />
                           ) : (
-                            <Package size={15} className="text-admin-text-muted" />
+                            <Package size={15} className="text-admin-text-muted shrink-0" />
                           )}
-                          <span className="text-sm font-semibold text-admin-text-primary">
-                            {line.item_name}
-                          </span>
+                          {line.is_labour ? (
+                            <Input
+                              type="text"
+                              value={line.item_name}
+                              onChange={e => updateLine(line.id, { item_name: e.target.value })}
+                              placeholder="Service charge description"
+                              aria-label="Service charge description"
+                              className="h-7 text-sm font-semibold min-w-[160px]"
+                            />
+                          ) : (
+                            <span className="text-sm font-semibold text-admin-text-primary">
+                              {line.item_name}
+                            </span>
+                          )}
                           {line.is_labour && (
-                            <span className="text-[10px] font-bold bg-admin-info-dim text-admin-info px-1.5 py-0.5 rounded border border-admin-info-border">
+                            <span className="text-[10px] font-bold bg-admin-info-dim text-admin-info px-1.5 py-0.5 rounded border border-admin-info-border shrink-0">
                               SERVICE
                             </span>
                           )}
                           {line.hsn_code && (
-                            <span className="text-[10px] font-medium text-admin-text-muted bg-admin-bg-surface px-1.5 py-0.5 rounded border border-admin-border flex items-center gap-1">
+                            <span className="text-[10px] font-medium text-admin-text-muted bg-admin-bg-surface px-1.5 py-0.5 rounded border border-admin-border flex items-center gap-1 shrink-0">
                               <Tag size={10} /> HSN: {line.hsn_code}
                             </span>
                           )}
@@ -576,13 +611,26 @@ export function JobBillingCard({
                           </div>
                         )}
                       </div>
-                      <div className="text-right">
-                        <span className="text-sm font-bold text-admin-text-primary">
-                          {formatCurrency(lineTotal)}
-                        </span>
-                        <span className="block text-[10px] text-admin-text-muted">
-                          (Tax: {formatCurrency(lineTax)})
-                        </span>
+                      <div className="flex items-start gap-2">
+                        <div className="text-right">
+                          <span className="text-sm font-bold text-admin-text-primary">
+                            {formatCurrency(lineTotal)}
+                          </span>
+                          <span className="block text-[10px] text-admin-text-muted">
+                            (Tax: {formatCurrency(lineTax)})
+                          </span>
+                        </div>
+                        {line.is_labour && lines.length > 1 && (
+                          <button
+                            type="button"
+                            onClick={() => handleRemoveLine(line.id)}
+                            className="p-1 text-admin-text-muted hover:text-admin-urgent-fg rounded hover:bg-admin-urgent-bg/20 transition-colors cursor-pointer"
+                            title="Remove service line"
+                            aria-label={`Remove ${line.item_name || 'service charge'}`}
+                          >
+                            <Trash2 size={14} />
+                          </button>
+                        )}
                       </div>
                     </div>
 
@@ -595,7 +643,6 @@ export function JobBillingCard({
                           type="text"
                           inputMode="decimal"
                           placeholder="1"
-                          disabled={line.is_labour}
                           value={line.quantity_input ?? String(line.quantity)}
                           onChange={e => {
                             const draft = sanitizeNumericDraft(e.target.value);

@@ -17,6 +17,8 @@ import {
   LineItem,
   parseNumericDraft,
   resolveTaxPercent,
+  createExtraServiceLine,
+  isServiceChargeInvoiceItem,
 } from '@repairshop/shared';
 import { SkeletonList } from '../../components/common/SkeletonCard';
 import ErrorState from '../../components/common/ErrorState';
@@ -96,7 +98,7 @@ export default function BillingScreen() {
 
         // Map existing invoice_items into itemized lines
         const loadedLines: ItemizedLineItem[] = (invData.invoice_items || []).map((it: any) => {
-          const isLabour = it.item_name === 'Labour Charge' || it.item_name === 'Service Charge' || it.item_name === jobData?.job_type_ref?.title;
+          const isLabour = isServiceChargeInvoiceItem(it, jobData?.job_type_ref?.title, matsData || []);
           const taxPct = it.tax_percent !== undefined && it.tax_percent !== null
             ? resolveTaxPercent(it.tax_percent, 18)
             : resolveTaxPercent(Number(it.cgst_rate || 0) + Number(it.sgst_rate || 0) || Number(it.igst_rate || 0), 18);
@@ -174,6 +176,14 @@ export default function BillingScreen() {
     );
   };
 
+  const handleAddServiceLine = () => {
+    setItemizedLines(prev => [...prev, createExtraServiceLine('extra-service', 'Service Charge')]);
+  };
+
+  const handleRemoveServiceLine = (id: string) => {
+    setItemizedLines(prev => (prev.length <= 1 ? prev : prev.filter(line => line.id !== id)));
+  };
+
   const handleUpdateGrandTotal = (newGrandTotal: number) => {
     const lineItems: LineItem[] = itemizedLines.map(l => ({
       id: l.id,
@@ -225,6 +235,10 @@ export default function BillingScreen() {
 
   const executeSaveBill = async (isRevision = false) => {
     for (const line of itemizedLines) {
+      if (!line.item_name.trim()) {
+        showToast({ title: 'Validation Error', message: 'Please enter a description for every line item.', type: 'error' });
+        return;
+      }
       const qtyDraft = line.quantity_input ?? String(line.quantity);
       if (qtyDraft.trim() === '' || parseNumericDraft(qtyDraft, 0) <= 0) {
         showToast({ title: 'Validation Error', message: `Quantity for "${line.item_name}" must be > 0.`, type: 'error' });
@@ -580,6 +594,10 @@ export default function BillingScreen() {
               items={itemizedLines}
               deviceSerialNumber={job.serial_number}
               editable={true}
+              addButtonLabel="Add Service Charge"
+              canRemoveItem={(it) => Boolean(it.is_labour) && itemizedLines.length > 1}
+              onAddItem={handleAddServiceLine}
+              onRemoveItem={handleRemoveServiceLine}
               onUpdateItem={handleUpdateLine}
             />
 
