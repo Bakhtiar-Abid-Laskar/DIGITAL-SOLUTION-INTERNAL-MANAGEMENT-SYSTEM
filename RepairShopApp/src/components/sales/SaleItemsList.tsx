@@ -3,12 +3,15 @@ import { View, Text, StyleSheet, TextInput } from 'react-native';
 import { AppPressable } from '../common/AppPressable';
 import { Package, Plus, Trash2 } from 'lucide-react-native';
 import { colors, radius, spacing, typography } from '../../tokens';
+import { normalizeNumericBlur, parseNumericDraft, sanitizeNumericDraft } from '@repairshop/shared';
 
 type SaleItem = {
   clientId?: string;
   item_name: string;
   quantity: number;
+  quantity_input?: string;
   unit_price: number;
+  unit_price_input?: string;
   product_id: string | null;
   serial_number?: string;
 };
@@ -115,9 +118,23 @@ export function SaleItemsList({
                 style={styles.input}
                 placeholder="1"
                 placeholderTextColor={colors.textMuted}
-                keyboardType="numeric"
-                value={String(item.quantity)}
-                onChangeText={value => onUpdateItem(index, { quantity: Number(value || 0) })}
+                keyboardType="decimal-pad"
+                value={item.quantity_input ?? String(item.quantity)}
+                onChangeText={value => {
+                  const draft = sanitizeNumericDraft(value);
+                  onUpdateItem(index, {
+                    quantity_input: draft,
+                    quantity: draft === '' ? 0 : parseNumericDraft(draft, 0),
+                  });
+                }}
+                onBlur={() => {
+                  const raw = item.quantity_input ?? String(item.quantity);
+                  const normalized = normalizeNumericBlur(raw, { min: 1, fallback: 1, keepEmptyOnBlur: true });
+                  onUpdateItem(index, {
+                    quantity_input: normalized.text,
+                    quantity: normalized.text === '' ? 0 : normalized.value,
+                  });
+                }}
               />
               {errors[`quantity_${index}`] ? <Text style={styles.errorText}>{errors[`quantity_${index}`]}</Text> : null}
             </View>
@@ -127,9 +144,23 @@ export function SaleItemsList({
                 style={styles.input}
                 placeholder="0.00"
                 placeholderTextColor={colors.textMuted}
-                keyboardType="numeric"
-                value={String(item.unit_price)}
-                onChangeText={value => onUpdateItem(index, { unit_price: Number(value || 0) })}
+                keyboardType="decimal-pad"
+                value={item.unit_price_input ?? (item.unit_price > 0 ? String(item.unit_price) : '')}
+                onChangeText={value => {
+                  const draft = sanitizeNumericDraft(value);
+                  onUpdateItem(index, {
+                    unit_price_input: draft,
+                    unit_price: parseNumericDraft(draft, 0),
+                  });
+                }}
+                onBlur={() => {
+                  const raw = item.unit_price_input ?? (item.unit_price > 0 ? String(item.unit_price) : '');
+                  const normalized = normalizeNumericBlur(raw, { min: 0, fallback: 0, keepEmptyOnBlur: true });
+                  onUpdateItem(index, {
+                    unit_price_input: normalized.text,
+                    unit_price: normalized.value,
+                  });
+                }}
               />
               {errors[`unit_price_${index}`] ? <Text style={styles.errorText}>{errors[`unit_price_${index}`]}</Text> : null}
             </View>

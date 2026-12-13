@@ -1,6 +1,12 @@
 import { useReducer } from 'react';
 import { supabase } from '@/lib/supabase';
-import { InventoryWithProduct } from '@repairshop/shared';
+import {
+  InventoryWithProduct,
+  normalizeNumericBlur,
+  parseNumericDraft,
+  resolveTaxPercent,
+  sanitizeNumericDraft,
+} from '@repairshop/shared';
 import { Info } from 'lucide-react';
 import { Button } from '../common/Button';
 import { Input } from '../common/Input';
@@ -27,17 +33,17 @@ export default function InventoryFormModal({
         hsn_sac: item?.products?.hsn_sac || '',
         unit: item?.products?.unit || 'pcs',
         tax_mode: item?.products?.tax_mode || 'exclusive',
-        cgst_rate: item?.products?.cgst_rate || 9,
-        sgst_rate: item?.products?.sgst_rate || 9,
-        igst_rate: item?.products?.igst_rate || 18,
+        cgst_rate: item?.products?.cgst_rate !== undefined && item?.products?.cgst_rate !== null ? String(item.products.cgst_rate) : '9',
+        sgst_rate: item?.products?.sgst_rate !== undefined && item?.products?.sgst_rate !== null ? String(item.products.sgst_rate) : '9',
+        igst_rate: item?.products?.igst_rate !== undefined && item?.products?.igst_rate !== null ? String(item.products.igst_rate) : '18',
         is_active: item?.products?.is_active ?? true,
       },
       stockData: {
-        opening_quantity: 0, 
-        purchase_rate: item?.purchase_rate || 0,
-        selling_rate: item?.selling_rate || 0,
-        low_stock_threshold: item?.low_stock_threshold ?? 5,
-        minimum_stock_level: item?.minimum_stock_level ?? 0,
+        opening_quantity: '',
+        purchase_rate: item?.purchase_rate ? String(item.purchase_rate) : '',
+        selling_rate: item?.selling_rate ? String(item.selling_rate) : '',
+        low_stock_threshold: item?.low_stock_threshold !== undefined && item?.low_stock_threshold !== null ? String(item.low_stock_threshold) : '5',
+        minimum_stock_level: item?.minimum_stock_level !== undefined && item?.minimum_stock_level !== null ? String(item.minimum_stock_level) : '',
         location: item?.location || '',
       },
       loading: false,
@@ -52,7 +58,16 @@ export default function InventoryFormModal({
       setState({ error: 'Product name is required', activeTab: 'product' });
       return;
     }
-    if (stockData.purchase_rate < 0 || stockData.selling_rate < 0 || stockData.opening_quantity < 0) {
+    const cgstRate = resolveTaxPercent(productData.cgst_rate, 0);
+    const sgstRate = resolveTaxPercent(productData.sgst_rate, 0);
+    const igstRate = resolveTaxPercent(productData.igst_rate, 0);
+    const purchaseRate = parseNumericDraft(stockData.purchase_rate, 0);
+    const sellingRate = parseNumericDraft(stockData.selling_rate, 0);
+    const openingQuantity = parseNumericDraft(stockData.opening_quantity, 0);
+    const lowStockThreshold = parseNumericDraft(stockData.low_stock_threshold, 5);
+    const minStockLevel = parseNumericDraft(stockData.minimum_stock_level, 0);
+
+    if (purchaseRate < 0 || sellingRate < 0 || openingQuantity < 0) {
       setState({ error: 'Rates and opening quantity cannot be negative', activeTab: 'stock' });
       return;
     }
@@ -69,19 +84,19 @@ export default function InventoryFormModal({
             hsn_sac: productData.hsn_sac || null,
             unit: productData.unit,
             tax_mode: productData.tax_mode,
-            cgst_rate: productData.cgst_rate,
-            sgst_rate: productData.sgst_rate,
-            igst_rate: productData.igst_rate,
+            cgst_rate: cgstRate,
+            sgst_rate: sgstRate,
+            igst_rate: igstRate,
             is_active: productData.is_active,
             updated_at: new Date().toISOString()
           }).eq('id', item.product_id),
           supabase.from('inventory').update({
             item_name: productData.name.trim(),
             unit: productData.unit,
-            purchase_rate: stockData.purchase_rate,
-            selling_rate: stockData.selling_rate,
-            low_stock_threshold: stockData.low_stock_threshold,
-            minimum_stock_level: stockData.minimum_stock_level,
+            purchase_rate: purchaseRate,
+            selling_rate: sellingRate,
+            low_stock_threshold: lowStockThreshold,
+            minimum_stock_level: minStockLevel,
             location: stockData.location || null,
             last_updated: new Date().toISOString()
           }).eq('id', item.id)
@@ -97,16 +112,16 @@ export default function InventoryFormModal({
           p_sku: productData.sku || null,
           p_unit: productData.unit,
           p_hsn_sac: productData.hsn_sac || null,
-          p_cgst_rate: productData.cgst_rate,
-          p_sgst_rate: productData.sgst_rate,
-          p_igst_rate: productData.igst_rate,
+          p_cgst_rate: cgstRate,
+          p_sgst_rate: sgstRate,
+          p_igst_rate: igstRate,
           p_tax_mode: productData.tax_mode,
           p_is_active: productData.is_active,
-          p_opening_quantity: stockData.opening_quantity,
-          p_purchase_rate: stockData.purchase_rate,
-          p_selling_rate: stockData.selling_rate,
-          p_low_stock_threshold: stockData.low_stock_threshold,
-          p_minimum_stock_level: stockData.minimum_stock_level,
+          p_opening_quantity: openingQuantity,
+          p_purchase_rate: purchaseRate,
+          p_selling_rate: sellingRate,
+          p_low_stock_threshold: lowStockThreshold,
+          p_minimum_stock_level: minStockLevel,
           p_location: stockData.location || null
         });
 
@@ -214,15 +229,39 @@ export default function InventoryFormModal({
               <div className="grid grid-cols-3 gap-4">
                 <div>
                   <label htmlFor="field-gwvz3g" className="block text-sm font-medium text-admin-text-secondary mb-1">CGST %</label>
-                  <Input id="field-gwvz3g" type="number" min="0" step="0.5" value={productData.cgst_rate} onChange={(e) => setState({ productData: {...productData, cgst_rate: Number(e.target.value)} })} />
+                  <Input
+                    id="field-gwvz3g"
+                    type="text"
+                    inputMode="decimal"
+                    placeholder="9"
+                    value={productData.cgst_rate}
+                    onChange={(e) => setState({ productData: { ...productData, cgst_rate: sanitizeNumericDraft(e.target.value) } })}
+                    onBlur={() => setState({ productData: { ...productData, cgst_rate: normalizeNumericBlur(productData.cgst_rate, { min: 0, max: 100, keepEmptyOnBlur: true }).text } })}
+                  />
                 </div>
                 <div>
                   <label htmlFor="field-5w4hqb" className="block text-sm font-medium text-admin-text-secondary mb-1">SGST %</label>
-                  <Input id="field-5w4hqb" type="number" min="0" step="0.5" value={productData.sgst_rate} onChange={(e) => setState({ productData: {...productData, sgst_rate: Number(e.target.value)} })} />
+                  <Input
+                    id="field-5w4hqb"
+                    type="text"
+                    inputMode="decimal"
+                    placeholder="9"
+                    value={productData.sgst_rate}
+                    onChange={(e) => setState({ productData: { ...productData, sgst_rate: sanitizeNumericDraft(e.target.value) } })}
+                    onBlur={() => setState({ productData: { ...productData, sgst_rate: normalizeNumericBlur(productData.sgst_rate, { min: 0, max: 100, keepEmptyOnBlur: true }).text } })}
+                  />
                 </div>
                 <div>
                   <label htmlFor="field-07lneq" className="block text-sm font-medium text-admin-text-secondary mb-1">IGST %</label>
-                  <Input id="field-07lneq" type="number" min="0" step="0.5" value={productData.igst_rate} onChange={(e) => setState({ productData: {...productData, igst_rate: Number(e.target.value)} })} />
+                  <Input
+                    id="field-07lneq"
+                    type="text"
+                    inputMode="decimal"
+                    placeholder="18"
+                    value={productData.igst_rate}
+                    onChange={(e) => setState({ productData: { ...productData, igst_rate: sanitizeNumericDraft(e.target.value) } })}
+                    onBlur={() => setState({ productData: { ...productData, igst_rate: normalizeNumericBlur(productData.igst_rate, { min: 0, max: 100, keepEmptyOnBlur: true }).text } })}
+                  />
                 </div>
               </div>
             </div>
@@ -234,19 +273,23 @@ export default function InventoryFormModal({
                 <div>
                   <label htmlFor="field-5x0g3r" className="block text-sm font-medium text-admin-text-secondary mb-1">Purchase Rate (Cost)</label>
                   <Input id="field-5x0g3r" 
-                    type="number" 
-                    min="0" step="0.01"
+                    type="text"
+                    inputMode="decimal"
+                    placeholder="0.00"
                     value={stockData.purchase_rate}
-                    onChange={(e) => setState({ stockData: {...stockData, purchase_rate: Number(e.target.value)} })}
+                    onChange={(e) => setState({ stockData: {...stockData, purchase_rate: sanitizeNumericDraft(e.target.value)} })}
+                    onBlur={() => setState({ stockData: {...stockData, purchase_rate: normalizeNumericBlur(stockData.purchase_rate, { min: 0, keepEmptyOnBlur: true }).text} })}
                   />
                 </div>
                 <div>
                   <label htmlFor="field-4ud5t9" className="block text-sm font-medium text-admin-text-secondary mb-1">Selling Rate (Base)</label>
                   <Input id="field-4ud5t9" 
-                    type="number" 
-                    min="0" step="0.01"
+                    type="text"
+                    inputMode="decimal"
+                    placeholder="0.00"
                     value={stockData.selling_rate}
-                    onChange={(e) => setState({ stockData: {...stockData, selling_rate: Number(e.target.value)} })}
+                    onChange={(e) => setState({ stockData: {...stockData, selling_rate: sanitizeNumericDraft(e.target.value)} })}
+                    onBlur={() => setState({ stockData: {...stockData, selling_rate: normalizeNumericBlur(stockData.selling_rate, { min: 0, keepEmptyOnBlur: true }).text} })}
                   />
                 </div>
               </div>
@@ -260,10 +303,12 @@ export default function InventoryFormModal({
                       Enter the initial physical count. To add stock later, use the Purchase Order flow.
                     </p>
                     <Input id="field-8o3pf5" 
-                      type="number" 
-                      min="0"
+                      type="text"
+                      inputMode="numeric"
+                      placeholder="0"
                       value={stockData.opening_quantity}
-                      onChange={(e) => setState({ stockData: {...stockData, opening_quantity: Number(e.target.value)} })}
+                      onChange={(e) => setState({ stockData: {...stockData, opening_quantity: sanitizeNumericDraft(e.target.value, false)} })}
+                      onBlur={() => setState({ stockData: {...stockData, opening_quantity: normalizeNumericBlur(stockData.opening_quantity, { min: 0, keepEmptyOnBlur: true }).text} })}
                     />
                   </div>
                 </div>
@@ -280,17 +325,23 @@ export default function InventoryFormModal({
                 <div>
                   <label htmlFor="field-f9mctm" className="block text-sm font-medium text-admin-text-secondary mb-1">Low Stock Threshold</label>
                   <Input id="field-f9mctm" 
-                    type="number" min="0"
+                    type="text"
+                    inputMode="numeric"
+                    placeholder="5"
                     value={stockData.low_stock_threshold}
-                    onChange={(e) => setState({ stockData: {...stockData, low_stock_threshold: Number(e.target.value)} })}
+                    onChange={(e) => setState({ stockData: {...stockData, low_stock_threshold: sanitizeNumericDraft(e.target.value, false)} })}
+                    onBlur={() => setState({ stockData: {...stockData, low_stock_threshold: normalizeNumericBlur(stockData.low_stock_threshold, { min: 0, keepEmptyOnBlur: true }).text} })}
                   />
                 </div>
                 <div>
                   <label htmlFor="field-4ixer2" className="block text-sm font-medium text-admin-text-secondary mb-1">Min Stock Level</label>
                   <Input id="field-4ixer2" 
-                    type="number" min="0"
+                    type="text"
+                    inputMode="numeric"
+                    placeholder="0"
                     value={stockData.minimum_stock_level}
-                    onChange={(e) => setState({ stockData: {...stockData, minimum_stock_level: Number(e.target.value)} })}
+                    onChange={(e) => setState({ stockData: {...stockData, minimum_stock_level: sanitizeNumericDraft(e.target.value, false)} })}
+                    onBlur={() => setState({ stockData: {...stockData, minimum_stock_level: normalizeNumericBlur(stockData.minimum_stock_level, { min: 0, keepEmptyOnBlur: true }).text} })}
                   />
                 </div>
               </div>

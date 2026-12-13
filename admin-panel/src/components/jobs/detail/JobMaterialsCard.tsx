@@ -1,5 +1,12 @@
-import React, { useState } from 'react';
-import { JobMaterial, validateJobMaterial, formatCurrency } from '@repairshop/shared';
+import React, { useEffect, useState } from 'react';
+import {
+  JobMaterial,
+  validateJobMaterial,
+  formatCurrency,
+  sanitizeNumericDraft,
+  parseNumericDraft,
+  normalizeNumericBlur,
+} from '@repairshop/shared';
 import { Card } from "@/components/common/Card";
 import { Button } from "@/components/common/Button";
 import { Input } from "@/components/common/Input";
@@ -28,15 +35,36 @@ export function JobMaterialsCard({
   const { showToast } = useToast();
   const [serialError, setSerialError] = useState(false);
   const [isScannerOpen, setIsScannerOpen] = useState(false);
+  const [qtyInput, setQtyInput] = useState(String(newMaterial.qty || 1));
+  const [costInput, setCostInput] = useState(newMaterial.unitCost > 0 ? String(newMaterial.unitCost) : '');
+
+  useEffect(() => {
+    if (
+      newMaterial.name === '' &&
+      newMaterial.serialNumber === '' &&
+      newMaterial.qty === 1 &&
+      newMaterial.unitCost === 0
+    ) {
+      setQtyInput('1');
+      setCostInput('');
+    }
+  }, [newMaterial.name, newMaterial.serialNumber, newMaterial.qty, newMaterial.unitCost]);
 
   const handleAddMaterial = async () => {
     const trimmedSerial = (newMaterial.serialNumber || '').trim();
+    const resolvedQty = qtyInput.trim() === '' ? 0 : parseNumericDraft(qtyInput, 0);
+    const resolvedCost = parseNumericDraft(costInput, 0);
+
+    if (qtyInput.trim() === '' || resolvedQty <= 0) {
+      showToast('Quantity must be greater than 0.', 'error');
+      return;
+    }
 
     const validation = validateJobMaterial({
       material_name: newMaterial.name,
       serial_number: trimmedSerial || undefined,
-      quantity: newMaterial.qty,
-      unit_cost: newMaterial.unitCost,
+      quantity: resolvedQty,
+      unit_cost: resolvedCost,
     });
 
     if (!validation.valid) {
@@ -195,10 +223,20 @@ export function JobMaterialsCard({
             <div className="flex items-center gap-1.5">
               <span className="text-xs font-medium text-admin-text-secondary">Qty</span>
               <Input
-                type="number"
-                min="1"
-                value={newMaterial.qty.toString()}
-                onChange={e => onUpdateNewMaterial({ qty: parseInt(e.target.value) || 0 })}
+                type="text"
+                inputMode="decimal"
+                placeholder="1"
+                value={qtyInput}
+                onChange={e => {
+                  const draft = sanitizeNumericDraft(e.target.value);
+                  setQtyInput(draft);
+                  onUpdateNewMaterial({ qty: draft === '' ? 0 : parseNumericDraft(draft, 0) });
+                }}
+                onBlur={() => {
+                  const normalized = normalizeNumericBlur(qtyInput, { min: 1, fallback: 1, keepEmptyOnBlur: true });
+                  setQtyInput(normalized.text);
+                  onUpdateNewMaterial({ qty: normalized.text === '' ? 0 : normalized.value });
+                }}
                 className="h-9 w-20 text-sm text-center"
                 aria-label="Quantity"
               />
@@ -206,11 +244,20 @@ export function JobMaterialsCard({
             <div className="flex items-center gap-1.5">
               <span className="text-xs font-medium text-admin-text-secondary">Price (₹)</span>
               <Input
-                type="number"
-                min="0"
+                type="text"
+                inputMode="decimal"
                 placeholder="0.00"
-                value={newMaterial.unitCost.toString()}
-                onChange={e => onUpdateNewMaterial({ unitCost: parseFloat(e.target.value) || 0 })}
+                value={costInput}
+                onChange={e => {
+                  const draft = sanitizeNumericDraft(e.target.value);
+                  setCostInput(draft);
+                  onUpdateNewMaterial({ unitCost: parseNumericDraft(draft, 0) });
+                }}
+                onBlur={() => {
+                  const normalized = normalizeNumericBlur(costInput, { min: 0, fallback: 0, keepEmptyOnBlur: true });
+                  setCostInput(normalized.text);
+                  onUpdateNewMaterial({ unitCost: normalized.value });
+                }}
                 className="h-9 w-28 text-sm text-right"
                 aria-label="Unit Price"
               />

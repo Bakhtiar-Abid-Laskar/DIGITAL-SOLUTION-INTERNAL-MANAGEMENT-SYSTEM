@@ -15,6 +15,8 @@ import {
   ItemizedBillLine,
   reverseCalcBillFromGrandTotal,
   LineItem,
+  parseNumericDraft,
+  resolveTaxPercent,
 } from '@repairshop/shared';
 import { SkeletonList } from '../../components/common/SkeletonCard';
 import ErrorState from '../../components/common/ErrorState';
@@ -96,15 +98,20 @@ export default function BillingScreen() {
         const loadedLines: ItemizedLineItem[] = (invData.invoice_items || []).map((it: any) => {
           const isLabour = it.item_name === 'Labour Charge' || it.item_name === 'Service Charge' || it.item_name === jobData?.job_type_ref?.title;
           const taxPct = it.tax_percent !== undefined && it.tax_percent !== null
-            ? Number(it.tax_percent)
-            : Number(it.cgst_rate || 0) + Number(it.sgst_rate || 0) || Number(it.igst_rate || 0) || 18;
+            ? resolveTaxPercent(it.tax_percent, 18)
+            : resolveTaxPercent(Number(it.cgst_rate || 0) + Number(it.sgst_rate || 0) || Number(it.igst_rate || 0), 18);
+          const qtyVal = Number(it.quantity) || 1;
+          const priceVal = Number(it.selling_rate) || 0;
 
           return {
             id: it.id,
             item_name: it.item_name,
-            quantity: Number(it.quantity) || 1,
-            unit_price: Number(it.selling_rate) || 0,
+            quantity: qtyVal,
+            quantity_input: String(qtyVal),
+            unit_price: priceVal,
+            price_input: String(priceVal),
             tax_percent: taxPct,
+            tax_percent_input: String(taxPct),
             hsn_code: it.hsn_code || null,
             serial_number: it.serial_number || null,
             is_labour: isLabour,
@@ -117,16 +124,23 @@ export default function BillingScreen() {
         setStep('review'); // New bill starts on review step
 
         // Build default itemized lines from materials + linked service charge
-        const defaultLines: ItemizedLineItem[] = (matsData || []).map((m: any) => ({
-          id: m.id,
-          item_name: m.material_name,
-          quantity: Number(m.quantity) || 1,
-          unit_price: Number(m.unit_cost) || 0,
-          tax_percent: 18, // defaults to 18%
-          hsn_code: m.product?.hsn_sac || null,
-          is_labour: false,
-          product_id: m.product_id || null,
-        }));
+        const defaultLines: ItemizedLineItem[] = (matsData || []).map((m: any) => {
+          const qtyVal = Number(m.quantity) || 1;
+          const priceVal = Number(m.unit_cost) || 0;
+          return {
+            id: m.id,
+            item_name: m.material_name,
+            quantity: qtyVal,
+            quantity_input: String(qtyVal),
+            unit_price: priceVal,
+            price_input: priceVal > 0 ? String(priceVal) : '',
+            tax_percent: 18, // defaults to 18%
+            tax_percent_input: '18',
+            hsn_code: m.product?.hsn_sac || null,
+            is_labour: false,
+            product_id: m.product_id || null,
+          };
+        });
 
         const serviceCharge = Number(jobData?.job_type_ref?.customer_charge_amount) || 0;
         const serviceTitle = jobData?.job_type_ref?.title || 'Service / Labour Charge';
@@ -135,8 +149,11 @@ export default function BillingScreen() {
             id: 'job-labour-line',
             item_name: serviceTitle,
             quantity: 1,
+            quantity_input: '1',
             unit_price: serviceCharge,
+            price_input: serviceCharge > 0 ? String(serviceCharge) : '',
             tax_percent: 18, // defaults to 18%
+            tax_percent_input: '18',
             is_labour: true,
           });
         }
@@ -160,9 +177,9 @@ export default function BillingScreen() {
   const handleUpdateGrandTotal = (newGrandTotal: number) => {
     const lineItems: LineItem[] = itemizedLines.map(l => ({
       id: l.id,
-      qty: Number(l.quantity) || 1,
-      rate: Number(l.unit_price) || 0,
-      taxPct: Number(l.tax_percent) || 18,
+      qty: Math.max(1, parseNumericDraft(l.quantity_input ?? l.quantity, 1)),
+      rate: parseNumericDraft(l.price_input ?? l.unit_price, 0),
+      taxPct: resolveTaxPercent(l.tax_percent_input ?? l.tax_percent, 18),
     }));
 
     const result = reverseCalcBillFromGrandTotal(lineItems, newGrandTotal, 'intra_state');
@@ -174,6 +191,7 @@ export default function BillingScreen() {
         return {
           ...line,
           unit_price: scaled.rate,
+          price_input: String(scaled.rate),
           line_total_input: scaled.lineTotal.toFixed(2),
           is_rate_auto_derived: true,
         };
@@ -206,12 +224,25 @@ export default function BillingScreen() {
   };
 
   const executeSaveBill = async (isRevision = false) => {
+    for (const line of itemizedLines) {
+      const qtyDraft = line.quantity_input ?? String(line.quantity);
+      if (qtyDraft.trim() === '' || parseNumericDraft(qtyDraft, 0) <= 0) {
+        showToast({ title: 'Validation Error', message: `Quantity for "${line.item_name}" must be > 0.`, type: 'error' });
+        return;
+      }
+      const priceDraft = line.price_input ?? String(line.unit_price);
+      if (priceDraft.trim() === '' || parseNumericDraft(priceDraft, -1) < 0) {
+        showToast({ title: 'Validation Error', message: `Price for "${line.item_name}" is required.`, type: 'error' });
+        return;
+      }
+    }
+
     try {
       setSaving(true);
       const itemsToBill = itemizedLines.map(line => {
-        const qty = Number(line.quantity) || 1;
-        const rate = Number(line.unit_price) || 0;
-        const taxRate = Number(line.tax_percent) || 18;
+        const qty = parseNumericDraft(line.quantity_input ?? line.quantity, 1);
+        const rate = parseNumericDraft(line.price_input ?? line.unit_price, 0);
+        const taxRate = resolveTaxPercent(line.tax_percent_input ?? line.tax_percent, 18);
         return {
           product_id: line.product_id || null,
           item_name: line.item_name,

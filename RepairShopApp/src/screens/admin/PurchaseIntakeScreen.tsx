@@ -16,6 +16,10 @@ import {
   Supplier,
   getImageThumbnailUrl,
   formatCurrency,
+  normalizeNumericBlur,
+  parseNumericDraft,
+  resolveTaxPercent,
+  sanitizeNumericDraft,
 } from '@repairshop/shared';
 import { supabase } from '../../lib/supabase';
 import { useAuth } from '../../context/AuthContext';
@@ -123,10 +127,10 @@ export default function PurchaseIntakeScreen() {
       sgst_rate: '9',
       igst_rate: '18',
       quantity: '1',
-      purchase_rate: '0',
-      selling_rate: '0',
+      purchase_rate: '',
+      selling_rate: '',
       low_stock_threshold: '5',
-      minimum_stock_level: '0',
+      minimum_stock_level: '',
       location: '',
       notes: '',
 
@@ -269,10 +273,10 @@ export default function PurchaseIntakeScreen() {
       cgst_rate: String(prod.cgst_rate ?? 9),
       sgst_rate: String(prod.sgst_rate ?? 9),
       igst_rate: String(prod.igst_rate ?? 18),
-      purchase_rate: String(prod.purchase_rate ?? 0),
-      selling_rate: String(prod.selling_rate ?? 0),
+      purchase_rate: prod.purchase_rate ? String(prod.purchase_rate) : '',
+      selling_rate: prod.selling_rate ? String(prod.selling_rate) : '',
       low_stock_threshold: String(prod.low_stock_threshold ?? 5),
-      minimum_stock_level: String(prod.minimum_stock_level ?? 0),
+      minimum_stock_level: prod.minimum_stock_level ? String(prod.minimum_stock_level) : '',
       location: prod.location || '',
       error: '',
     });
@@ -285,8 +289,8 @@ export default function PurchaseIntakeScreen() {
       product_id: null,
       product_name: '',
       sku: '',
-      purchase_rate: '0',
-      selling_rate: '0',
+      purchase_rate: '',
+      selling_rate: '',
     });
   };
 
@@ -368,16 +372,16 @@ export default function PurchaseIntakeScreen() {
   };
 
   const handleSubmitPurchase = async () => {
-    const parsedQty = parseFloat(quantity) || 0;
-    const parsedCost = parseFloat(purchase_rate) || 0;
-    const parsedSelling = parseFloat(selling_rate) || 0;
+    const parsedQty = parseNumericDraft(quantity, 0);
+    const parsedCost = parseNumericDraft(purchase_rate, -1);
+    const parsedSelling = parseNumericDraft(selling_rate, 0);
 
-    if (parsedQty <= 0) {
+    if (quantity.trim() === '' || parsedQty <= 0) {
       setState({ error: 'Purchase quantity must be greater than 0' });
       return;
     }
-    if (parsedCost < 0 || parsedSelling < 0) {
-      setState({ error: 'Rates cannot be negative' });
+    if (purchase_rate.trim() === '' || parsedCost < 0 || parsedSelling < 0) {
+      setState({ error: 'Purchase rate is required and rates cannot be negative' });
       return;
     }
 
@@ -399,15 +403,15 @@ export default function PurchaseIntakeScreen() {
         p_sku: sku.trim() || null,
         p_unit: unit || 'Pcs',
         p_hsn_sac: hsn_sac.trim() || null,
-        p_cgst_rate: parseFloat(cgst_rate) || 9,
-        p_sgst_rate: parseFloat(sgst_rate) || 9,
-        p_igst_rate: parseFloat(igst_rate) || 18,
+        p_cgst_rate: resolveTaxPercent(cgst_rate, 0),
+        p_sgst_rate: resolveTaxPercent(sgst_rate, 0),
+        p_igst_rate: resolveTaxPercent(igst_rate, 0),
         p_tax_mode: tax_mode || 'exclusive',
         p_quantity: parsedQty,
         p_purchase_rate: parsedCost,
         p_selling_rate: parsedSelling,
-        p_low_stock_threshold: parseInt(low_stock_threshold) || 5,
-        p_minimum_stock_level: parseInt(minimum_stock_level) || 0,
+        p_low_stock_threshold: parseNumericDraft(low_stock_threshold, 5),
+        p_minimum_stock_level: parseNumericDraft(minimum_stock_level, 0),
         p_location: location.trim() || null,
         p_notes: notes.trim() || null,
       });
@@ -832,7 +836,10 @@ export default function PurchaseIntakeScreen() {
                     <TextInput
                       style={styles.stepperInput}
                       value={quantity}
-                      onChangeText={(t) => setState({ quantity: t })}
+                      placeholder="1"
+                      placeholderTextColor={colors.textMuted}
+                      onChangeText={(t) => setState({ quantity: sanitizeNumericDraft(t) })}
+                      onBlur={() => setState({ quantity: normalizeNumericBlur(quantity, { min: 1, fallback: 1, keepEmptyOnBlur: true }).text })}
                       keyboardType="decimal-pad"
                       textAlign="center"
                     />
@@ -857,7 +864,8 @@ export default function PurchaseIntakeScreen() {
                       placeholder="0.00"
                       placeholderTextColor={colors.textMuted}
                       value={purchase_rate}
-                      onChangeText={(t) => setState({ purchase_rate: t })}
+                      onChangeText={(t) => setState({ purchase_rate: sanitizeNumericDraft(t) })}
+                      onBlur={() => setState({ purchase_rate: normalizeNumericBlur(purchase_rate, { min: 0, keepEmptyOnBlur: true }).text })}
                       keyboardType="decimal-pad"
                     />
                   </View>
@@ -874,7 +882,8 @@ export default function PurchaseIntakeScreen() {
                       placeholder="0.00"
                       placeholderTextColor={colors.textMuted}
                       value={selling_rate}
-                      onChangeText={(t) => setState({ selling_rate: t })}
+                      onChangeText={(t) => setState({ selling_rate: sanitizeNumericDraft(t) })}
+                      onBlur={() => setState({ selling_rate: normalizeNumericBlur(selling_rate, { min: 0, keepEmptyOnBlur: true }).text })}
                       keyboardType="decimal-pad"
                     />
                   </View>
@@ -889,11 +898,20 @@ export default function PurchaseIntakeScreen() {
                       placeholderTextColor={colors.textMuted}
                       value={igst_rate}
                       onChangeText={(t) => {
-                        const rate = parseFloat(t) || 0;
+                        const draft = sanitizeNumericDraft(t);
+                        const rate = parseNumericDraft(draft, 0);
                         setState({
-                          igst_rate: t,
-                          cgst_rate: String(rate / 2),
-                          sgst_rate: String(rate / 2),
+                          igst_rate: draft,
+                          cgst_rate: draft === '' ? '' : String(rate / 2),
+                          sgst_rate: draft === '' ? '' : String(rate / 2),
+                        });
+                      }}
+                      onBlur={() => {
+                        const normalized = normalizeNumericBlur(igst_rate, { min: 0, max: 100, keepEmptyOnBlur: true });
+                        setState({
+                          igst_rate: normalized.text,
+                          cgst_rate: normalized.text === '' ? '' : String(normalized.value / 2),
+                          sgst_rate: normalized.text === '' ? '' : String(normalized.value / 2),
                         });
                       }}
                       keyboardType="decimal-pad"

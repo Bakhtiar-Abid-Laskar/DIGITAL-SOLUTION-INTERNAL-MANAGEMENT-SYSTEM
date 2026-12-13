@@ -1,7 +1,14 @@
 import React from 'react';
 import { View, Text, StyleSheet, TextInput } from 'react-native';
 import { AppPressable } from '../common/AppPressable';
-import { formatCurrency, reverseCalcLineFromTotal } from '@repairshop/shared';
+import {
+  formatCurrency,
+  normalizeNumericBlur,
+  parseNumericDraft,
+  resolveTaxPercent,
+  reverseCalcLineFromTotal,
+  sanitizeNumericDraft,
+} from '@repairshop/shared';
 import { colors, radius, spacing, typography, shadow } from '../../tokens';
 import { Package, Wrench, Tag, Hash, Trash2, Plus } from 'lucide-react-native';
 
@@ -11,8 +18,11 @@ export interface ItemizedLineItem {
   id: string;
   item_name: string;
   quantity: number;
+  quantity_input?: string;
   unit_price: number;      // Editable selling price
+  price_input?: string;
   tax_percent: number;     // Editable tax percentage (default 18)
+  tax_percent_input?: string;
   hsn_code?: string | null;
   serial_number?: string | null;
   selected_serial_ids?: string[];
@@ -44,29 +54,59 @@ export default function ItemizedBillTable({
 }: ItemizedBillTableProps) {
   const [activeSerialItem, setActiveSerialItem] = React.useState<ItemizedLineItem | null>(null);
   const handlePriceChange = (id: string, text: string) => {
-    const parsed = parseFloat(text);
-    onUpdateItem?.(id, { 
-      unit_price: isNaN(parsed) || parsed < 0 ? 0 : parsed,
+    const draft = sanitizeNumericDraft(text);
+    onUpdateItem?.(id, {
+      unit_price: parseNumericDraft(draft, 0),
+      price_input: draft,
       line_total_input: undefined,
       is_rate_auto_derived: false,
+    });
+  };
+
+  const handlePriceBlur = (item: ItemizedLineItem) => {
+    const raw = item.price_input ?? (item.unit_price > 0 ? String(item.unit_price) : '');
+    const normalized = normalizeNumericBlur(raw, { min: 0, fallback: 0, keepEmptyOnBlur: true });
+    onUpdateItem?.(item.id, {
+      unit_price: normalized.value,
+      price_input: normalized.text,
     });
   };
 
   const handleTaxChange = (id: string, text: string) => {
-    const parsed = parseFloat(text);
-    onUpdateItem?.(id, { 
-      tax_percent: isNaN(parsed) || parsed < 0 ? 0 : parsed,
+    const draft = sanitizeNumericDraft(text);
+    onUpdateItem?.(id, {
+      tax_percent: resolveTaxPercent(draft, 18),
+      tax_percent_input: draft,
       line_total_input: undefined,
       is_rate_auto_derived: false,
     });
   };
 
+  const handleTaxBlur = (item: ItemizedLineItem) => {
+    const raw = item.tax_percent_input ?? String(resolveTaxPercent(item.tax_percent, 18));
+    const normalized = normalizeNumericBlur(raw, { min: 0, max: 100, fallback: 18, keepEmptyOnBlur: true });
+    onUpdateItem?.(item.id, {
+      tax_percent: normalized.text === '' ? 18 : normalized.value,
+      tax_percent_input: normalized.text,
+    });
+  };
+
   const handleQtyChange = (id: string, text: string) => {
-    const parsed = parseFloat(text);
-    onUpdateItem?.(id, { 
-      quantity: isNaN(parsed) || parsed <= 0 ? 1 : parsed,
+    const draft = sanitizeNumericDraft(text);
+    onUpdateItem?.(id, {
+      quantity: draft === '' ? 0 : parseNumericDraft(draft, 0),
+      quantity_input: draft,
       line_total_input: undefined,
       is_rate_auto_derived: false,
+    });
+  };
+
+  const handleQtyBlur = (item: ItemizedLineItem) => {
+    const raw = item.quantity_input ?? String(item.quantity);
+    const normalized = normalizeNumericBlur(raw, { min: 1, fallback: 1, keepEmptyOnBlur: true });
+    onUpdateItem?.(item.id, {
+      quantity: normalized.text === '' ? 0 : normalized.value,
+      quantity_input: normalized.text,
     });
   };
 
@@ -82,14 +122,15 @@ export default function ItemizedBillTable({
     const res = reverseCalcLineFromTotal(
       {
         id,
-        qty: Number(item.quantity) || 1,
-        rate: Number(item.unit_price) || 0,
-        taxPct: item.tax_percent !== undefined ? Number(item.tax_percent) : 18,
+        qty: Math.max(1, parseNumericDraft(item.quantity_input ?? item.quantity, 1)),
+        rate: parseNumericDraft(item.price_input ?? item.unit_price, 0),
+        taxPct: resolveTaxPercent(item.tax_percent_input ?? item.tax_percent, 18),
       },
       targetTotal
     );
     onUpdateItem?.(id, {
       unit_price: res.rate,
+      price_input: String(res.rate),
       line_total_input: text,
       is_rate_auto_derived: true,
     });
@@ -103,14 +144,15 @@ export default function ItemizedBillTable({
       const res = reverseCalcLineFromTotal(
         {
           id,
-          qty: Number(item.quantity) || 1,
-          rate: Number(item.unit_price) || 0,
-          taxPct: item.tax_percent !== undefined ? Number(item.tax_percent) : 18,
+          qty: Math.max(1, parseNumericDraft(item.quantity_input ?? item.quantity, 1)),
+          rate: parseNumericDraft(item.price_input ?? item.unit_price, 0),
+          taxPct: resolveTaxPercent(item.tax_percent_input ?? item.tax_percent, 18),
         },
         parsed
       );
       onUpdateItem?.(id, {
         unit_price: res.rate,
+        price_input: String(res.rate),
         line_total_input: res.lineTotal.toFixed(2),
         is_rate_auto_derived: true,
       });
@@ -141,9 +183,9 @@ export default function ItemizedBillTable({
 
       {/* Line Items List */}
       {items.map((item, index) => {
-        const qty = Number(item.quantity) || 1;
-        const price = Number(item.unit_price) || 0;
-        const taxRate = item.tax_percent !== undefined ? Number(item.tax_percent) : 18;
+        const qty = parseNumericDraft(item.quantity_input ?? item.quantity, 0);
+        const price = parseNumericDraft(item.price_input ?? item.unit_price, 0);
+        const taxRate = resolveTaxPercent(item.tax_percent_input ?? item.tax_percent, 18);
         const lineSubtotal = qty * price;
         const lineTaxAmount = lineSubtotal * (taxRate / 100);
         const lineTotal = lineSubtotal + lineTaxAmount;
@@ -219,9 +261,12 @@ export default function ItemizedBillTable({
                 {editable && !item.is_labour ? (
                   <TextInput
                     style={styles.controlInput}
-                    keyboardType="numeric"
-                    value={String(qty)}
+                    keyboardType="decimal-pad"
+                    placeholder="1"
+                    placeholderTextColor={colors.textMuted}
+                    value={item.quantity_input ?? String(item.quantity)}
                     onChangeText={(val) => handleQtyChange(item.id, val)}
+                    onBlur={() => handleQtyBlur(item)}
                   />
                 ) : (
                   <View style={styles.controlStaticBox}>
@@ -241,9 +286,10 @@ export default function ItemizedBillTable({
                 {editable ? (
                   <TextInput
                     style={styles.controlInput}
-                    keyboardType="numeric"
-                    value={String(price)}
+                    keyboardType="decimal-pad"
+                    value={item.price_input ?? String(price)}
                     onChangeText={(val) => handlePriceChange(item.id, val)}
+                    onBlur={() => handlePriceBlur(item)}
                     placeholder="0.00"
                     placeholderTextColor={colors.textMuted}
                   />
@@ -260,9 +306,10 @@ export default function ItemizedBillTable({
                 {editable ? (
                   <TextInput
                     style={styles.controlInput}
-                    keyboardType="numeric"
-                    value={String(taxRate)}
+                    keyboardType="decimal-pad"
+                    value={item.tax_percent_input ?? String(taxRate)}
                     onChangeText={(val) => handleTaxChange(item.id, val)}
+                    onBlur={() => handleTaxBlur(item)}
                     placeholder="18"
                     placeholderTextColor={colors.textMuted}
                   />

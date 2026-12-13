@@ -1,10 +1,16 @@
-import { forwardCalcLine, roundMoney } from "@repairshop/shared";
+import {
+  forwardCalcLine,
+  parseNumericDraft,
+  resolveTaxPercent,
+  roundMoney,
+} from "@repairshop/shared";
 
 export interface SaleInvoiceLineForm {
   inventory_id: string;
   product_id: string | null;
   item_name: string;
   quantity: number;
+  quantity_input?: string;
   rate_input: string;
   amount_input: string;
   line_total_input?: string;
@@ -13,16 +19,20 @@ export interface SaleInvoiceLineForm {
   selected_serial_numbers?: string[];
   hsn_code: string;
   tax_percent: number;
+  tax_percent_input?: string;
   tax_mode: "exclusive" | "inclusive";
   is_rate_auto_derived?: boolean;
 }
 
 export function computeSaleLineTotals(
-  item: Pick<SaleInvoiceLineForm, "quantity" | "rate_input" | "tax_percent" | "tax_mode">
+  item: Pick<
+    SaleInvoiceLineForm,
+    "quantity" | "quantity_input" | "rate_input" | "tax_percent" | "tax_percent_input" | "tax_mode"
+  >
 ) {
-  const qty = Math.max(0, Number(item.quantity) || 1);
-  const price = Math.max(0, Number(item.rate_input) || 0);
-  const taxRate = Math.max(0, Number(item.tax_percent) ?? 18);
+  const qty = Math.max(0, parseNumericDraft(item.quantity_input ?? item.quantity, 0));
+  const price = Math.max(0, parseNumericDraft(item.rate_input, 0));
+  const taxRate = resolveTaxPercent(item.tax_percent_input ?? item.tax_percent, 18);
 
   if (item.tax_mode === "inclusive") {
     const lineTotal = roundMoney(qty * price);

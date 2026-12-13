@@ -4,8 +4,12 @@ import React from "react";
 import { PlusCircle, Search, Package, Trash2, X } from "lucide-react";
 import {
   formatCurrency,
+  normalizeNumericBlur,
+  parseNumericDraft,
+  resolveTaxPercent,
   reverseCalcLineFromTotal,
   roundMoney,
+  sanitizeNumericDraft,
 } from "@repairshop/shared";
 import { Input } from "@/components/common/Input";
 import { SerialSelectionDropdown } from "@/components/inventory/SerialSelectionDropdown";
@@ -258,35 +262,66 @@ export function SaleLineEditor({
   getProductSKU,
   getProductStock,
 }: SaleLineEditorProps) {
-  const handleQuantityChange = (index: number, item: SaleInvoiceLineForm, nextQty: number) => {
-    const rate = Number(item.rate_input);
-    const updatedItem = { ...item, quantity: nextQty };
+  const handleQuantityChange = (index: number, item: SaleInvoiceLineForm, raw: string) => {
+    const draft = sanitizeNumericDraft(raw);
+    const nextQty = draft === "" ? 0 : Math.max(0, parseNumericDraft(draft, 0));
+    const rate = parseNumericDraft(item.rate_input, 0);
+    const updatedItem = { ...item, quantity: nextQty, quantity_input: draft };
     const calc = computeSaleLineTotals(updatedItem);
     onUpdateItem(index, {
       quantity: nextQty,
+      quantity_input: draft,
       amount_input: rate && nextQty ? String(calc.subtotal) : item.amount_input,
       line_total_input: undefined,
       is_rate_auto_derived: false,
     });
   };
 
+  const handleQuantityBlur = (index: number, item: SaleInvoiceLineForm) => {
+    const raw = item.quantity_input ?? String(item.quantity);
+    const normalized = normalizeNumericBlur(raw, { min: 1, fallback: 1, keepEmptyOnBlur: true });
+    onUpdateItem(index, {
+      quantity: normalized.text === "" ? 0 : normalized.value,
+      quantity_input: normalized.text,
+    });
+  };
+
   const handleRateChange = (index: number, item: SaleInvoiceLineForm, valStr: string) => {
-    const rate = Number(valStr);
-    const updatedItem = { ...item, rate_input: valStr };
+    const draft = sanitizeNumericDraft(valStr);
+    const rate = parseNumericDraft(draft, 0);
+    const updatedItem = { ...item, rate_input: draft };
     const calc = computeSaleLineTotals(updatedItem);
     onUpdateItem(index, {
-      rate_input: valStr,
+      rate_input: draft,
       amount_input: rate && item.quantity ? String(calc.subtotal) : "",
       line_total_input: undefined,
       is_rate_auto_derived: false,
     });
   };
 
-  const handleTaxChange = (index: number, taxVal: number) => {
+  const handleRateBlur = (index: number, item: SaleInvoiceLineForm) => {
+    const normalized = normalizeNumericBlur(item.rate_input, { min: 0, fallback: 0, keepEmptyOnBlur: true });
+    if (normalized.text !== item.rate_input) {
+      onUpdateItem(index, { rate_input: normalized.text });
+    }
+  };
+
+  const handleTaxChange = (index: number, raw: string) => {
+    const draft = sanitizeNumericDraft(raw);
     onUpdateItem(index, {
-      tax_percent: taxVal,
+      tax_percent: resolveTaxPercent(draft, 18),
+      tax_percent_input: draft,
       line_total_input: undefined,
       is_rate_auto_derived: false,
+    });
+  };
+
+  const handleTaxBlur = (index: number, item: SaleInvoiceLineForm) => {
+    const raw = item.tax_percent_input ?? String(item.tax_percent);
+    const normalized = normalizeNumericBlur(raw, { min: 0, max: 100, fallback: 18, keepEmptyOnBlur: true });
+    onUpdateItem(index, {
+      tax_percent: normalized.text === "" ? 18 : normalized.value,
+      tax_percent_input: normalized.text,
     });
   };
 
@@ -300,9 +335,9 @@ export function SaleLineEditor({
     const res = reverseCalcLineFromTotal(
       {
         id: String(index),
-        qty: item.quantity || 1,
-        rate: Number(item.rate_input) || 0,
-        taxPct: Number(item.tax_percent) ?? 18,
+        qty: Math.max(1, parseNumericDraft(item.quantity_input ?? item.quantity, 1)),
+        rate: parseNumericDraft(item.rate_input, 0),
+        taxPct: resolveTaxPercent(item.tax_percent_input ?? item.tax_percent, 18),
       },
       targetTotal
     );
@@ -321,9 +356,9 @@ export function SaleLineEditor({
       const res = reverseCalcLineFromTotal(
         {
           id: String(index),
-          qty: item.quantity || 1,
-          rate: Number(item.rate_input) || 0,
-          taxPct: Number(item.tax_percent) ?? 18,
+          qty: Math.max(1, parseNumericDraft(item.quantity_input ?? item.quantity, 1)),
+          rate: parseNumericDraft(item.rate_input, 0),
+          taxPct: resolveTaxPercent(item.tax_percent_input ?? item.tax_percent, 18),
         },
         parsed
       );
@@ -428,10 +463,12 @@ export function SaleLineEditor({
                   <td className="px-2 py-3 align-top">
                     <Input
                       aria-label={`Item ${index + 1} Quantity`}
-                      type="number"
-                      min="1"
-                      value={item.quantity}
-                      onChange={(e) => handleQuantityChange(index, item, Number(e.target.value))}
+                      type="text"
+                      inputMode="decimal"
+                      placeholder="1"
+                      value={item.quantity_input ?? String(item.quantity)}
+                      onChange={(e) => handleQuantityChange(index, item, e.target.value)}
+                      onBlur={() => handleQuantityBlur(index, item)}
                       error={Boolean(errors[`qty_${index}`])}
                       className="text-xs text-center px-1.5 font-semibold tabular-nums"
                     />
@@ -440,12 +477,12 @@ export function SaleLineEditor({
                   <td className="px-2 py-3 align-top">
                     <Input
                       aria-label={`Item ${index + 1} Rate`}
-                      type="number"
-                      step="0.01"
-                      min="0"
+                      type="text"
+                      inputMode="decimal"
                       placeholder="0.00"
                       value={item.rate_input}
                       onChange={(e) => handleRateChange(index, item, e.target.value)}
+                      onBlur={() => handleRateBlur(index, item)}
                       error={Boolean(errors[`rate_${index}`])}
                       className="text-xs text-right px-2.5 font-medium tabular-nums"
                     />
@@ -463,12 +500,12 @@ export function SaleLineEditor({
                   <td className="px-2 py-3 align-top">
                     <Input
                       aria-label={`Item ${index + 1} Tax %`}
-                      type="number"
-                      min="0"
-                      max="100"
+                      type="text"
+                      inputMode="decimal"
                       placeholder="18"
-                      value={String(item.tax_percent ?? 18)}
-                      onChange={(e) => handleTaxChange(index, parseFloat(e.target.value) || 0)}
+                      value={item.tax_percent_input ?? String(item.tax_percent ?? 18)}
+                      onChange={(e) => handleTaxChange(index, e.target.value)}
+                      onBlur={() => handleTaxBlur(index, item)}
                       className="text-xs text-right px-2 tabular-nums"
                     />
                   </td>
@@ -581,10 +618,12 @@ export function SaleLineEditor({
                 <div>
                   <label className="block text-[11px] font-medium text-admin-text-secondary mb-1">Qty</label>
                   <Input
-                    type="number"
-                    min="1"
-                    value={item.quantity}
-                    onChange={(e) => handleQuantityChange(index, item, Number(e.target.value))}
+                    type="text"
+                    inputMode="decimal"
+                    placeholder="1"
+                    value={item.quantity_input ?? String(item.quantity)}
+                    onChange={(e) => handleQuantityChange(index, item, e.target.value)}
+                    onBlur={() => handleQuantityBlur(index, item)}
                     error={Boolean(errors[`qty_${index}`])}
                     className="text-xs w-full text-center tabular-nums"
                   />
@@ -592,12 +631,12 @@ export function SaleLineEditor({
                 <div>
                   <label className="block text-[11px] font-medium text-admin-text-secondary mb-1">Price (₹)</label>
                   <Input
-                    type="number"
-                    step="0.01"
-                    min="0"
+                    type="text"
+                    inputMode="decimal"
                     placeholder="0.00"
                     value={item.rate_input}
                     onChange={(e) => handleRateChange(index, item, e.target.value)}
+                    onBlur={() => handleRateBlur(index, item)}
                     error={Boolean(errors[`rate_${index}`])}
                     className="text-xs w-full text-right tabular-nums"
                   />
@@ -605,11 +644,12 @@ export function SaleLineEditor({
                 <div>
                   <label className="block text-[11px] font-medium text-admin-text-secondary mb-1">Tax (%)</label>
                   <Input
-                    type="number"
-                    min="0"
-                    max="100"
-                    value={String(item.tax_percent ?? 18)}
-                    onChange={(e) => handleTaxChange(index, parseFloat(e.target.value) || 0)}
+                    type="text"
+                    inputMode="decimal"
+                    placeholder="18"
+                    value={item.tax_percent_input ?? String(item.tax_percent ?? 18)}
+                    onChange={(e) => handleTaxChange(index, e.target.value)}
+                    onBlur={() => handleTaxBlur(index, item)}
                     className="text-xs w-full text-right tabular-nums"
                   />
                 </div>

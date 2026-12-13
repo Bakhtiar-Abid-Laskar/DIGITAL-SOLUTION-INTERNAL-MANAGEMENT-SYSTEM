@@ -11,7 +11,16 @@ import {
 } from 'react-native';
 import { Image } from 'expo-image';
 import * as ImagePicker from 'expo-image-picker';
-import { Supplier, formatCurrency, getImageThumbnailUrl, isGoogleDriveUrl } from '@repairshop/shared';
+import {
+  Supplier,
+  formatCurrency,
+  getImageThumbnailUrl,
+  isGoogleDriveUrl,
+  normalizeNumericBlur,
+  parseNumericDraft,
+  resolveTaxPercent,
+  sanitizeNumericDraft,
+} from '@repairshop/shared';
 import { supabase } from '../../lib/supabase';
 import { useAuth } from '../../context/AuthContext';
 import { useToast } from '../../context/ToastContext';
@@ -80,10 +89,10 @@ export function PurchaseIntakeModalMobile({
       sgst_rate: '9',
       igst_rate: '18',
       quantity: '1',
-      purchase_rate: '0',
-      selling_rate: '0',
+      purchase_rate: '',
+      selling_rate: '',
       low_stock_threshold: '5',
-      minimum_stock_level: '0',
+      minimum_stock_level: '',
       location: '',
       notes: '',
 
@@ -145,10 +154,10 @@ export function PurchaseIntakeModalMobile({
       cgst_rate: String(product.cgst_rate ?? 9),
       sgst_rate: String(product.sgst_rate ?? 9),
       igst_rate: String(product.igst_rate ?? 18),
-      purchase_rate: String(product.purchase_rate ?? 0),
-      selling_rate: String(product.selling_rate ?? 0),
+      purchase_rate: product.purchase_rate ? String(product.purchase_rate) : '',
+      selling_rate: product.selling_rate ? String(product.selling_rate) : '',
       low_stock_threshold: String(product.low_stock_threshold ?? 5),
-      minimum_stock_level: String(product.minimum_stock_level ?? 0),
+      minimum_stock_level: product.minimum_stock_level ? String(product.minimum_stock_level) : '',
       location: product.location || '',
       error: '',
     });
@@ -227,16 +236,16 @@ export function PurchaseIntakeModalMobile({
   };
 
   const handleSubmitPurchase = async () => {
-    const parsedQty = parseFloat(quantity) || 0;
-    const parsedCost = parseFloat(purchase_rate) || 0;
-    const parsedSelling = parseFloat(selling_rate) || 0;
+    const parsedQty = parseNumericDraft(quantity, 0);
+    const parsedCost = parseNumericDraft(purchase_rate, -1);
+    const parsedSelling = parseNumericDraft(selling_rate, 0);
 
-    if (parsedQty <= 0) {
+    if (quantity.trim() === '' || parsedQty <= 0) {
       setState({ error: 'Purchase quantity must be greater than 0' });
       return;
     }
-    if (parsedCost < 0 || parsedSelling < 0) {
-      setState({ error: 'Rates cannot be negative' });
+    if (purchase_rate.trim() === '' || parsedCost < 0 || parsedSelling < 0) {
+      setState({ error: 'Purchase cost is required and rates cannot be negative' });
       return;
     }
 
@@ -258,15 +267,15 @@ export function PurchaseIntakeModalMobile({
         p_sku: sku.trim() || null,
         p_unit: unit || 'Pcs',
         p_hsn_sac: hsn_sac.trim() || null,
-        p_cgst_rate: parseFloat(cgst_rate) || 9,
-        p_sgst_rate: parseFloat(sgst_rate) || 9,
-        p_igst_rate: parseFloat(igst_rate) || 18,
+        p_cgst_rate: resolveTaxPercent(cgst_rate, 0),
+        p_sgst_rate: resolveTaxPercent(sgst_rate, 0),
+        p_igst_rate: resolveTaxPercent(igst_rate, 0),
         p_tax_mode: tax_mode || 'exclusive',
         p_quantity: parsedQty,
         p_purchase_rate: parsedCost,
         p_selling_rate: parsedSelling,
-        p_low_stock_threshold: parseInt(low_stock_threshold) || 5,
-        p_minimum_stock_level: parseInt(minimum_stock_level) || 0,
+        p_low_stock_threshold: parseNumericDraft(low_stock_threshold, 5),
+        p_minimum_stock_level: parseNumericDraft(minimum_stock_level, 0),
         p_location: location.trim() || null,
         p_notes: notes.trim() || null,
       });
@@ -596,10 +605,11 @@ export function PurchaseIntakeModalMobile({
                     <TextInput
                       style={styles.inputBox}
                       value={quantity}
-                      onChangeText={(val) => setState({ quantity: val })}
+                      onChangeText={(val) => setState({ quantity: sanitizeNumericDraft(val) })}
+                      onBlur={() => setState({ quantity: normalizeNumericBlur(quantity, { min: 1, fallback: 1, keepEmptyOnBlur: true }).text })}
                       placeholder="1"
                       placeholderTextColor={colors.textMuted}
-                      keyboardType="numeric"
+                      keyboardType="decimal-pad"
                     />
                   </View>
 
@@ -624,7 +634,8 @@ export function PurchaseIntakeModalMobile({
                     <TextInput
                       style={styles.inputBox}
                       value={purchase_rate}
-                      onChangeText={(val) => setState({ purchase_rate: val })}
+                      onChangeText={(val) => setState({ purchase_rate: sanitizeNumericDraft(val) })}
+                      onBlur={() => setState({ purchase_rate: normalizeNumericBlur(purchase_rate, { min: 0, keepEmptyOnBlur: true }).text })}
                       placeholder="0.00"
                       placeholderTextColor={colors.textMuted}
                       keyboardType="decimal-pad"
@@ -636,7 +647,8 @@ export function PurchaseIntakeModalMobile({
                     <TextInput
                       style={styles.inputBox}
                       value={selling_rate}
-                      onChangeText={(val) => setState({ selling_rate: val })}
+                      onChangeText={(val) => setState({ selling_rate: sanitizeNumericDraft(val) })}
+                      onBlur={() => setState({ selling_rate: normalizeNumericBlur(selling_rate, { min: 0, keepEmptyOnBlur: true }).text })}
                       placeholder="0.00"
                       placeholderTextColor={colors.textMuted}
                       keyboardType="decimal-pad"

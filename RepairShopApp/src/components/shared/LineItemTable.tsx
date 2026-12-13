@@ -3,6 +3,7 @@ import { View, Text, StyleSheet, TextInput } from 'react-native';
 import { AppPressable } from '../common/AppPressable';
 import { Trash2 } from 'lucide-react-native';
 import { colors, radius, spacing, typography } from '../../tokens';
+import { normalizeNumericBlur, parseNumericDraft, sanitizeNumericDraft } from '@repairshop/shared';
 
 export interface LineItem {
   id: string;
@@ -28,6 +29,8 @@ export default function LineItemTable({
   onRemoveItem,
   onAddItem,
 }: LineItemTableProps) {
+  const [qtyDrafts, setQtyDrafts] = React.useState<Record<string, string>>({});
+  const [costDrafts, setCostDrafts] = React.useState<Record<string, string>>({});
   const totalCost = items.reduce((sum, item) => sum + (item.qty * item.cost), 0);
 
   return (
@@ -48,8 +51,20 @@ export default function LineItemTable({
           {editable ? (
             <TextInput
               style={[styles.input, { flex: 1, textAlign: 'center' }]}
-              value={item.qty.toString()}
-              onChangeText={(val) => onUpdateQty && onUpdateQty(item.id, parseInt(val) || 0)}
+              value={qtyDrafts[item.id] ?? String(item.qty)}
+              onChangeText={(val) => {
+                const draft = sanitizeNumericDraft(val, false);
+                setQtyDrafts((prev) => ({ ...prev, [item.id]: draft }));
+                onUpdateQty?.(item.id, draft === '' ? 0 : parseNumericDraft(draft, 0));
+              }}
+              onBlur={() => {
+                const raw = qtyDrafts[item.id] ?? String(item.qty);
+                const normalized = normalizeNumericBlur(raw, { min: 1, fallback: 1, keepEmptyOnBlur: true });
+                setQtyDrafts((prev) => ({ ...prev, [item.id]: normalized.text }));
+                onUpdateQty?.(item.id, normalized.text === '' ? 0 : normalized.value);
+              }}
+              placeholder="1"
+              placeholderTextColor={colors.textMuted}
               keyboardType="numeric"
             />
           ) : (
@@ -59,9 +74,21 @@ export default function LineItemTable({
           {editable ? (
             <TextInput
               style={[styles.input, { flex: 1, textAlign: 'right' }]}
-              value={item.cost.toString()}
-              onChangeText={(val) => onUpdateCost && onUpdateCost(item.id, parseInt(val) || 0)}
-              keyboardType="numeric"
+              value={costDrafts[item.id] ?? (item.cost > 0 ? String(item.cost) : '')}
+              onChangeText={(val) => {
+                const draft = sanitizeNumericDraft(val);
+                setCostDrafts((prev) => ({ ...prev, [item.id]: draft }));
+                onUpdateCost?.(item.id, parseNumericDraft(draft, 0));
+              }}
+              onBlur={() => {
+                const raw = costDrafts[item.id] ?? (item.cost > 0 ? String(item.cost) : '');
+                const normalized = normalizeNumericBlur(raw, { min: 0, fallback: 0, keepEmptyOnBlur: true });
+                setCostDrafts((prev) => ({ ...prev, [item.id]: normalized.text }));
+                onUpdateCost?.(item.id, normalized.value);
+              }}
+              placeholder="0.00"
+              placeholderTextColor={colors.textMuted}
+              keyboardType="decimal-pad"
             />
           ) : (
             <Text style={[styles.cell, { flex: 1, textAlign: 'right' }]}>{item.cost}</Text>

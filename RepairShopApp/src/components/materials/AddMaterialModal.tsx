@@ -10,6 +10,7 @@ import { useToast } from '../../context/ToastContext';
 import { useAuth } from '../../context/AuthContext';
 import { useNavigation } from '@react-navigation/native';
 import { validateJobMaterial } from '../../lib/shared/src/jobMaterials';
+import { normalizeNumericBlur, sanitizeNumericDraft } from '@repairshop/shared';
 import { CameraBarcodeScannerModalMobile } from '../common/CameraBarcodeScannerModalMobile';
 import { mapErrorToUserMessage } from '../../utils/errorMessages';
 import { assertJobUnlockedForActor, isJobLockedError } from '../../utils/jobLockGuard';
@@ -245,7 +246,10 @@ export default function AddMaterialModal({ visible, jobId, onClose, onAdded }: A
         <TextInput
           style={styles.input}
           placeholder="Qty Taken (Incl. Buffer) *" placeholderTextColor={colors.textMuted}
-          keyboardType="numeric" value={quantity} onChangeText={(val) => setState({ quantity: val })}
+          keyboardType="decimal-pad"
+          value={quantity}
+          onChangeText={(val) => setState({ quantity: sanitizeNumericDraft(val) })}
+          onBlur={() => setState({ quantity: normalizeNumericBlur(quantity, { min: 0.01, fallback: 1, keepEmptyOnBlur: true }).text })}
         />
 
         {loading ? (

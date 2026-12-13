@@ -9,7 +9,11 @@ import {
   getFullImageUrl, 
   isGoogleDriveUrl, 
   formatCurrency,
-  MultiItemPurchaseLinePayload 
+  MultiItemPurchaseLinePayload,
+  normalizeNumericBlur,
+  parseNumericDraft,
+  resolveTaxPercent,
+  sanitizeNumericDraft,
 } from '@repairshop/shared';
 import { 
   X, ArrowRight, ArrowLeft, Building2, Package, Calendar, Phone, 
@@ -41,8 +45,11 @@ export interface PurchaseLineItemState {
   tax_mode: 'inclusive' | 'exclusive';
   tax_percent: number;
   quantity: number;
+  quantity_input?: string;
   purchase_rate: number;
+  purchase_rate_input?: string;
   selling_rate: number;
+  selling_rate_input?: string;
   is_serial_tracked: boolean;
   serials: string[];
   new_serial_input: string;
@@ -91,8 +98,11 @@ export default function PurchaseIntakeModal({
       tax_mode: 'exclusive',
       tax_percent: 18,
       quantity: 1,
+      quantity_input: '1',
       purchase_rate: 0,
+      purchase_rate_input: '',
       selling_rate: 0,
+      selling_rate_input: '',
       is_serial_tracked: true,
       serials: [],
       new_serial_input: '',
@@ -177,8 +187,11 @@ export default function PurchaseIntakeModal({
         tax_mode: 'exclusive',
         tax_percent: 18,
         quantity: 1,
+        quantity_input: '1',
         purchase_rate: 0,
+        purchase_rate_input: '',
         selling_rate: 0,
+        selling_rate_input: '',
         is_serial_tracked: true,
         serials: [],
         new_serial_input: '',
@@ -209,7 +222,12 @@ export default function PurchaseIntakeModal({
 
   // Select catalog product for a line item
   const handleSelectProduct = (index: number, product: ProductCatalogItem) => {
-    const totalGst = (product.cgst_rate ?? 9) + (product.sgst_rate ?? 9);
+    const totalGst =
+      product.cgst_rate !== undefined && product.cgst_rate !== null
+        ? Number(product.cgst_rate) + Number(product.sgst_rate ?? 0)
+        : 18;
+    const purRate = Number(product.purchase_rate ?? 0);
+    const sellRate = Number(product.selling_rate ?? 0);
     updateLineItem(index, {
       product_id: product.product_id,
       product_name: product.name,
@@ -217,9 +235,11 @@ export default function PurchaseIntakeModal({
       unit: product.unit || 'Pcs',
       hsn_sac: product.hsn_sac || '',
       tax_mode: (product.tax_mode as 'inclusive' | 'exclusive') || 'exclusive',
-      tax_percent: totalGst > 0 ? totalGst : 18,
-      purchase_rate: product.purchase_rate ?? 0,
-      selling_rate: product.selling_rate ?? 0,
+      tax_percent: resolveTaxPercent(totalGst, 18),
+      purchase_rate: purRate,
+      purchase_rate_input: purRate > 0 ? String(purRate) : '',
+      selling_rate: sellRate,
+      selling_rate_input: sellRate > 0 ? String(sellRate) : '',
     });
     setPoHeader({ error: '' });
   };
@@ -311,17 +331,21 @@ export default function PurchaseIntakeModal({
         setPoHeader({ error: `Please enter a product name for Item #${i + 1}.` });
         return;
       }
-      if (it.quantity <= 0) {
+      const qtyDraft = it.quantity_input ?? String(it.quantity);
+      const qtyVal = parseNumericDraft(qtyDraft, 0);
+      if (qtyDraft.trim() === '' || qtyVal <= 0) {
         setPoHeader({ error: `Quantity for "${itemName}" must be greater than 0.` });
         return;
       }
-      if (it.purchase_rate < 0) {
-        setPoHeader({ error: `Purchase rate for "${itemName}" cannot be negative.` });
+      const purchaseRateDraft = it.purchase_rate_input ?? String(it.purchase_rate);
+      const purchaseRateVal = parseNumericDraft(purchaseRateDraft, -1);
+      if (purchaseRateDraft.trim() === '' || purchaseRateVal < 0) {
+        setPoHeader({ error: `Purchase rate for "${itemName}" is required and cannot be negative.` });
         return;
       }
-      if (it.is_serial_tracked && it.serials.length !== it.quantity) {
+      if (it.is_serial_tracked && it.serials.length !== qtyVal) {
         setPoHeader({
-          error: `Item "${itemName}" requires ${it.quantity} serial number(s), but ${it.serials.length} provided. Please capture all serials before submitting.`,
+          error: `Item "${itemName}" requires ${qtyVal} serial number(s), but ${it.serials.length} provided. Please capture all serials before submitting.`,
         });
         return;
       }
@@ -336,11 +360,11 @@ export default function PurchaseIntakeModal({
         sku: it.sku.trim() || null,
         unit: it.unit || 'Pcs',
         hsn_sac: it.hsn_sac.trim() || null,
-        tax_percent: Number(it.tax_percent) || 18,
+        tax_percent: resolveTaxPercent(it.tax_percent, 18),
         tax_mode: it.tax_mode || 'exclusive',
-        quantity: Number(it.quantity),
-        purchase_rate: Number(it.purchase_rate),
-        selling_rate: Number(it.selling_rate) || 0,
+        quantity: parseNumericDraft(it.quantity_input ?? it.quantity, 1),
+        purchase_rate: parseNumericDraft(it.purchase_rate_input ?? it.purchase_rate, 0),
+        selling_rate: parseNumericDraft(it.selling_rate_input ?? it.selling_rate, 0),
         is_serial_tracked: it.is_serial_tracked,
         serials: it.is_serial_tracked ? it.serials : [],
         serial_numbers: it.is_serial_tracked ? it.serials : [],
@@ -782,10 +806,25 @@ export default function PurchaseIntakeModal({
                             Quantity <span className="text-admin-urgent-fg">*</span>
                           </label>
                           <Input
-                            type="number"
-                            min="1"
-                            value={item.quantity}
-                            onChange={(e) => updateLineItem(idx, { quantity: Math.max(1, parseInt(e.target.value) || 1) })}
+                            type="text"
+                            inputMode="numeric"
+                            placeholder="1"
+                            value={item.quantity_input ?? String(item.quantity)}
+                            onChange={(e) => {
+                              const draft = sanitizeNumericDraft(e.target.value, false);
+                              updateLineItem(idx, {
+                                quantity_input: draft,
+                                quantity: draft === '' ? 0 : parseNumericDraft(draft, 0),
+                              });
+                            }}
+                            onBlur={() => {
+                              const raw = item.quantity_input ?? String(item.quantity);
+                              const normalized = normalizeNumericBlur(raw, { min: 1, fallback: 1, keepEmptyOnBlur: true });
+                              updateLineItem(idx, {
+                                quantity_input: normalized.text,
+                                quantity: normalized.text === '' ? 0 : normalized.value,
+                              });
+                            }}
                           />
                         </div>
 
@@ -810,11 +849,25 @@ export default function PurchaseIntakeModal({
                             Purchase Cost (₹) <span className="text-admin-urgent-fg">*</span>
                           </label>
                           <Input
-                            type="number"
-                            min="0"
-                            step="0.01"
-                            value={item.purchase_rate}
-                            onChange={(e) => updateLineItem(idx, { purchase_rate: Math.max(0, parseFloat(e.target.value) || 0) })}
+                            type="text"
+                            inputMode="decimal"
+                            placeholder="0.00"
+                            value={item.purchase_rate_input ?? String(item.purchase_rate)}
+                            onChange={(e) => {
+                              const draft = sanitizeNumericDraft(e.target.value);
+                              updateLineItem(idx, {
+                                purchase_rate_input: draft,
+                                purchase_rate: parseNumericDraft(draft, 0),
+                              });
+                            }}
+                            onBlur={() => {
+                              const raw = item.purchase_rate_input ?? String(item.purchase_rate);
+                              const normalized = normalizeNumericBlur(raw, { min: 0, fallback: 0, keepEmptyOnBlur: true });
+                              updateLineItem(idx, {
+                                purchase_rate_input: normalized.text,
+                                purchase_rate: normalized.value,
+                              });
+                            }}
                           />
                         </div>
 
@@ -823,11 +876,25 @@ export default function PurchaseIntakeModal({
                             Selling Rate (₹)
                           </label>
                           <Input
-                            type="number"
-                            min="0"
-                            step="0.01"
-                            value={item.selling_rate}
-                            onChange={(e) => updateLineItem(idx, { selling_rate: Math.max(0, parseFloat(e.target.value) || 0) })}
+                            type="text"
+                            inputMode="decimal"
+                            placeholder="0.00"
+                            value={item.selling_rate_input ?? String(item.selling_rate)}
+                            onChange={(e) => {
+                              const draft = sanitizeNumericDraft(e.target.value);
+                              updateLineItem(idx, {
+                                selling_rate_input: draft,
+                                selling_rate: parseNumericDraft(draft, 0),
+                              });
+                            }}
+                            onBlur={() => {
+                              const raw = item.selling_rate_input ?? String(item.selling_rate);
+                              const normalized = normalizeNumericBlur(raw, { min: 0, fallback: 0, keepEmptyOnBlur: true });
+                              updateLineItem(idx, {
+                                selling_rate_input: normalized.text,
+                                selling_rate: normalized.value,
+                              });
+                            }}
                           />
                         </div>
                       </div>

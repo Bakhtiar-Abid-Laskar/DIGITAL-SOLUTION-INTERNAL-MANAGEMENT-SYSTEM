@@ -39,4 +39,32 @@ describe("computeSaleLineTotals", () => {
     expect(res.taxAmount).toBe(0);
     expect(res.lineTotal).toBe(750);
   });
+
+  it("preserves empty quantity_input and explicit 0% tax_percent_input drafts", () => {
+    const emptyQtyRes = computeSaleLineTotals({
+      quantity: 0,
+      quantity_input: "",
+      rate_input: "500",
+      tax_percent: 0,
+      tax_percent_input: "0",
+      tax_mode: "exclusive",
+    });
+
+    expect(emptyQtyRes.qty).toBe(0);
+    expect(emptyQtyRes.taxRate).toBe(0);
+    expect(emptyQtyRes.lineTotal).toBe(0);
+
+    const zeroTaxRes = computeSaleLineTotals({
+      quantity: 2,
+      quantity_input: "2",
+      rate_input: "250",
+      tax_percent: 0,
+      tax_percent_input: "0",
+      tax_mode: "exclusive",
+    });
+
+    expect(zeroTaxRes.taxRate).toBe(0);
+    expect(zeroTaxRes.taxAmount).toBe(0);
+    expect(zeroTaxRes.lineTotal).toBe(500);
+  });
 });

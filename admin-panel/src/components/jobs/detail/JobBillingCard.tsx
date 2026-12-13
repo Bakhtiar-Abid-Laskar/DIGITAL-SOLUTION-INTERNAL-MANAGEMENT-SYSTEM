@@ -4,7 +4,7 @@ import { Card } from "@/components/common/Card";
 import { Button } from "@/components/common/Button";
 import { Input } from "@/components/common/Input";
 import { Save, Printer, Wrench, Package, Hash, Tag, MessageCircle, AlertCircle } from "lucide-react";
-import { formatCurrency, formatInvoiceCode, buildWhatsAppLink, buildWhatsAppMessage, WhatsAppEventType, calculateBillingTotals, forwardCalcLine, reverseCalcLineFromTotal, recalcBill, reverseCalcBillFromGrandTotal, LineItem } from '@repairshop/shared';
+import { formatCurrency, formatInvoiceCode, buildWhatsAppLink, buildWhatsAppMessage, WhatsAppEventType, calculateBillingTotals, forwardCalcLine, reverseCalcLineFromTotal, recalcBill, reverseCalcBillFromGrandTotal, LineItem, sanitizeNumericDraft, parseNumericDraft, resolveTaxPercent, normalizeNumericBlur } from '@repairshop/shared';
 import { supabase } from "@/lib/supabase";
 import { useToast } from "@/components/common/ToastProvider";
 import { PaymentRecordingBox } from "@/components/billing/PaymentRecordingBox";
@@ -35,8 +35,11 @@ interface AdminItemizedLine {
   id: string;
   item_name: string;
   quantity: number;
+  quantity_input?: string;
   unit_price: number;
+  price_input?: string;
   tax_percent: number;
+  tax_percent_input?: string;
   hsn_code?: string | null;
   serial_number?: string | null;
   product_id?: string | null;
@@ -61,34 +64,49 @@ export function JobBillingCard({
   // Initialize or synchronize line items
   useEffect(() => {
     if (billing?.invoice_items && billing.invoice_items.length > 0) {
-      const loaded: AdminItemizedLine[] = billing.invoice_items.map((it: any) => ({
-        id: it.id,
-        item_name: it.item_name,
-        quantity: Number(it.quantity) || 1,
-        unit_price: Number(it.selling_rate) || 0,
-        tax_percent: it.tax_percent !== undefined && it.tax_percent !== null
-          ? Number(it.tax_percent)
-          : (Number(it.cgst_rate || 0) + Number(it.sgst_rate || 0) || Number(it.igst_rate || 0) || 18),
-        hsn_code: it.hsn_code || null,
-        serial_number: it.serial_number || null,
-        product_id: it.product_id || null,
-        is_labour: it.item_name === 'Labour Charge' || it.item_name === 'Service Charge' || it.item_name === job?.job_type_ref?.title,
-      }));
+      const loaded: AdminItemizedLine[] = billing.invoice_items.map((it: any) => {
+        const qtyVal = Number(it.quantity) || 1;
+        const priceVal = Number(it.selling_rate) || 0;
+        const taxVal = it.tax_percent !== undefined && it.tax_percent !== null
+          ? resolveTaxPercent(it.tax_percent, 18)
+          : resolveTaxPercent(Number(it.cgst_rate || 0) + Number(it.sgst_rate || 0) || Number(it.igst_rate || 0), 18);
+        return {
+          id: it.id,
+          item_name: it.item_name,
+          quantity: qtyVal,
+          quantity_input: String(qtyVal),
+          unit_price: priceVal,
+          price_input: String(priceVal),
+          tax_percent: taxVal,
+          tax_percent_input: String(taxVal),
+          hsn_code: it.hsn_code || null,
+          serial_number: it.serial_number || null,
+          product_id: it.product_id || null,
+          is_labour: it.item_name === 'Labour Charge' || it.item_name === 'Service Charge' || it.item_name === job?.job_type_ref?.title,
+        };
+      });
       setLines(loaded);
     } else {
       // Build default lines from materials + linked service charge
-      const defLines: AdminItemizedLine[] = materials.map(m => ({
-        id: m.id,
-        item_name: m.material_name,
-        quantity: Number(m.quantity) || 1,
-        unit_price: Number(m.unit_cost) || 0,
-        tax_percent: 18,
-        hsn_code: m.product?.hsn_sac || null,
-        serial_number: m.serial_number || null,
-        selected_serial_numbers: m.serial_number ? [m.serial_number] : [],
-        product_id: m.product_id || null,
-        is_labour: false,
-      }));
+      const defLines: AdminItemizedLine[] = materials.map(m => {
+        const qtyVal = Number(m.quantity) || 1;
+        const priceVal = Number(m.unit_cost) || 0;
+        return {
+          id: m.id,
+          item_name: m.material_name,
+          quantity: qtyVal,
+          quantity_input: String(qtyVal),
+          unit_price: priceVal,
+          price_input: priceVal > 0 ? String(priceVal) : '',
+          tax_percent: 18,
+          tax_percent_input: '18',
+          hsn_code: m.product?.hsn_sac || null,
+          serial_number: m.serial_number || null,
+          selected_serial_numbers: m.serial_number ? [m.serial_number] : [],
+          product_id: m.product_id || null,
+          is_labour: false,
+        };
+      });
 
       const serviceCharge = Number(job?.job_type_ref?.customer_charge_amount) || 0;
       const serviceTitle = job?.job_type_ref?.title || 'Service / Labour Charge';
@@ -97,8 +115,11 @@ export function JobBillingCard({
           id: 'admin-service-line',
           item_name: serviceTitle,
           quantity: 1,
+          quantity_input: '1',
           unit_price: serviceCharge,
+          price_input: serviceCharge > 0 ? String(serviceCharge) : '',
           tax_percent: 18,
+          tax_percent_input: '18',
           is_labour: true,
         });
       }
@@ -115,9 +136,9 @@ export function JobBillingCard({
   const handleGrandTotalChange = (newGrandTotal: number, isBlur = false) => {
     const lineItems: LineItem[] = lines.map(l => ({
       id: l.id,
-      qty: Number(l.quantity) || 1,
-      rate: Number(l.unit_price) || 0,
-      taxPct: Number(l.tax_percent) || 18,
+      qty: Math.max(1, parseNumericDraft(l.quantity_input ?? l.quantity, 1)),
+      rate: parseNumericDraft(l.price_input ?? l.unit_price, 0),
+      taxPct: resolveTaxPercent(l.tax_percent_input ?? l.tax_percent, 18),
     }));
 
     const result = reverseCalcBillFromGrandTotal(lineItems, newGrandTotal, 'intra_state');
@@ -129,6 +150,7 @@ export function JobBillingCard({
         return {
           ...l,
           unit_price: scaled.rate,
+          price_input: String(scaled.rate),
           line_total_input: isBlur ? scaled.lineTotal.toFixed(2) : (l.line_total_input || scaled.lineTotal.toFixed(2)),
           is_rate_auto_derived: true,
         };
@@ -146,12 +168,18 @@ export function JobBillingCard({
     }
     const targetTotal = Math.max(0, parsed);
     const res = reverseCalcLineFromTotal(
-      { id, qty: Number(targetLine.quantity) || 1, rate: Number(targetLine.unit_price) || 0, taxPct: Number(targetLine.tax_percent) || 18 },
+      {
+        id,
+        qty: Math.max(1, parseNumericDraft(targetLine.quantity_input ?? targetLine.quantity, 1)),
+        rate: parseNumericDraft(targetLine.price_input ?? targetLine.unit_price, 0),
+        taxPct: resolveTaxPercent(targetLine.tax_percent_input ?? targetLine.tax_percent, 18),
+      },
       targetTotal
     );
     updateLine(id, {
       line_total_input: valStr,
       unit_price: res.rate,
+      price_input: String(res.rate),
       is_rate_auto_derived: true,
     });
   };
@@ -162,11 +190,17 @@ export function JobBillingCard({
     const parsed = parseFloat(targetLine.line_total_input);
     if (!isNaN(parsed) && parsed >= 0) {
       const res = reverseCalcLineFromTotal(
-        { id, qty: Number(targetLine.quantity) || 1, rate: Number(targetLine.unit_price) || 0, taxPct: Number(targetLine.tax_percent) || 18 },
+        {
+          id,
+          qty: Math.max(1, parseNumericDraft(targetLine.quantity_input ?? targetLine.quantity, 1)),
+          rate: parseNumericDraft(targetLine.price_input ?? targetLine.unit_price, 0),
+          taxPct: resolveTaxPercent(targetLine.tax_percent_input ?? targetLine.tax_percent, 18),
+        },
         parsed
       );
       updateLine(id, {
         unit_price: res.rate,
+        price_input: String(res.rate),
         line_total_input: res.lineTotal.toFixed(2),
         is_rate_auto_derived: true,
       });
@@ -179,16 +213,33 @@ export function JobBillingCard({
   const grandTotalPreview = billingTotals.grandTotal;
 
   const executeSaveBilling = async (isRevision = false) => {
+    for (const line of lines) {
+      const qtyDraft = line.quantity_input ?? String(line.quantity);
+      const qtyVal = parseNumericDraft(qtyDraft, 0);
+      if (qtyDraft.trim() === '' || qtyVal <= 0) {
+        showToast(`Quantity for "${line.item_name || 'line item'}" must be greater than 0.`, 'error');
+        return;
+      }
+      const priceDraft = line.price_input ?? String(line.unit_price);
+      const priceVal = parseNumericDraft(priceDraft, -1);
+      if (priceDraft.trim() === '' || priceVal < 0) {
+        showToast(`Price for "${line.item_name || 'line item'}" is required and cannot be negative.`, 'error');
+        return;
+      }
+    }
+
     onSetBillingSaving(true);
     try {
       const itemsToBill = lines.map(line => ({
         product_id: line.product_id || null,
         item_name: line.item_name,
-        quantity: Number(line.quantity) || 1,
-        unit_price: Number(line.unit_price) || 0,
-        selling_rate: Number(line.unit_price) || 0,
-        selling_amount: (Number(line.quantity) || 1) * (Number(line.unit_price) || 0),
-        tax_percent: Number(line.tax_percent) || 18,
+        quantity: parseNumericDraft(line.quantity_input ?? line.quantity, 1),
+        unit_price: parseNumericDraft(line.price_input ?? line.unit_price, 0),
+        selling_rate: parseNumericDraft(line.price_input ?? line.unit_price, 0),
+        selling_amount:
+          parseNumericDraft(line.quantity_input ?? line.quantity, 1) *
+          parseNumericDraft(line.price_input ?? line.unit_price, 0),
+        tax_percent: resolveTaxPercent(line.tax_percent_input ?? line.tax_percent, 18),
         hsn_code: line.hsn_code || null,
         serial_number: line.serial_number || null,
       }));
@@ -474,9 +525,9 @@ export function JobBillingCard({
 
             <div className="space-y-2">
               {lines.map((line) => {
-                const qty = Number(line.quantity) || 1;
-                const price = Number(line.unit_price) || 0;
-                const taxRate = Number(line.tax_percent) || 18;
+                const qty = parseNumericDraft(line.quantity_input ?? line.quantity, 0);
+                const price = parseNumericDraft(line.price_input ?? line.unit_price, 0);
+                const taxRate = resolveTaxPercent(line.tax_percent_input ?? line.tax_percent, 18);
                 const lineSubtotal = qty * price;
                 const lineTax = lineSubtotal * (taxRate / 100);
                 const lineTotal = lineSubtotal + lineTax;
@@ -541,11 +592,24 @@ export function JobBillingCard({
                           Qty
                         </label>
                         <Input
-                          type="number"
-                          min="1"
+                          type="text"
+                          inputMode="decimal"
+                          placeholder="1"
                           disabled={line.is_labour}
-                          value={String(qty)}
-                          onChange={e => updateLine(line.id, { quantity: parseFloat(e.target.value) || 1, line_total_input: undefined, is_rate_auto_derived: false })}
+                          value={line.quantity_input ?? String(line.quantity)}
+                          onChange={e => {
+                            const draft = sanitizeNumericDraft(e.target.value);
+                            const nextQty = draft === '' ? 0 : parseNumericDraft(draft, 0);
+                            updateLine(line.id, { quantity: nextQty, quantity_input: draft, line_total_input: undefined, is_rate_auto_derived: false });
+                          }}
+                          onBlur={() => {
+                            const raw = line.quantity_input ?? String(line.quantity);
+                            const normalized = normalizeNumericBlur(raw, { min: 1, fallback: 1, keepEmptyOnBlur: true });
+                            updateLine(line.id, {
+                              quantity: normalized.text === '' ? 0 : normalized.value,
+                              quantity_input: normalized.text,
+                            });
+                          }}
                           className="h-7 text-xs text-center"
                         />
                       </div>
@@ -559,11 +623,27 @@ export function JobBillingCard({
                           )}
                         </div>
                         <Input
-                          type="number"
-                          min="0"
-                          step="0.01"
-                          value={String(price)}
-                          onChange={e => updateLine(line.id, { unit_price: parseFloat(e.target.value) || 0, line_total_input: undefined, is_rate_auto_derived: false })}
+                          type="text"
+                          inputMode="decimal"
+                          placeholder="0.00"
+                          value={line.price_input ?? String(line.unit_price)}
+                          onChange={e => {
+                            const draft = sanitizeNumericDraft(e.target.value);
+                            updateLine(line.id, {
+                              unit_price: parseNumericDraft(draft, 0),
+                              price_input: draft,
+                              line_total_input: undefined,
+                              is_rate_auto_derived: false,
+                            });
+                          }}
+                          onBlur={() => {
+                            const raw = line.price_input ?? String(line.unit_price);
+                            const normalized = normalizeNumericBlur(raw, { min: 0, fallback: 0, keepEmptyOnBlur: true });
+                            updateLine(line.id, {
+                              unit_price: normalized.value,
+                              price_input: normalized.text,
+                            });
+                          }}
                           className="h-7 text-xs text-right"
                         />
                       </div>
@@ -572,11 +652,27 @@ export function JobBillingCard({
                           Tax (%)
                         </label>
                         <Input
-                          type="number"
-                          min="0"
-                          max="100"
-                          value={String(taxRate)}
-                          onChange={e => updateLine(line.id, { tax_percent: parseFloat(e.target.value) || 0, line_total_input: undefined, is_rate_auto_derived: false })}
+                          type="text"
+                          inputMode="decimal"
+                          placeholder="18"
+                          value={line.tax_percent_input ?? String(taxRate)}
+                          onChange={e => {
+                            const draft = sanitizeNumericDraft(e.target.value);
+                            updateLine(line.id, {
+                              tax_percent: resolveTaxPercent(draft, 18),
+                              tax_percent_input: draft,
+                              line_total_input: undefined,
+                              is_rate_auto_derived: false,
+                            });
+                          }}
+                          onBlur={() => {
+                            const raw = line.tax_percent_input ?? String(line.tax_percent);
+                            const normalized = normalizeNumericBlur(raw, { min: 0, max: 100, fallback: 18, keepEmptyOnBlur: true });
+                            updateLine(line.id, {
+                              tax_percent: normalized.text === '' ? 18 : normalized.value,
+                              tax_percent_input: normalized.text,
+                            });
+                          }}
                           className="h-7 text-xs text-right"
                         />
                       </div>

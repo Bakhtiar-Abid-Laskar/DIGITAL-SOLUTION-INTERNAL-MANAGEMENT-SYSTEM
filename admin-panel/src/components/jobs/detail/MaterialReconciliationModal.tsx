@@ -9,7 +9,7 @@ import { Textarea } from '@/components/common/Textarea';
 import { Badge } from '@/components/common/Badge';
 import { useToast } from '@/components/common/ToastProvider';
 import { supabase } from '@/lib/supabase';
-import { formatCurrency } from '@repairshop/shared';
+import { formatCurrency, normalizeNumericBlur, parseNumericDraft, sanitizeNumericDraft } from '@repairshop/shared';
 import { Package, CheckCircle2, ArrowRight } from 'lucide-react';
 
 interface MaterialReconciliationModalProps {
@@ -31,36 +31,51 @@ export function MaterialReconciliationModal({
   const [submitting, setSubmitting] = useState(false);
   const [workNotes, setWorkNotes] = useState(job.work_notes || '');
   const [usageMap, setUsageMap] = useState<Record<string, number>>({});
+  const [usageInputMap, setUsageInputMap] = useState<Record<string, string>>({});
 
   // Initialize usage map with added quantities
   useEffect(() => {
     if (isOpen) {
       const initial: Record<string, number> = {};
+      const initialInputs: Record<string, string> = {};
       materials.forEach((m) => {
         const added = Number(m.added_qty ?? m.qty_taken ?? m.quantity ?? 1);
-        initial[m.id] = Number(m.used_qty ?? added);
+        const initialVal = Number(m.used_qty ?? added);
+        initial[m.id] = initialVal;
+        initialInputs[m.id] = String(initialVal);
       });
       setUsageMap(initial);
+      setUsageInputMap(initialInputs);
       setWorkNotes(job.work_notes || '');
     }
   }, [isOpen, materials, job]);
 
   const handleQtyChange = (matId: string, maxQty: number, valueStr: string) => {
-    const parsed = parseFloat(valueStr);
-    if (isNaN(parsed)) {
+    const draft = sanitizeNumericDraft(valueStr);
+    setUsageInputMap((prev) => ({ ...prev, [matId]: draft }));
+    if (draft === '') {
       setUsageMap((prev) => ({ ...prev, [matId]: 0 }));
       return;
     }
+    const parsed = parseNumericDraft(draft, 0);
     const clamped = Math.max(0, Math.min(maxQty, parsed));
     setUsageMap((prev) => ({ ...prev, [matId]: clamped }));
+  };
+
+  const handleQtyBlur = (matId: string, maxQty: number) => {
+    const raw = usageInputMap[matId] ?? String(usageMap[matId] ?? 0);
+    const normalized = normalizeNumericBlur(raw, { min: 0, max: maxQty, fallback: 0, keepEmptyOnBlur: true });
+    setUsageInputMap((prev) => ({ ...prev, [matId]: normalized.text }));
+    setUsageMap((prev) => ({ ...prev, [matId]: normalized.value }));
   };
 
   const handleSubmit = async () => {
     // Validate
     for (const m of materials) {
       const added = Number(m.added_qty ?? m.qty_taken ?? m.quantity ?? 1);
-      const used = usageMap[m.id] ?? 0;
-      if (used < 0 || used > added) {
+      const rawDraft = usageInputMap[m.id] ?? String(usageMap[m.id] ?? added);
+      const used = parseNumericDraft(rawDraft, -1);
+      if (rawDraft.trim() === '' || used < 0 || used > added) {
         showToast(`Invalid quantity for ${m.material_name}. Must be between 0 and ${added}.`, 'error');
         return;
       }
@@ -180,12 +195,12 @@ export function MaterialReconciliationModal({
                       </label>
                       <div className="flex items-center gap-2">
                         <Input
-                          type="number"
-                          min="0"
-                          max={added.toString()}
-                          step="1"
-                          value={used.toString()}
+                          type="text"
+                          inputMode="decimal"
+                          placeholder="0"
+                          value={usageInputMap[m.id] ?? used.toString()}
                           onChange={(e) => handleQtyChange(m.id, added, e.target.value)}
+                          onBlur={() => handleQtyBlur(m.id, added)}
                           className="w-20 h-9 text-center font-bold text-sm"
                         />
                         <span className="text-xs text-admin-text-muted font-medium">/ {added}</span>

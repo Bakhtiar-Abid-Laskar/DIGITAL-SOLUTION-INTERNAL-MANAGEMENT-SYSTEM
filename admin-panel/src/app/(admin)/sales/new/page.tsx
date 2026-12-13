@@ -10,7 +10,7 @@ import { Select } from "@/components/common/Select";
 import { Button } from "@/components/common/Button";
 import { Textarea } from "@/components/common/Textarea";
 import { useToast } from "@/components/common/ToastProvider";
-import { formatCurrency, formatInvoiceCode, Customer, reverseCalcBillFromGrandTotal, roundMoney, LineItem } from "@repairshop/shared";
+import { formatCurrency, formatInvoiceCode, Customer, reverseCalcBillFromGrandTotal, roundMoney, LineItem, parseNumericDraft, resolveTaxPercent } from "@repairshop/shared";
 import { openInvoicePrint } from '@/lib/invoiceClient';
 import { CustomerTypeahead } from "@/components/customers/CustomerTypeahead";
 import { PrintProgressModal, PrintProgressState } from "@/components/common/PrintProgressModal";
@@ -70,6 +70,7 @@ const emptyItem: InvoiceLineForm = {
   product_id: null,
   item_name: "",
   quantity: 1,
+  quantity_input: "1",
   rate_input: "",
   amount_input: "",
   line_total_input: undefined,
@@ -78,6 +79,7 @@ const emptyItem: InvoiceLineForm = {
   selected_serial_numbers: [],
   hsn_code: "",
   tax_percent: 18,
+  tax_percent_input: "18",
   tax_mode: "exclusive",
   is_rate_auto_derived: false,
 };
@@ -117,9 +119,9 @@ export default function CreateSalePage() {
   const handleGrandTotalChange = (newGrandTotal: number, isBlur = false) => {
     const lineItems: LineItem[] = items.map((it, idx) => ({
       id: String(idx),
-      qty: Number(it.quantity) || 1,
-      rate: Number(it.rate_input) || 0,
-      taxPct: Number(it.tax_percent) || 18,
+      qty: Math.max(1, parseNumericDraft(it.quantity_input ?? it.quantity, 1)),
+      rate: parseNumericDraft(it.rate_input, 0),
+      taxPct: resolveTaxPercent(it.tax_percent_input ?? it.tax_percent, 18),
     }));
 
     const result = reverseCalcBillFromGrandTotal(lineItems, newGrandTotal, form.tax_regime);
@@ -245,12 +247,12 @@ export default function CreateSalePage() {
           .map(i => ({
             product_id: i.product_id || null,
             item_name: i.item_name?.trim() || null,
-            quantity: Math.max(1, Number(i.quantity) || 1),
-            selling_rate: i.rate_input ? Number(i.rate_input) : null,
-            selling_amount: i.amount_input ? Number(i.amount_input) : null,
+            quantity: Math.max(1, parseNumericDraft(i.quantity_input ?? i.quantity, 1)),
+            selling_rate: i.rate_input.trim() !== '' ? parseNumericDraft(i.rate_input, 0) : null,
+            selling_amount: i.amount_input.trim() !== '' ? parseNumericDraft(i.amount_input, 0) : null,
             serial_number: i.serial_number || null,
             hsn_code: i.hsn_code || null,
-            tax_percent: Number(i.tax_percent) || 18,
+            tax_percent: resolveTaxPercent(i.tax_percent_input ?? i.tax_percent, 18),
             tax_mode: i.tax_mode || 'exclusive'
           }));
 
@@ -335,8 +337,14 @@ export default function CreateSalePage() {
 
     items.forEach((item, index) => {
       if (!item.item_name?.trim() && !item.product_id) newErrors[`item_${index}`] = "Name required";
-      if (Number(item.quantity) <= 0) newErrors[`qty_${index}`] = "> 0";
-      if (!item.rate_input && !item.amount_input) newErrors[`rate_${index}`] = "Rate required";
+      const parsedQty = parseNumericDraft(item.quantity_input ?? item.quantity, 0);
+      if ((item.quantity_input !== undefined && item.quantity_input.trim() === "") || parsedQty <= 0) {
+        newErrors[`qty_${index}`] = "> 0";
+      }
+      const rateEmpty = item.rate_input.trim() === "" && item.amount_input.trim() === "";
+      if (rateEmpty || parseNumericDraft(item.rate_input, 0) < 0) {
+        newErrors[`rate_${index}`] = "Rate required";
+      }
     });
 
     setErrors(newErrors);
@@ -363,7 +371,8 @@ export default function CreateSalePage() {
       item_name: productName,
       hsn_code: inv?.hsn_sac || "",
       tax_percent: defaultTax,
-      rate_input: rate ? String(rate) : "",
+      tax_percent_input: String(defaultTax),
+      rate_input: rate > 0 ? String(rate) : "",
       amount_input: rate ? String(rate * qty) : "",
       line_total_input: undefined,
       is_rate_auto_derived: false,
@@ -383,12 +392,12 @@ export default function CreateSalePage() {
         .map(i => ({
           product_id: i.product_id || null,
           item_name: i.item_name || null,
-          quantity: Number(i.quantity) || 0,
-          selling_rate: i.rate_input ? Number(i.rate_input) : null,
-          selling_amount: i.amount_input ? Number(i.amount_input) : null,
+          quantity: parseNumericDraft(i.quantity_input ?? i.quantity, 0),
+          selling_rate: i.rate_input.trim() !== '' ? parseNumericDraft(i.rate_input, 0) : null,
+          selling_amount: i.amount_input.trim() !== '' ? parseNumericDraft(i.amount_input, 0) : null,
           serial_number: i.serial_number || null,
           hsn_code: i.hsn_code || null,
-          tax_percent: Number(i.tax_percent) || 18,
+          tax_percent: resolveTaxPercent(i.tax_percent_input ?? i.tax_percent, 18),
           tax_mode: i.tax_mode || 'exclusive'
         }));
 

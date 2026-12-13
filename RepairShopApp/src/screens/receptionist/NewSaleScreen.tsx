@@ -20,6 +20,8 @@ import {
   calculateBillingTotals,
   reverseCalcBillFromGrandTotal,
   LineItem,
+  parseNumericDraft,
+  resolveTaxPercent,
 } from '@repairshop/shared';
 import { openWhatsAppChat } from '../../utils/openWhatsAppChat';
 import { AppPressable } from '../../components/common/AppPressable';
@@ -37,13 +39,16 @@ type SaleItem = {
   clientId?: string;
   item_name: string;
   quantity: number;
+  quantity_input?: string;
   unit_price: number;
+  unit_price_input?: string;
   product_id: string | null;
   serial_number?: string;
   selected_serial_ids?: string[];
   selected_serial_numbers?: string[];
   hsn_code?: string | null;
   tax_percent?: number;
+  tax_percent_input?: string;
 };
 
 type InventorySuggestion = {
@@ -72,10 +77,13 @@ const emptyItem = (): SaleItem => ({
   product_id: null,
   item_name: '',
   quantity: 1,
+  quantity_input: '1',
   unit_price: 0,
+  unit_price_input: '',
   serial_number: '',
   hsn_code: null,
   tax_percent: 18,
+  tax_percent_input: '18',
 });
 
 export default function NewSaleScreen() {
@@ -114,9 +122,12 @@ export default function NewSaleScreen() {
     return items.map((it, idx) => ({
       id: it.clientId || String(idx),
       item_name: it.item_name || 'Item',
-      quantity: Number(it.quantity) || 1,
-      unit_price: Number(it.unit_price) || 0,
-      tax_percent: it.tax_percent !== undefined ? Number(it.tax_percent) : 18,
+      quantity: parseNumericDraft(it.quantity_input ?? it.quantity, 0),
+      quantity_input: it.quantity_input ?? String(it.quantity),
+      unit_price: parseNumericDraft(it.unit_price_input ?? it.unit_price, 0),
+      price_input: it.unit_price_input ?? (it.unit_price > 0 ? String(it.unit_price) : ''),
+      tax_percent: resolveTaxPercent(it.tax_percent_input ?? it.tax_percent, 18),
+      tax_percent_input: it.tax_percent_input ?? String(resolveTaxPercent(it.tax_percent, 18)),
       hsn_code: it.hsn_code || null,
       serial_number: it.serial_number || null,
       selected_serial_ids: it.selected_serial_ids || [],
@@ -186,8 +197,11 @@ export default function NewSaleScreen() {
         return {
           ...it,
           ...(updates.unit_price !== undefined ? { unit_price: updates.unit_price } : {}),
+          ...(updates.price_input !== undefined ? { unit_price_input: updates.price_input } : {}),
           ...(updates.tax_percent !== undefined ? { tax_percent: updates.tax_percent } : {}),
+          ...(updates.tax_percent_input !== undefined ? { tax_percent_input: updates.tax_percent_input } : {}),
           ...(updates.quantity !== undefined ? { quantity: updates.quantity } : {}),
+          ...(updates.quantity_input !== undefined ? { quantity_input: updates.quantity_input } : {}),
           ...(updates.serial_number !== undefined ? { serial_number: updates.serial_number || '' } : {}),
           ...(updates.selected_serial_ids !== undefined ? { selected_serial_ids: updates.selected_serial_ids } : {}),
           ...(updates.selected_serial_numbers !== undefined ? { selected_serial_numbers: updates.selected_serial_numbers } : {}),
@@ -200,9 +214,9 @@ export default function NewSaleScreen() {
   const handleUpdateGrandTotal = (newGrandTotal: number) => {
     const lineItems: LineItem[] = itemizedLines.map(l => ({
       id: l.id,
-      qty: Number(l.quantity) || 1,
-      rate: Number(l.unit_price) || 0,
-      taxPct: Number(l.tax_percent) || 18,
+      qty: Math.max(1, parseNumericDraft(l.quantity_input ?? l.quantity, 1)),
+      rate: parseNumericDraft(l.price_input ?? l.unit_price, 0),
+      taxPct: resolveTaxPercent(l.tax_percent_input ?? l.tax_percent, 18),
     }));
 
     const result = reverseCalcBillFromGrandTotal(lineItems, newGrandTotal, 'intra_state');
@@ -214,18 +228,22 @@ export default function NewSaleScreen() {
         return {
           ...it,
           unit_price: scaled.rate,
+          unit_price_input: String(scaled.rate),
         };
       })
     );
   };
 
   const selectInventoryItem = (index: number, suggestion: InventorySuggestion) => {
+    const rate = Number(suggestion.selling_rate || 0);
     updateItem(index, {
       product_id: suggestion.product_id,
       item_name: suggestion.item_name,
-      unit_price: Number(suggestion.selling_rate || 0),
+      unit_price: rate,
+      unit_price_input: rate > 0 ? String(rate) : '',
       hsn_code: suggestion.hsn_sac || null,
       tax_percent: 18,
+      tax_percent_input: '18',
     });
     setInventorySuggestions([]);
     setActiveItemIndex(null);
@@ -244,8 +262,12 @@ export default function NewSaleScreen() {
     
     items.forEach((item, index) => {
       if (!item.item_name.trim()) newErrors[`item_name_${index}`] = 'Item name is required';
-      if (Number(item.quantity) <= 0) newErrors[`quantity_${index}`] = 'Quantity must be > 0';
-      if (Number(item.unit_price) < 0) newErrors[`unit_price_${index}`] = 'Price cannot be negative';
+      const qtyDraft = item.quantity_input ?? String(item.quantity);
+      const qtyVal = parseNumericDraft(qtyDraft, 0);
+      if (qtyDraft.trim() === '' || qtyVal <= 0) newErrors[`quantity_${index}`] = 'Quantity must be > 0';
+      const priceDraft = item.unit_price_input ?? String(item.unit_price);
+      const priceVal = parseNumericDraft(priceDraft, -1);
+      if (priceDraft.trim() === '' || priceVal < 0) newErrors[`unit_price_${index}`] = 'Price must be >= 0';
     });
 
     if (items.length === 0 || items.every(i => !i.item_name.trim())) {
@@ -350,11 +372,11 @@ export default function NewSaleScreen() {
         .map(item => ({
           product_id: item.product_id || null,
           item_name: item.item_name.trim(),
-          quantity: Number(item.quantity) || 1,
-          selling_rate: Number(item.unit_price) || 0,
+          quantity: Math.max(1, parseNumericDraft(item.quantity_input ?? item.quantity, 1)),
+          selling_rate: parseNumericDraft(item.unit_price_input ?? item.unit_price, 0),
           serial_number: item.serial_number || null,
           hsn_code: item.hsn_code || null,
-          tax_percent: item.tax_percent !== undefined ? Number(item.tax_percent) : 18,
+          tax_percent: resolveTaxPercent(item.tax_percent_input ?? item.tax_percent, 18),
         }));
 
       const enteredAmountPaid = form.amount_paid && form.amount_paid.trim() !== ''

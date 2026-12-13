@@ -23,3 +23,4 @@ export * from './src/customerContact';
 export * from './src/jobFilters';
 export * from './src/technicianWorkload';
 export * from './src/attendanceMonth';
+export * from './src/numericInput';
