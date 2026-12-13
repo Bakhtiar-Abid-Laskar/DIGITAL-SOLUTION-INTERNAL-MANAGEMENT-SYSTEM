@@ -21,7 +21,7 @@ export const MANUAL_EXPENDITURE_TYPES: Array<{ value: PaymentType; label: string
 interface Props {
   isOpen: boolean;
   onClose: () => void;
-  currentAdminId: string;
+  currentAdminId: string | null;
   initialPayment?: Payment | null;
   onSuccess: (savedMonth: string) => void;
 }
@@ -151,7 +151,7 @@ export default function ExpenditureForm({
         const { error } = await supabase.from('payments').insert({
           ...payload,
           user_id: null,
-          created_by: currentAdminId,
+          created_by: currentAdminId || null,
         });
 
         if (error) throw new Error(error.message);

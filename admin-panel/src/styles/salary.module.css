@@ -140,7 +140,7 @@
   padding: 10px 20px;
   min-height: 40px;
   background: var(--color-admin-accent);
-  color: var(--color-admin-text-inverse);
+  color: var(--color-admin-text-inverse, #FFFFFF);
   border: none;
   border-radius: var(--radius-sm);
   font-size: 14px;

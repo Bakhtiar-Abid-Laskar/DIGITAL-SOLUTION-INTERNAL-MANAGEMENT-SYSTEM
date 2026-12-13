@@ -23,6 +23,7 @@
   --color-admin-text-secondary: #475569;
   --color-admin-text-muted: #64748B;
   --color-admin-text-muted-subtle: #556274;
+  --color-admin-text-inverse: #FFFFFF;
 
   /* ── Borders (Controls >=3:1 on light surfaces, dividers subtle) ───── */
   --color-admin-border: #CBD5E1;

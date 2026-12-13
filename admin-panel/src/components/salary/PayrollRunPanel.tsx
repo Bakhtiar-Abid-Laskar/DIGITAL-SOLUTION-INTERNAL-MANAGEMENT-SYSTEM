@@ -198,7 +198,7 @@ export default function PayrollRunPanel({ staff }: Props) {
 
         <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
           {/* Month picker */}
-          <div style={{ minWidth: 205 }}>
+          <div style={{ minWidth: 235 }}>
             <input
               id="payroll-month-picker"
               className={styles.input}

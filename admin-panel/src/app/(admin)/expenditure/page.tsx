@@ -35,7 +35,7 @@ const EXPENDITURE_TYPES: Array<{ value: PaymentType | 'all'; label: string }> = 
 ];
 
 export default function ExpenditurePage() {
-  const { role, profile, isLoading } = useAuth();
+  const { role, profile, sessionUser, isLoading } = useAuth();
   const [payments, setPayments] = useState<Payment[]>([]);
   const [loading, setLoading] = useState(false);
   const [month, setMonth] = useState(getCurrentMonth);
@@ -167,20 +167,18 @@ export default function ExpenditurePage() {
         description="Record and monitor all business expenses for the selected month."
         actions={
           <div className="flex flex-wrap items-center gap-2">
-            {profile && (
-              <Button
-                type="button"
-                onClick={() => {
-                  setEditingPayment(null);
-                  setIsModalOpen(true);
-                }}
-                variant="primary"
-                size="sm"
-                leftIcon={<Plus size={14} />}
-              >
-                Add Expenditure
-              </Button>
-            )}
+            <Button
+              type="button"
+              onClick={() => {
+                setEditingPayment(null);
+                setIsModalOpen(true);
+              }}
+              variant="primary"
+              size="sm"
+              leftIcon={<Plus size={14} />}
+            >
+              Add Expenditure
+            </Button>
             <Button type="button" onClick={handleExportXLSX} isLoading={exporting} variant="outline" size="sm" leftIcon={<Download size={14} />}>
               Export XLSX
             </Button>
@@ -190,7 +188,7 @@ export default function ExpenditurePage() {
 
       <ExpenditureSummaryCards payments={payments} />
 
-      {profile && isModalOpen && (
+      {isModalOpen && (
         <ExpenditureForm
           key={editingPayment?.id ?? 'new'}
           isOpen={isModalOpen}
@@ -198,7 +196,7 @@ export default function ExpenditurePage() {
             setIsModalOpen(false);
             setEditingPayment(null);
           }}
-          currentAdminId={profile.id}
+          currentAdminId={profile?.id ?? sessionUser?.id ?? null}
           initialPayment={editingPayment}
           onSuccess={(savedMonth) => {
             if (savedMonth && savedMonth !== month) {
