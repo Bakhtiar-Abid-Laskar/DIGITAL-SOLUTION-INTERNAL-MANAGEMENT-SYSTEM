@@ -147,11 +147,6 @@ Deno.serve(async (req: Request) => {
       payments = pData || [];
     }
 
-    // 3b. Fetch derived customer wallet balance from source of truth
-    const { data: walletData, error: walletError } = await supabase
-      .rpc('get_customer_wallet_balance', { p_customer_id: customerId });
-    if (walletError) throw walletError;
-
     // 4. Calculate financial summary totals
     let totalInvoiced = 0;
     let totalPaid = 0;
@@ -169,7 +164,6 @@ Deno.serve(async (req: Request) => {
     });
 
     const pendingBalance = Math.max(0, totalInvoiced - totalPaid);
-    const walletBalance = Number(walletData ?? 0);
 
     // -------------------------------------------------------------
     // Build ExcelJS Workbook
@@ -346,16 +340,14 @@ Deno.serve(async (req: Request) => {
     ws.getRow(9).height = 24;
 
     // Row 10: Financial Stat Card Labels
-    ws.mergeCells('A10:B10');
-    ws.getCell('A10').value = 'Wallet Advance Balance';
-    ws.mergeCells('C10:D10');
-    ws.getCell('C10').value = 'Total Invoiced';
-    ws.mergeCells('E10:G10');
-    ws.getCell('E10').value = 'Total Collected';
+    ws.mergeCells('A10:C10');
+    ws.getCell('A10').value = 'Total Invoiced';
+    ws.mergeCells('D10:G10');
+    ws.getCell('D10').value = 'Total Collected';
     ws.mergeCells('H10:J10');
     ws.getCell('H10').value = 'Total Outstanding Due';
 
-    ['A10', 'C10', 'E10', 'H10'].forEach((pos) => {
+    ['A10', 'D10', 'H10'].forEach((pos) => {
       const c = ws.getCell(pos);
       c.font = { name: 'Arial', size: 9, bold: true, color: { argb: 'FF475569' } };
       c.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFEBF2FA' } };
@@ -364,22 +356,15 @@ Deno.serve(async (req: Request) => {
     ws.getRow(10).height = 20;
 
     // Row 11: Financial Stat Card Values
-    ws.mergeCells('A11:B11');
-    const cWallet = ws.getCell('A11');
-    cWallet.value = walletBalance;
-    cWallet.numFmt = '"₹"#,##0.00';
-    cWallet.font = { name: 'Arial', size: 12, bold: true, color: { argb: 'FF0284C7' } };
-    cWallet.alignment = { vertical: 'middle', horizontal: 'center' };
-
-    ws.mergeCells('C11:D11');
-    const cInvoiced = ws.getCell('C11');
+    ws.mergeCells('A11:C11');
+    const cInvoiced = ws.getCell('A11');
     cInvoiced.value = totalInvoiced;
     cInvoiced.numFmt = '"₹"#,##0.00';
     cInvoiced.font = { name: 'Arial', size: 12, bold: true, color: { argb: 'FF0F172A' } };
     cInvoiced.alignment = { vertical: 'middle', horizontal: 'center' };
 
-    ws.mergeCells('E11:G11');
-    const cPaid = ws.getCell('E11');
+    ws.mergeCells('D11:G11');
+    const cPaid = ws.getCell('D11');
     cPaid.value = totalPaid;
     cPaid.numFmt = '"₹"#,##0.00';
     cPaid.font = { name: 'Arial', size: 12, bold: true, color: { argb: 'FF059669' } };
@@ -401,9 +386,8 @@ Deno.serve(async (req: Request) => {
 
     ws.getRow(11).height = 28;
 
-    applyBoxBorder(10, 1, 11, 2);
-    applyBoxBorder(10, 3, 11, 4);
-    applyBoxBorder(10, 5, 11, 7);
+    applyBoxBorder(10, 1, 11, 3);
+    applyBoxBorder(10, 4, 11, 7);
     applyBoxBorder(10, 8, 11, 10);
     ws.getRow(12).height = 12;
 

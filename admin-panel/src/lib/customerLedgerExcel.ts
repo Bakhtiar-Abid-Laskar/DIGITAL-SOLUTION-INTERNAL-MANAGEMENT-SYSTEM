@@ -12,7 +12,6 @@ export interface CustomerLedgerExportData {
     totalInvoiced: number;
     totalPaid: number;
     pendingBalance: number;
-    walletBalance: number;
   };
   groupedLedger: Array<{
     invoiceId?: string;
@@ -228,16 +227,14 @@ export async function buildCustomerLedgerWorkbook(data: CustomerLedgerExportData
   ws.getRow(9).height = 24;
 
   // Row 10: Financial Stat Card Labels
-  ws.mergeCells('A10:B10');
-  ws.getCell('A10').value = 'Wallet Advance Balance';
-  ws.mergeCells('C10:D10');
-  ws.getCell('C10').value = 'Total Invoiced';
-  ws.mergeCells('E10:G10');
-  ws.getCell('E10').value = 'Total Collected';
+  ws.mergeCells('A10:C10');
+  ws.getCell('A10').value = 'Total Invoiced';
+  ws.mergeCells('D10:G10');
+  ws.getCell('D10').value = 'Total Collected';
   ws.mergeCells('H10:J10');
   ws.getCell('H10').value = 'Total Outstanding Due';
 
-  ['A10', 'C10', 'E10', 'H10'].forEach((pos) => {
+  ['A10', 'D10', 'H10'].forEach((pos) => {
     const c = ws.getCell(pos);
     c.font = { name: 'Arial', size: 9, bold: true, color: { argb: 'FF475569' } };
     c.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFEBF2FA' } };
@@ -248,22 +245,15 @@ export async function buildCustomerLedgerWorkbook(data: CustomerLedgerExportData
   // Row 11: Financial Stat Card Values
   const pendingBal = Number(data.summary.pendingBalance || 0);
 
-  ws.mergeCells('A11:B11');
-  const cWallet = ws.getCell('A11');
-  cWallet.value = Number(data.summary.walletBalance || 0);
-  cWallet.numFmt = '"₹"#,##0.00';
-  cWallet.font = { name: 'Arial', size: 12, bold: true, color: { argb: 'FF0284C7' } };
-  cWallet.alignment = { vertical: 'middle', horizontal: 'center' };
-
-  ws.mergeCells('C11:D11');
-  const cInvoiced = ws.getCell('C11');
+  ws.mergeCells('A11:C11');
+  const cInvoiced = ws.getCell('A11');
   cInvoiced.value = Number(data.summary.totalInvoiced || 0);
   cInvoiced.numFmt = '"₹"#,##0.00';
   cInvoiced.font = { name: 'Arial', size: 12, bold: true, color: { argb: 'FF0F172A' } };
   cInvoiced.alignment = { vertical: 'middle', horizontal: 'center' };
 
-  ws.mergeCells('E11:G11');
-  const cPaid = ws.getCell('E11');
+  ws.mergeCells('D11:G11');
+  const cPaid = ws.getCell('D11');
   cPaid.value = Number(data.summary.totalPaid || 0);
   cPaid.numFmt = '"₹"#,##0.00';
   cPaid.font = { name: 'Arial', size: 12, bold: true, color: { argb: 'FF059669' } };
@@ -286,9 +276,8 @@ export async function buildCustomerLedgerWorkbook(data: CustomerLedgerExportData
   ws.getRow(11).height = 28;
 
   // Apply card border boxes for Financial Summary
-  applyBoxBorder(ws, 10, 1, 11, 2);
-  applyBoxBorder(ws, 10, 3, 11, 4);
-  applyBoxBorder(ws, 10, 5, 11, 7);
+  applyBoxBorder(ws, 10, 1, 11, 3);
+  applyBoxBorder(ws, 10, 4, 11, 7);
   applyBoxBorder(ws, 10, 8, 11, 10);
 
   // Row 12: Spacing

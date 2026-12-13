@@ -1,25 +1,17 @@
 "use client";
 
 import React, { useEffect, useState, useMemo, useCallback } from 'react';
-import { 
-  Wallet, 
-  ArrowDownLeft, 
-  RefreshCw, 
-  Plus, 
-  FileText, 
-  AlertCircle, 
-  History,
+import {
+  ArrowDownLeft,
+  RefreshCw,
+  FileText,
+  AlertCircle,
   FileSpreadsheet
 } from 'lucide-react';
 import { supabase } from '@/lib/supabase';
 import { Customer, formatCurrency, formatInvoiceCode } from '@repairshop/shared';
 import { formatDate } from '@/utils/formatDate';
 import { Button } from '@/components/common/Button';
-import { Badge } from '@/components/common/Badge';
-import { Modal } from '@/components/common/Modal';
-import { Input } from '@/components/common/Input';
-import { Textarea } from '@/components/common/Textarea';
-import { Select } from '@/components/common/Select';
 import { useToast } from '@/components/common/ToastProvider';
 
 interface InvoicePayment {
@@ -36,17 +28,6 @@ interface InvoicePayment {
     id: string;
     name: string;
   } | null;
-}
-
-interface WalletTransaction {
-  id: string;
-  customer_id: string;
-  type: 'deposit' | 'applied_to_invoice' | 'refund';
-  amount: number;
-  applied_invoice_id: string | null;
-  recorded_by: string;
-  notes: string | null;
-  created_at: string;
 }
 
 interface InvoiceRecord {
@@ -93,23 +74,13 @@ export function CustomerLedgerTab({ customer }: CustomerLedgerTabProps) {
   const [exportingXlsx, setExportingXlsx] = useState(false);
   const [invoices, setInvoices] = useState<InvoiceRecord[]>([]);
   const [payments, setPayments] = useState<InvoicePayment[]>([]);
-  const [walletTransactions, setWalletTransactions] = useState<WalletTransaction[]>([]);
-  const [showWalletHistory, setShowWalletHistory] = useState(false);
-
-  // Deposit Advance Modal State
-  const [isDepositModalOpen, setIsDepositModalOpen] = useState(false);
-  const [depositAmount, setDepositAmount] = useState('');
-  const [depositMethod, setDepositMethod] = useState('Cash');
-  const [depositRef, setDepositRef] = useState('');
-  const [depositNotes, setDepositNotes] = useState('');
-  const [submittingDeposit, setSubmittingDeposit] = useState(false);
 
   const fetchLedgerData = useCallback(async () => {
     if (!customer?.id) return;
     try {
       setLoading(true);
 
-      const [invRes, payRes, walletRes] = await Promise.all([
+      const [invRes, payRes] = await Promise.all([
         supabase
           .from('invoices')
           .select(`
@@ -147,22 +118,14 @@ export function CustomerLedgerTab({ customer }: CustomerLedgerTabProps) {
             )
           `)
           .eq('customer_id', customer.id)
-          .order('created_at', { ascending: true }),
-
-        supabase
-          .from('customer_wallet_transactions')
-          .select('*')
-          .eq('customer_id', customer.id)
-          .order('created_at', { ascending: false })
+          .order('created_at', { ascending: true })
       ]);
 
       if (invRes.error) throw invRes.error;
       if (payRes.error) throw payRes.error;
-      if (walletRes.error) throw walletRes.error;
 
       setInvoices((invRes.data as any) || []);
       setPayments((payRes.data as any) || []);
-      setWalletTransactions((walletRes.data as any) || []);
     } catch (err: any) {
       console.error('Error fetching customer ledger:', err);
       showToast(err.message || 'Failed to load customer ledger.', 'error');
@@ -184,11 +147,6 @@ export function CustomerLedgerTab({ customer }: CustomerLedgerTabProps) {
       )
       .on(
         'postgres_changes',
-        { event: '*', schema: 'public', table: 'customer_wallet_transactions', filter: `customer_id=eq.${customer.id}` },
-        () => fetchLedgerData()
-      )
-      .on(
-        'postgres_changes',
         { event: '*', schema: 'public', table: 'invoices', filter: `customer_id=eq.${customer.id}` },
         () => fetchLedgerData()
       )
@@ -198,16 +156,6 @@ export function CustomerLedgerTab({ customer }: CustomerLedgerTabProps) {
       supabase.removeChannel(channel);
     };
   }, [customer.id, fetchLedgerData]);
-
-  // Derive live wallet balance: SUM(deposit) - SUM(applied) - SUM(refund)
-  const walletBalance = useMemo(() => {
-    return walletTransactions.reduce((acc, tx) => {
-      const amt = Number(tx.amount || 0);
-      if (tx.type === 'deposit') return acc + amt;
-      if (tx.type === 'applied_to_invoice' || tx.type === 'refund') return acc - amt;
-      return acc;
-    }, 0);
-  }, [walletTransactions]);
 
   // Aggregate totals across all invoices
   const summary = useMemo(() => {
@@ -328,7 +276,6 @@ export function CustomerLedgerTab({ customer }: CustomerLedgerTabProps) {
           totalInvoiced: summary.totalInvoiced,
           totalPaid: summary.totalPaid,
           pendingBalance: summary.pendingBalance,
-          walletBalance,
         },
         groupedLedger,
       });
@@ -352,39 +299,6 @@ export function CustomerLedgerTab({ customer }: CustomerLedgerTabProps) {
       showToast(err.message || 'Failed to export XLSX.', 'error');
     } finally {
       setExportingXlsx(false);
-    }
-  };
-
-  const handleDepositAdvance = async () => {
-    const numAmt = parseFloat(depositAmount);
-    if (isNaN(numAmt) || numAmt <= 0) {
-      showToast('Please enter a valid deposit amount greater than 0.', 'error');
-      return;
-    }
-
-    setSubmittingDeposit(true);
-    try {
-      const { error } = await supabase.rpc('deposit_customer_advance', {
-        p_customer_id: customer.id,
-        p_amount: numAmt,
-        p_payment_method: depositMethod,
-        p_reference_number: depositRef.trim() || null,
-        p_notes: depositNotes.trim() || null
-      });
-
-      if (error) throw error;
-
-      showToast(`Successfully deposited ${formatCurrency(numAmt)} to wallet!`, 'success');
-      setIsDepositModalOpen(false);
-      setDepositAmount('');
-      setDepositRef('');
-      setDepositNotes('');
-      fetchLedgerData();
-    } catch (err: any) {
-      console.error('Error depositing customer advance:', err);
-      showToast(err.message || 'Failed to deposit advance.', 'error');
-    } finally {
-      setSubmittingDeposit(false);
     }
   };
 
@@ -420,43 +334,8 @@ export function CustomerLedgerTab({ customer }: CustomerLedgerTabProps) {
 
   return (
     <div className="space-y-6">
-      {/* Top Banner: Financial Health & Wallet Balance */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-3.5">
-        {/* Wallet Balance Card (Prominently Highlighted) */}
-        <div className="p-4 rounded-xl border border-indigo-200 bg-gradient-to-br from-indigo-50/80 via-indigo-50/40 to-white flex flex-col justify-between shadow-xs">
-          <div>
-            <div className="flex items-center justify-between gap-2 text-indigo-700">
-              <span className="text-xs font-bold uppercase tracking-wider flex items-center gap-1.5 shrink-0">
-                <Wallet size={14} className="text-indigo-600" /> Wallet Balance
-              </span>
-              <span className={`inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-bold shrink-0 ${
-                walletBalance > 0
-                  ? 'bg-emerald-100 text-emerald-800 border border-emerald-200'
-                  : 'bg-indigo-100 text-indigo-700 border border-indigo-200/60'
-              }`}>
-                {walletBalance > 0 ? 'Active Credit' : '₹0.00 Balance'}
-              </span>
-            </div>
-            <div className="text-xl sm:text-2xl font-black text-indigo-950 mt-2 font-mono tracking-tight truncate">
-              {formatCurrency(walletBalance)}
-            </div>
-            <p className="text-[11px] text-indigo-600/90 mt-1 line-clamp-2">
-              Unallocated advance balance available for future invoices
-            </p>
-          </div>
-          <div className="mt-3 pt-3 border-t border-indigo-100">
-            <Button
-              variant="outline"
-              size="sm"
-              onClick={() => setIsDepositModalOpen(true)}
-              className="w-full text-xs font-semibold bg-white text-indigo-700 border-indigo-200 hover:bg-indigo-50 shadow-2xs"
-              leftIcon={<Plus size={13} />}
-            >
-              Deposit Advance
-            </Button>
-          </div>
-        </div>
-
+      {/* Top Banner: Financial Summary */}
+      <div className="grid grid-cols-1 sm:grid-cols-3 gap-3.5">
         {/* Total Invoiced */}
         <div className="p-4 rounded-xl border border-admin-border bg-admin-bg-surface flex flex-col justify-between shadow-xs">
           <div>
@@ -516,16 +395,6 @@ export function CustomerLedgerTab({ customer }: CustomerLedgerTabProps) {
 
         <div className="flex items-center gap-2">
           <Button
-            variant="ghost"
-            size="sm"
-            onClick={() => setShowWalletHistory(!showWalletHistory)}
-            className="text-xs text-admin-text-secondary"
-            leftIcon={<History size={13} />}
-          >
-            {showWalletHistory ? 'Hide Wallet History' : `Wallet Activity (${walletTransactions.length})`}
-          </Button>
-
-          <Button
             variant="outline"
             size="sm"
             onClick={handleExportXLSX}
@@ -547,81 +416,6 @@ export function CustomerLedgerTab({ customer }: CustomerLedgerTabProps) {
           </Button>
         </div>
       </div>
-
-      {/* Optional Wallet Activity Drawer / Table */}
-      {showWalletHistory && (
-        <div className="p-4 rounded-xl border border-indigo-200 bg-indigo-50/20 space-y-3 transition-all">
-          <div className="flex items-center justify-between">
-            <span className="text-xs font-bold text-indigo-900 uppercase tracking-wider flex items-center gap-1.5">
-              <Wallet size={14} className="text-indigo-600" /> Wallet Transactions History
-            </span>
-            <span className="text-xs text-indigo-700">
-              Live Wallet Balance: <strong className="font-mono">{formatCurrency(walletBalance)}</strong>
-            </span>
-          </div>
-
-          {walletTransactions.length === 0 ? (
-            <p className="text-xs text-admin-text-muted text-center py-4">
-              No wallet advance transactions recorded for this customer.
-            </p>
-          ) : (
-            <div className="border border-admin-border rounded-lg bg-white overflow-hidden w-full min-w-0">
-              <div className="hidden md:block w-full min-w-0">
-                <table className="w-full table-fixed text-left text-xs">
-                  <thead className="bg-admin-bg-subtle text-admin-text-secondary border-b border-admin-border font-semibold">
-                    <tr>
-                      <th className="px-3 py-2.5 w-[18%]">Date</th>
-                      <th className="px-3 py-2.5 w-[24%]">Type</th>
-                      <th className="px-3 py-2.5 w-[16%]">Amount</th>
-                      <th className="px-3 py-2.5 w-[16%] hidden lg:table-cell">Invoice</th>
-                      <th className="px-3 py-2.5 w-[26%]">Notes</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-admin-border">
-                    {walletTransactions.map((tx) => (
-                      <tr key={tx.id} className="hover:bg-admin-bg-hover">
-                        <td className="px-3 py-2.5 text-admin-text-secondary truncate">{formatDate(tx.created_at)}</td>
-                        <td className="px-3 py-2.5 font-semibold truncate">
-                          {tx.type === 'deposit' && <span className="text-emerald-700">Deposit (+)</span>}
-                          {tx.type === 'applied_to_invoice' && <span className="text-indigo-700">Applied (-)</span>}
-                          {tx.type === 'refund' && <span className="text-rose-700">Refund (-)</span>}
-                        </td>
-                        <td className="px-3 py-2.5 font-mono font-bold text-admin-text-primary truncate">
-                          {formatCurrency(tx.amount)}
-                        </td>
-                        <td className="px-3 py-2.5 text-admin-text-muted font-mono hidden lg:table-cell truncate">
-                          {tx.applied_invoice_id ? tx.applied_invoice_id.slice(0, 8) : '—'}
-                        </td>
-                        <td className="px-3 py-2.5 text-admin-text-muted truncate" title={tx.notes || undefined}>
-                          {tx.notes || '—'}
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-              <div className="md:hidden divide-y divide-admin-border">
-                {walletTransactions.map((tx) => (
-                  <div key={tx.id} className="p-3 space-y-1 text-xs">
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="font-semibold">
-                        {tx.type === 'deposit' && <span className="text-emerald-700">Deposit (+)</span>}
-                        {tx.type === 'applied_to_invoice' && <span className="text-indigo-700">Applied to Invoice (-)</span>}
-                        {tx.type === 'refund' && <span className="text-rose-700">Refund (-)</span>}
-                      </span>
-                      <span className="font-mono font-bold text-admin-text-primary">{formatCurrency(tx.amount)}</span>
-                    </div>
-                    <div className="flex items-center justify-between text-admin-text-muted">
-                      <span>{formatDate(tx.created_at)}</span>
-                      <span className="truncate max-w-[60%]">{tx.notes || '—'}</span>
-                    </div>
-                  </div>
-                ))}
-              </div>
-            </div>
-          )}
-        </div>
-      )}
 
       {/* Main Per-Customer Installment Ledger Table */}
       {loading ? (
@@ -758,96 +552,6 @@ export function CustomerLedgerTab({ customer }: CustomerLedgerTabProps) {
             ))}
           </div>
         </div>
-      )}
-
-      {/* Deposit Customer Advance Modal */}
-      {isDepositModalOpen && (
-        <Modal
-          isOpen={isDepositModalOpen}
-          onClose={() => setIsDepositModalOpen(false)}
-          title="Deposit Customer Advance (Wallet)"
-          size="md"
-          footer={
-            <div className="flex items-center justify-end gap-2 w-full">
-              <Button
-                variant="ghost"
-                size="sm"
-                onClick={() => setIsDepositModalOpen(false)}
-                disabled={submittingDeposit}
-              >
-                Cancel
-              </Button>
-              <Button
-                variant="primary"
-                size="sm"
-                onClick={handleDepositAdvance}
-                isLoading={submittingDeposit}
-                leftIcon={<Plus size={14} />}
-              >
-                Confirm Deposit
-              </Button>
-            </div>
-          }
-        >
-          <div className="space-y-4">
-            <div className="p-3 bg-indigo-50/70 border border-indigo-100 rounded-lg text-xs text-indigo-900">
-              This deposits funds into <strong>{customer.name}</strong>'s unallocated wallet. These funds can later be applied toward any job invoice or direct sale.
-            </div>
-
-            <div className="space-y-1.5">
-              <label className="text-xs font-semibold text-admin-text-secondary uppercase tracking-wider">
-                Deposit Amount (₹) *
-              </label>
-              <Input
-                type="number"
-                min="1"
-                step="any"
-                value={depositAmount}
-                onChange={(e) => setDepositAmount(e.target.value)}
-                placeholder="e.g. 500.00"
-                autoFocus
-              />
-            </div>
-
-            <div className="space-y-1.5">
-              <label className="text-xs font-semibold text-admin-text-secondary uppercase tracking-wider">
-                Payment Method *
-              </label>
-              <Select
-                value={depositMethod}
-                onChange={(e) => setDepositMethod(e.target.value)}
-              >
-                <option value="Cash">Cash</option>
-                <option value="UPI">UPI / QR Code</option>
-                <option value="Card">Credit / Debit Card</option>
-                <option value="Bank Transfer">Bank Transfer / NEFT</option>
-              </Select>
-            </div>
-
-            <div className="space-y-1.5">
-              <label className="text-xs font-semibold text-admin-text-secondary uppercase tracking-wider">
-                Reference Number (Optional)
-              </label>
-              <Input
-                value={depositRef}
-                onChange={(e) => setDepositRef(e.target.value)}
-                placeholder="UTR / Cheque No. / Transaction ID"
-              />
-            </div>
-
-            <div className="space-y-1.5">
-              <label className="text-xs font-semibold text-admin-text-secondary uppercase tracking-wider">
-                Notes / Purpose (Optional)
-              </label>
-              <Textarea
-                rows={2}
-                value={depositNotes}
-                onChange={(e) => setDepositNotes(e.target.value)}
-                placeholder="e.g. Advance deposit for upcoming laptop screen replacement"
-              />
-            </div>
-          </div>
-        </Modal>
       )}
     </div>
   );

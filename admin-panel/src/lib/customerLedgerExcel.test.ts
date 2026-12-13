@@ -10,7 +10,6 @@ describe('buildCustomerLedgerWorkbook', () => {
       gstin: '18AABCU9603R1ZM',
     },
     summary: {
-      walletBalance: 500,
       totalInvoiced: 15000,
       totalPaid: 12000,
       pendingBalance: 3000,
@@ -97,6 +96,11 @@ describe('buildCustomerLedgerWorkbook', () => {
     expect(dueCell.numFmt).toBe('"₹"#,##0.00');
     // pendingBalance > 0 should have red font
     expect(dueCell.font?.color?.argb).toBe('FFDC2626');
+    expect(ws.getCell('A10').value).toBe('Total Invoiced');
+    expect(ws.getCell('D10').value).toBe('Total Collected');
+    expect(ws.getCell('H10').value).toBe('Total Outstanding Due');
+    const summaryLabels = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map((c) => String(ws.getRow(10).getCell(c).value || ''));
+    expect(summaryLabels.join(' ')).not.toContain('Wallet');
   });
 
   it('renders payment rows with alternating shading, currency formatting, and status pill colors', async () => {

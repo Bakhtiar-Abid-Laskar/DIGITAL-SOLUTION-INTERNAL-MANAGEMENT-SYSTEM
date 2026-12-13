@@ -583,7 +583,7 @@ export default function CustomersPage() {
                     : 'border-transparent text-admin-text-muted hover:text-admin-text-primary'
                 }`}
               >
-                <span>Financial Ledger & Wallet</span>
+                <span>Financial Ledger</span>
               </button>
               <button
                 onClick={() => setActiveTab('jobs')}
