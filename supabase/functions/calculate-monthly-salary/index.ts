@@ -5,6 +5,13 @@ import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.45.4'
 
 declare const Deno: any;
 
+import {
+  buildPayrollWarnings,
+  getTodayIST,
+  resolveEffectivePayrollEndDate,
+  shouldSkipPayrollUser,
+} from '../_shared/payrollHelpers.ts';
+
 const corsHeaders = {
   'Access-Control-Allow-Origin': '*',
   'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type',
@@ -173,7 +180,8 @@ serve(async (req: Request) => {
     if (!/^\d{4}-\d{2}$/.test(month)) return json({ error: 'month must be in YYYY-MM format' }, 400, corsHeaders);
 
     const [year, monthNum] = month.split('-').map(Number);
-    const { start: dateStart, end: dateEnd } = getMonthRange(month);
+    const { start: dateStart } = getMonthRange(month);
+    const todayIST = getTodayIST();
 
     // ── 5. Fetch target employee ─────────────────────────────────────────────
     const { data: employee, error: empErr } = await adminClient
@@ -181,8 +189,29 @@ serve(async (req: Request) => {
     if (empErr || !employee) return json({ error: 'Employee not found' }, 404, corsHeaders);
 
     // ── 6. Fetch payroll profile ─────────────────────────────────────────────
-    const { data: rates } = await adminClient
+    const { data: rates, error: ratesErr } = await adminClient
       .from('staff_rates').select('*').eq('user_id', user_id).maybeSingle();
+    if (ratesErr) return json({ error: 'Failed to fetch staff_rates: ' + ratesErr.message }, 500, corsHeaders);
+
+    const skipDecision = shouldSkipPayrollUser({
+      role: employee.role,
+      hasStaffRate: Boolean(rates),
+    });
+    if (skipDecision.skip) {
+      return json({
+        error: skipDecision.reason,
+        skipped: true,
+        code: skipDecision.code,
+        warnings: skipDecision.reason ? [skipDecision.reason] : [],
+      }, 422, corsHeaders);
+    }
+
+    const effectiveEnd = resolveEffectivePayrollEndDate({
+      monthStr: month,
+      terminationDate: employee.termination_date || null,
+      todayIST,
+    });
+    const dateEnd = effectiveEnd;
 
     const monthly_salary         = rates?.monthly_salary ?? rates?.base_pay ?? 0;
     const allowed_leave_days     = rates?.allowed_leave_days ?? 2;
@@ -214,7 +243,7 @@ serve(async (req: Request) => {
       monthNum,
       holidayDates,
       employee?.hire_date || undefined,
-      employee?.termination_date || undefined
+      effectiveEnd
     );
 
     // Fetch approved leaves from employee_leave
@@ -241,6 +270,14 @@ serve(async (req: Request) => {
       .gte('date', dateStart)
       .lte('date', dateEnd);
     if (attErr) return json({ error: 'Failed to fetch attendance: ' + attErr.message }, 500, corsHeaders);
+
+    const { count: unapprovedAttendanceCount } = await adminClient
+      .from('attendance')
+      .select('id', { count: 'exact', head: true })
+      .eq('user_id', user_id)
+      .neq('review_status', 'approved')
+      .gte('date', dateStart)
+      .lte('date', dateEnd);
 
     const records = attendanceRows || [];
 
@@ -458,11 +495,25 @@ serve(async (req: Request) => {
 
     if (action !== 'preview') {
       if (salary_id) {
-        await adminClient.from('salary').update(salaryPayload).eq('id', salary_id);
+        const { error: salaryUpdateErr } = await adminClient
+          .from('salary')
+          .update(salaryPayload)
+          .eq('id', salary_id);
+        if (salaryUpdateErr) {
+          return json({ error: 'Failed to update payroll record: ' + salaryUpdateErr.message }, 500, corsHeaders);
+        }
       } else {
-        const { data: insertedSalary } = await adminClient
-          .from('salary').insert(salaryPayload).select('id').single();
-        salary_id = insertedSalary?.id ?? null;
+        const { data: insertedSalary, error: salaryInsertErr } = await adminClient
+          .from('salary')
+          .insert(salaryPayload)
+          .select('id')
+          .single();
+        if (salaryInsertErr || !insertedSalary?.id) {
+          return json({
+            error: 'Failed to save payroll record: ' + (salaryInsertErr?.message || 'Missing salary id'),
+          }, 500, corsHeaders);
+        }
+        salary_id = insertedSalary.id;
       }
 
       await insertAuditLog(
@@ -482,6 +533,11 @@ serve(async (req: Request) => {
         callerUser.id
       );
     }
+
+    const warnings = buildPayrollWarnings({
+      unapprovedAttendanceCount: unapprovedAttendanceCount ?? 0,
+      missingCheckoutCount: missingCheckouts.length,
+    });
 
     // ── 19. Assemble response ─────────────────────────────────────────────────
     const breakdown = {
@@ -539,9 +595,12 @@ serve(async (req: Request) => {
       // Totals
       gross_salary,
       net_salary,
+      effective_end_date: dateEnd,
+      unapproved_attendance_count: unapprovedAttendanceCount ?? 0,
+      warnings,
     };
 
-    return json({ data: breakdown }, 200, corsHeaders);
+    return json({ data: breakdown, warnings }, 200, corsHeaders);
 
   } catch (err: any) {
     console.error('[calculate-monthly-salary] Unhandled error:', err);
