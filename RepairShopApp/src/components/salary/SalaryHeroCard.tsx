@@ -3,6 +3,7 @@ import { View, Text, StyleSheet, ActivityIndicator } from 'react-native';
 import { AppPressable } from '../common/AppPressable';
 import { Wallet, Clock, CheckCircle, AlertCircle, Download } from 'lucide-react-native';
 import { colors, radius, spacing, typography } from '../../tokens';
+import { deriveSalaryHeroStatus } from './salaryHeroStatus';
 
 type SalaryRecord = any;
 
@@ -15,9 +16,10 @@ interface Props {
 }
 
 export function SalaryHeroCard({ record, downloadingId, onDownload }: Props) {
-  const isPreview = record.is_preview;
-  const isPaid = record.status === 'paid' && record.net_salary > 0;
-  const isNotProcessed = record.net_salary === 0;
+  const heroStatus = deriveSalaryHeroStatus(record);
+  const isPreview = heroStatus === 'preview';
+  const isPaid = heroStatus === 'paid';
+  const isNotProcessed = heroStatus === 'not_processed';
 
   const badgeStyle = isPreview ? styles.statusDraft : isPaid ? styles.statusPaid : isNotProcessed ? styles.statusNotProcessed : styles.statusDraft;
   const textColor = isPreview ? colors.warningAmber : isPaid ? colors.accentGreen : isNotProcessed ? colors.textMuted : colors.warningAmber;
