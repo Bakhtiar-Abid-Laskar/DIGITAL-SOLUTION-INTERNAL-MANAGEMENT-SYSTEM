@@ -22,6 +22,7 @@ import {
 } from "lucide-react";
 import { supabase } from "@/lib/supabase";
 import { getSiteUrl } from "@/lib/siteUrl";
+import { useBackdropPressGuard } from "@/components/common/Modal";
 
 // 5 Brand Service Categories
 const SERVICES = [
@@ -77,9 +78,15 @@ export default function LoginPage() {
   const forgotTriggerRef = useRef<HTMLButtonElement | null>(null);
   const forgotModalRef = useRef<HTMLDivElement | null>(null);
   const forgotInputRef = useRef<HTMLInputElement | null>(null);
+  const { backdropHandlers: forgotBackdropHandlers, resetPress: resetForgotBackdrop } = useBackdropPressGuard(() =>
+    setIsForgotModalOpen(false)
+  );
 
   useEffect(() => {
-    if (!isForgotModalOpen) return;
+    if (!isForgotModalOpen) {
+      resetForgotBackdrop();
+      return;
+    }
     const prevFocus = forgotTriggerRef.current;
 
     const rafId = requestAnimationFrame(() => {
@@ -511,9 +518,7 @@ export default function LoginPage() {
       {isForgotModalOpen && (
         <div
           className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-xs animate-in fade-in duration-200"
-          onClick={(e) => {
-            if (e.target === e.currentTarget) setIsForgotModalOpen(false);
-          }}
+          {...forgotBackdropHandlers}
         >
           <div
             ref={forgotModalRef}

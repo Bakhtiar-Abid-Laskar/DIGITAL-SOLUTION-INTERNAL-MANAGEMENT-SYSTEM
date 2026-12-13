@@ -73,6 +73,7 @@ export function EditStaffModal({ isOpen, user, onClose, onSuccess }: EditStaffMo
       title="Edit Staff Member"
       description={user.email}
       size="md"
+      closeOnOutsideClick={false}
       footer={
         <>
           <Button type="button" variant="outline" onClick={onClose} disabled={loading}>

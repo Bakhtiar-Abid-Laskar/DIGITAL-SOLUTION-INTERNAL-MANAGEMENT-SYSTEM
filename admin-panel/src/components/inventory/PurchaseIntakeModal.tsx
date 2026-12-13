@@ -381,6 +381,7 @@ export default function PurchaseIntakeModal({
           if (!isCameraScannerOpen) onClose();
         }}
         size="4xl"
+        closeOnOutsideClick={false}
         title={
           <span className="flex items-center gap-2">
             <Package size={18} className="text-admin-accent" />

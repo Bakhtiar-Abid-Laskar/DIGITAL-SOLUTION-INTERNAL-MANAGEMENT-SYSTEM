@@ -237,7 +237,7 @@ export function OnsiteDetailsCard({ onsiteVisits, job, onJobUpdated }: OnsiteDet
         title="Override Completion PIN"
         description="Use this only when the customer cannot share the WhatsApp PIN (e.g. phone unreachable). This override is permanently logged in the job audit log."
         size="md"
-        closeOnOutsideClick={!overrideSubmitting}
+        closeOnOutsideClick={false}
         footer={
           <>
             <Button

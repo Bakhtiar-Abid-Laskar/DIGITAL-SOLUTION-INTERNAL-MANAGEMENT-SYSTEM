@@ -900,6 +900,7 @@ function RecordInstallmentModal({ activeInvoice, onClose, onSuccess }: RecordIns
       onClose={onClose}
       title={`Record Payment — ${activeInvoice.invoice.reference}`}
       size="md"
+      closeOnOutsideClick={false}
       footer={
         <div className="flex items-center justify-end gap-2 w-full">
           <Button

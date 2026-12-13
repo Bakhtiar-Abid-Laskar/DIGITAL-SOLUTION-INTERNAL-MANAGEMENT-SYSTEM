@@ -83,6 +83,7 @@ export default function JobTypeFormModal({ item, onClose, onSuccess }: Props) {
       isOpen={true}
       onClose={onClose}
       size="md"
+      closeOnOutsideClick={false}
       title={
         <span className="flex items-center gap-2">
           <Tag size={18} className="text-admin-accent" />

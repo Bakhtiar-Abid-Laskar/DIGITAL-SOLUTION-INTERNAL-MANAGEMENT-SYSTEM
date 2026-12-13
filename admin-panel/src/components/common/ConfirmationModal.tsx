@@ -27,6 +27,7 @@ export function ConfirmationModal({
       isOpen={true}
       onClose={onCancel}
       size="sm"
+      closeOnOutsideClick={false}
       title={
         <div className="flex items-center gap-3">
           <div

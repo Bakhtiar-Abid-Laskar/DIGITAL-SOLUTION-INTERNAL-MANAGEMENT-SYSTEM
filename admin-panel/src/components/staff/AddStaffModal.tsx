@@ -73,6 +73,7 @@ export function AddStaffModal({ isOpen, onClose, onSuccess }: AddStaffModalProps
       onClose={onClose}
       title="Add New Staff"
       size="md"
+      closeOnOutsideClick={false}
       footer={
         <>
           <Button type="button" variant="outline" onClick={onClose} disabled={loading}>

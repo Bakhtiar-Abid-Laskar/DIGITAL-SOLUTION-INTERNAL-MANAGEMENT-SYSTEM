@@ -180,6 +180,7 @@ export default function StockSerialBackfillModal({
         isOpen={true}
         onClose={onClose}
         size="2xl"
+        closeOnOutsideClick={false}
         title={
           <div className="flex items-center gap-2.5">
             <div className="w-8 h-8 rounded-md bg-admin-accent-subtle text-admin-accent-text flex items-center justify-center">

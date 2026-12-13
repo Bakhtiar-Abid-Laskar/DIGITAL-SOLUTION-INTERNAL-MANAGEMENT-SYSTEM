@@ -14,7 +14,8 @@ interface PhotoPickerProps {
 export function PhotoPickerModal({ visible, onCamera, onClose }: PhotoPickerProps) {
   return (
     <Modal visible={visible} transparent animationType="fade">
-      <AppPressable style={styles.overlay} activeOpacity={1} onPress={onClose}>
+      <View style={styles.overlay}>
+        <AppPressable style={StyleSheet.absoluteFill} onPress={onClose} accessible={false} />
         <View style={styles.card}>
           <Text style={styles.title}>Update Profile Photo</Text>
           <Text style={styles.subtitle}>
@@ -26,7 +27,7 @@ export function PhotoPickerModal({ visible, onCamera, onClose }: PhotoPickerProp
           </AppPressable>
           <Button label="Cancel" variant="secondary" onPress={onClose} style={{ marginTop: spacing.sm }} />
         </View>
-      </AppPressable>
+      </View>
     </Modal>
   );
 }

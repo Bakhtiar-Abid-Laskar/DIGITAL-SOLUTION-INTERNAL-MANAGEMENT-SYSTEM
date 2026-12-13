@@ -23,6 +23,7 @@ import {
 import { Button } from '@/components/common/Button';
 import { Badge } from '@/components/common/Badge';
 import { EmptyState } from '@/components/common/EmptyState';
+import { useBackdropPressGuard } from '@/components/common/Modal';
 import { useAuth } from '@/context/AuthContext';
 import { useToast } from '@/components/common/ToastProvider';
 import { fetchMonthAttendanceBundle } from '@/lib/attendanceQueries';
@@ -64,6 +65,7 @@ export function StaffAttendanceDrawer({
   const [loading, setLoading] = useState(true);
   const [exporting, setExporting] = useState(false);
   const [previewImage, setPreviewImage] = useState<{ url: string; label: string } | null>(null);
+  const { backdropHandlers: previewBackdropHandlers } = useBackdropPressGuard(() => setPreviewImage(null));
 
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
@@ -485,11 +487,10 @@ export function StaffAttendanceDrawer({
       {previewImage && (
         <div
           className="fixed inset-0 z-[9999] bg-black/80 flex items-center justify-center p-4 animate-fade-in"
-          onClick={() => setPreviewImage(null)}
+          {...previewBackdropHandlers}
         >
           <div
             className="relative max-w-lg w-full bg-admin-bg-surface rounded-xl overflow-hidden shadow-2xl border border-admin-border animate-scale-in"
-            onClick={(e) => e.stopPropagation()}
           >
             <div className="flex items-center justify-between px-5 py-3 border-b border-admin-border bg-admin-bg-subtle/50">
               <p className="font-bold text-sm text-admin-text-primary truncate">{previewImage.label}</p>

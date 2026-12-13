@@ -513,6 +513,7 @@ export default function CustomersPage() {
           isOpen={!!selectedCustomer}
           onClose={() => setSelectedCustomer(null)}
           size="4xl"
+          closeOnOutsideClick={false}
           title={
             <div className="flex flex-wrap items-center justify-between gap-2 w-full pr-8 min-w-0">
               <div className="flex items-center gap-3 min-w-0">

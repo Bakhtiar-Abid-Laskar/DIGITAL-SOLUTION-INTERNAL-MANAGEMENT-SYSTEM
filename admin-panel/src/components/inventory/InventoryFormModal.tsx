@@ -128,6 +128,7 @@ export default function InventoryFormModal({
       onClose={onClose}
       title={item ? 'Edit Product' : 'Add New Product'}
       size="lg"
+      closeOnOutsideClick={false}
       footer={
         <>
           <Button variant="outline" onClick={onClose} disabled={loading}>

@@ -159,8 +159,9 @@ export function ToastProvider({ children }: { children: ReactNode }) {
           animationType="fade"
           onRequestClose={hideConfirm}
         >
-          <Pressable style={styles.modalOverlay} onPress={hideConfirm}>
-            <Pressable style={styles.modalCard} onPress={e => e.stopPropagation()}>
+          <View style={styles.modalOverlay}>
+            <Pressable style={StyleSheet.absoluteFill} onPress={hideConfirm} accessible={false} />
+            <View style={styles.modalCard}>
               <Text style={styles.modalTitle}>{confirmDialog.title}</Text>
               {confirmDialog.message ? (
                 <Text style={styles.modalMessage}>{confirmDialog.message}</Text>
@@ -186,8 +187,8 @@ export function ToastProvider({ children }: { children: ReactNode }) {
                   );
                 })}
               </View>
-            </Pressable>
-          </Pressable>
+            </View>
+          </View>
         </Modal>
       )}
     </ToastContext.Provider>

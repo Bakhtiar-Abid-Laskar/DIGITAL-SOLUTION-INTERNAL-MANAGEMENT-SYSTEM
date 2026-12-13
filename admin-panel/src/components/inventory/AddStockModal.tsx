@@ -63,6 +63,7 @@ export default function AddStockModal({
       onClose={onClose}
       title={`Add Stock: ${item.products?.name || 'Item'}`}
       size="md"
+      closeOnOutsideClick={false}
       footer={
         <>
           <Button variant="outline" onClick={onClose} disabled={loading}>

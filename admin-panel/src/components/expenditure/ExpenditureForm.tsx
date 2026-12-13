@@ -184,7 +184,7 @@ export default function ExpenditureForm({
           : 'Record a shop expense in INR. Dates follow India Standard Time (IST).'
       }
       size="md"
-      closeOnOutsideClick={!saving}
+      closeOnOutsideClick={false}
       footer={
         <>
           <Button variant="ghost" type="button" onClick={onClose} disabled={saving}>

@@ -83,6 +83,7 @@ export default function ReassignTechnicianModal({
       onClose={onClose}
       title="Assign Technicians"
       size="md"
+      closeOnOutsideClick={false}
       footer={
         <>
           <Button variant="outline" onClick={onClose} disabled={loading}>

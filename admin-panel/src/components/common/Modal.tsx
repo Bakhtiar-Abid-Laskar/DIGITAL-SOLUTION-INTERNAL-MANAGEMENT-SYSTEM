@@ -4,6 +4,43 @@ import React, { useEffect, useRef } from 'react';
 import { X } from 'lucide-react';
 import { cn } from '../../lib/utils';
 
+/** Returns true only when outside-click closing is enabled and both press start and release occurred on the backdrop itself. */
+export function shouldCloseOnBackdropClick(
+  closeOnOutsideClick: boolean,
+  pressedOnBackdrop: boolean,
+  target: EventTarget | null,
+  currentTarget: EventTarget | null
+): boolean {
+  return closeOnOutsideClick && pressedOnBackdrop && target !== null && target === currentTarget;
+}
+
+/** Tracks pointer/mouse press origin so dragging text out onto the modal backdrop never triggers onClose. */
+export function useBackdropPressGuard(onClose: () => void, closeOnOutsideClick = true) {
+  const pressedOnBackdropRef = useRef(false);
+
+  const resetPress = () => {
+    pressedOnBackdropRef.current = false;
+  };
+
+  const backdropHandlers = {
+    onMouseDown: (e: React.MouseEvent<HTMLElement>) => {
+      pressedOnBackdropRef.current = e.target === e.currentTarget;
+    },
+    onPointerDown: (e: React.PointerEvent<HTMLElement>) => {
+      pressedOnBackdropRef.current = e.target === e.currentTarget;
+    },
+    onClick: (e: React.MouseEvent<HTMLElement>) => {
+      const startedOnBackdrop = pressedOnBackdropRef.current;
+      pressedOnBackdropRef.current = false;
+      if (shouldCloseOnBackdropClick(closeOnOutsideClick, startedOnBackdrop, e.target, e.currentTarget)) {
+        onClose();
+      }
+    },
+  };
+
+  return { backdropHandlers, resetPress };
+}
+
 export interface ModalProps {
   isOpen: boolean;
   onClose: () => void;
@@ -46,6 +83,7 @@ export function Modal({
   const hasFocusedRef = useRef(false);
   const returnFocusRef = useRef<HTMLElement | null>(null);
   const titleId = React.useId();
+  const { backdropHandlers, resetPress } = useBackdropPressGuard(() => onCloseRef.current(), closeOnOutsideClick);
 
   useEffect(() => {
     onCloseRef.current = onClose;
@@ -53,6 +91,7 @@ export function Modal({
 
   useEffect(() => {
     if (!isOpen) {
+      resetPress();
       hasFocusedRef.current = false;
       if (returnFocusRef.current && typeof returnFocusRef.current.focus === 'function') {
         returnFocusRef.current.focus();
@@ -126,11 +165,7 @@ export function Modal({
   return (
     <div
       className="fixed inset-0 z-50 flex items-end sm:items-center justify-center p-0 sm:p-4 bg-admin-bg-dark/50 animate-fade-in"
-      onClick={(e) => {
-        if (closeOnOutsideClick && e.target === e.currentTarget) {
-          onClose();
-        }
-      }}
+      {...backdropHandlers}
     >
       <div
         ref={modalRef}

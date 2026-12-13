@@ -120,6 +120,7 @@ export function MaterialReconciliationModal({
         </div>
       }
       size="lg"
+      closeOnOutsideClick={false}
       footer={
         <div className="flex items-center justify-between w-full">
           <p className="text-xs text-admin-text-muted">

@@ -124,8 +124,13 @@ export default function CreatableDropdown({ label, options, selectedValue, onSel
 
       <Modal visible={modalVisible} transparent={true} animationType="fade" onRequestClose={() => setModalVisible(false)}>
         <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={{ flex: 1 }}>
-          <AppPressable style={styles.modalOverlay} activeOpacity={1} onPress={() => setModalVisible(false)}>
-            <View style={styles.modalContent} onStartShouldSetResponder={() => true}>
+          <View style={styles.modalOverlay}>
+            <AppPressable
+              style={StyleSheet.absoluteFill}
+              onPress={() => setModalVisible(false)}
+              accessible={false}
+            />
+            <View style={styles.modalContent}>
               <View style={styles.modalHeader}>
                 <View style={styles.searchInputContainer}>
                   <Search size={18} color={colors.textMuted} style={styles.searchIcon} />
@@ -150,7 +155,7 @@ export default function CreatableDropdown({ label, options, selectedValue, onSel
                 }
               />
             </View>
-          </AppPressable>
+          </View>
         </KeyboardAvoidingView>
       </Modal>
     </View>

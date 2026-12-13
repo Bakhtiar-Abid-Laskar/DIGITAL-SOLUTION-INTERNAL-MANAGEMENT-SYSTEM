@@ -105,7 +105,8 @@ export default function Dropdown({
       {error && <Text style={styles.errorText}>{error}</Text>}
 
       <Modal visible={modalVisible && !disabled} transparent={true} animationType="fade">
-        <AppPressable style={styles.modalOverlay} activeOpacity={1} onPress={() => setModalVisible(false)}>
+        <View style={styles.modalOverlay}>
+          <AppPressable style={StyleSheet.absoluteFill} onPress={() => setModalVisible(false)} accessible={false} />
           <View style={styles.modalContent}>
             <View style={styles.modalHeader}>
               <Text style={styles.modalTitle}>{placeholder}</Text>
@@ -116,7 +117,7 @@ export default function Dropdown({
               renderItem={renderDropdownItem}
             />
           </View>
-        </AppPressable>
+        </View>
       </Modal>
     </View>
   );
