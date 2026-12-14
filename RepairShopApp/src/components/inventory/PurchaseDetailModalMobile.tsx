@@ -15,6 +15,7 @@ import {
   PurchaseOrderDetails,
   getImageThumbnailUrl,
   getFullImageUrl,
+  getSignedUrlCached,
   isGoogleDriveUrl,
   formatCurrency,
   formatDate,
@@ -45,6 +46,7 @@ export function PurchaseDetailModalMobile({
   onClose,
 }: PurchaseDetailModalMobileProps) {
   const [orderDetails, setOrderDetails] = useState<PurchaseOrderDetails | null>(null);
+  const [signedInvoiceUrl, setSignedInvoiceUrl] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
 
   useEffect(() => {
@@ -84,12 +86,35 @@ export function PurchaseDetailModalMobile({
     };
   }, [purchase?.purchase_id]);
 
+  const rawInvoiceUrl = orderDetails?.invoice_image_url || purchase?.invoice_image_url || null;
+
+  useEffect(() => {
+    let active = true;
+    if (!rawInvoiceUrl) {
+      setSignedInvoiceUrl(null);
+      return;
+    }
+    if (isGoogleDriveUrl(rawInvoiceUrl)) {
+      setSignedInvoiceUrl(rawInvoiceUrl);
+      return;
+    }
+    getSignedUrlCached(supabase, 'purchase-invoices', rawInvoiceUrl)
+      .then((resolved) => {
+        if (active) setSignedInvoiceUrl(resolved);
+      })
+      .catch(() => {
+        if (active) setSignedInvoiceUrl(null);
+      });
+    return () => {
+      active = false;
+    };
+  }, [rawInvoiceUrl]);
+
   if (!purchase) return null;
 
-  const invoiceUrl = orderDetails?.invoice_image_url || purchase.invoice_image_url;
-  const isGDrive = isGoogleDriveUrl(invoiceUrl);
-  const fullImageUrl = getFullImageUrl(invoiceUrl) || invoiceUrl;
-  const thumbnailUrl = getImageThumbnailUrl(invoiceUrl, 600) || invoiceUrl;
+  const isGDrive = isGoogleDriveUrl(rawInvoiceUrl);
+  const fullImageUrl = getFullImageUrl(signedInvoiceUrl) || signedInvoiceUrl;
+  const thumbnailUrl = getImageThumbnailUrl(signedInvoiceUrl, 600) || signedInvoiceUrl;
   const hasMultiItems = Boolean(orderDetails?.items && orderDetails.items.length > 0);
   const supplierName = orderDetails?.supplier?.name || purchase.supplier_name;
   const supplierPhone = orderDetails?.supplier?.phone || purchase.supplier_phone;
@@ -101,9 +126,10 @@ export function PurchaseDetailModalMobile({
   const totalAmount = orderDetails?.total_amount ?? purchase.total_amount;
 
   const handleOpenExternal = async () => {
-    if (!invoiceUrl) return;
+    const targetUrl = fullImageUrl || signedInvoiceUrl;
+    if (!targetUrl) return;
     try {
-      await Linking.openURL(fullImageUrl || invoiceUrl);
+      await Linking.openURL(targetUrl);
     } catch (err) {
       console.error('Failed to open invoice link:', err);
     }
@@ -252,31 +278,37 @@ export function PurchaseDetailModalMobile({
             ) : null}
 
             {/* Attached Invoice Document */}
-            {invoiceUrl ? (
+            {rawInvoiceUrl ? (
               <View style={styles.card}>
                 <View style={styles.docHeader}>
                   <Text style={styles.cardTitle}>
                     Attached Invoice {isGDrive ? '(Google Drive)' : ''}
                   </Text>
-                  <AppPressable
-                    onPress={handleOpenExternal}
-                    style={styles.openExternalBtn}
-                  >
-                    <Text style={styles.openExternalText}>
-                      Open in {isGDrive ? 'Google Drive' : 'Viewer'}
-                    </Text>
-                    <ExternalLink size={12} color={colors.primary} />
-                  </AppPressable>
+                  {fullImageUrl ? (
+                    <AppPressable
+                      onPress={handleOpenExternal}
+                      style={styles.openExternalBtn}
+                    >
+                      <Text style={styles.openExternalText}>
+                        Open in {isGDrive ? 'Google Drive' : 'Viewer'}
+                      </Text>
+                      <ExternalLink size={12} color={colors.primary} />
+                    </AppPressable>
+                  ) : null}
                 </View>
 
                 <View style={styles.imageWrapper}>
-                  <Image
-                    source={{ uri: thumbnailUrl || invoiceUrl }}
-                    style={styles.invoiceImage}
-                    contentFit="contain"
-                    transition={200}
-                    cachePolicy="memory-disk"
-                  />
+                  {thumbnailUrl ? (
+                    <Image
+                      source={{ uri: thumbnailUrl }}
+                      style={styles.invoiceImage}
+                      contentFit="contain"
+                      transition={200}
+                      cachePolicy="memory-disk"
+                    />
+                  ) : (
+                    <ActivityIndicator size="small" color={colors.primary} style={{ marginVertical: spacing.lg }} />
+                  )}
                 </View>
               </View>
             ) : null}

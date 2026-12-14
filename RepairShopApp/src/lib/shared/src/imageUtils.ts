@@ -64,3 +64,12 @@ export function getFullImageUrl(url: string | null | undefined): string | null {
 
   return trimmed;
 }
+
+/**
+ * Returns true if the URL or storage path points to a PDF document (ignoring query/hash).
+ */
+export function isPdfDocumentUrl(url: string | null | undefined): boolean {
+  if (!url || typeof url !== 'string') return false;
+  const clean = url.trim().split('#')[0].split('?')[0].toLowerCase();
+  return clean.endsWith('.pdf');
+}

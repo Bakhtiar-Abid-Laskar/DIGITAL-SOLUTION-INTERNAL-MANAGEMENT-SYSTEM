@@ -7,7 +7,9 @@ import {
   Supplier, 
   getImageThumbnailUrl, 
   getFullImageUrl, 
+  getSignedUrlCached,
   isGoogleDriveUrl, 
+  isPdfDocumentUrl,
   formatCurrency,
   MultiItemPurchaseLinePayload,
   normalizeNumericBlur,
@@ -160,11 +162,8 @@ export default function PurchaseIntakeModal({
 
       if (uploadErr) throw uploadErr;
 
-      const { data: publicData } = supabase.storage
-        .from('purchase-invoices')
-        .getPublicUrl(filePath);
-
-      setPoHeader({ invoice_image_url: publicData.publicUrl });
+      // Store relative object path inside the private 'purchase-invoices' bucket
+      setPoHeader({ invoice_image_url: filePath });
     } catch (err: any) {
       console.error('Invoice upload failed:', err);
       setPoHeader({ error: err.message || 'Failed to upload invoice image' });
@@ -395,7 +394,35 @@ export default function PurchaseIntakeModal({
     }
   };
 
-  const previewThumbnail = getImageThumbnailUrl(poHeader.invoice_image_url, 300);
+  const [signedPreviewUrl, setSignedPreviewUrl] = useState<string | null>(null);
+
+  useEffect(() => {
+    let active = true;
+    const rawUrl = poHeader.invoice_image_url?.trim();
+    if (!rawUrl) {
+      setSignedPreviewUrl(null);
+      return;
+    }
+    if (isGoogleDriveUrl(rawUrl)) {
+      setSignedPreviewUrl(rawUrl);
+      return;
+    }
+    getSignedUrlCached(supabase, 'purchase-invoices', rawUrl)
+      .then((resolved) => {
+        if (active) setSignedPreviewUrl(resolved || null);
+      })
+      .catch(() => {
+        if (active) setSignedPreviewUrl(null);
+      });
+    return () => {
+      active = false;
+    };
+  }, [poHeader.invoice_image_url]);
+
+  const effectivePreviewSource = signedPreviewUrl || (isGoogleDriveUrl(poHeader.invoice_image_url) ? poHeader.invoice_image_url : null);
+  const previewThumbnail = getImageThumbnailUrl(effectivePreviewSource, 300);
+  const previewFullUrl = getFullImageUrl(effectivePreviewSource) || effectivePreviewSource;
+  const previewIsPdf = isPdfDocumentUrl(poHeader.invoice_image_url);
 
   return (
     <>
@@ -646,29 +673,43 @@ export default function PurchaseIntakeModal({
                   </div>
                 )}
 
-                {/* Live Image Preview */}
-                {poHeader.invoice_image_url && previewThumbnail && (
+                {/* Live Image / Document Preview */}
+                {poHeader.invoice_image_url && (previewThumbnail || previewIsPdf) && (
                   <div className="flex items-center gap-3 p-2 bg-admin-bg-surface border border-admin-border rounded-lg mt-2">
-                    <Image
-                      src={previewThumbnail}
-                      alt="Invoice Preview"
-                      width={56}
-                      height={56}
-                      className="w-14 h-14 object-cover rounded-md border border-admin-border bg-black/10 shrink-0"
-                      unoptimized
-                    />
+                    {previewIsPdf ? (
+                      <div className="w-14 h-14 flex items-center justify-center rounded-md border border-admin-border bg-admin-bg-subtle text-admin-brand shrink-0">
+                        <FileText size={22} />
+                      </div>
+                    ) : previewThumbnail ? (
+                      <Image
+                        src={previewThumbnail}
+                        alt="Invoice Preview"
+                        width={56}
+                        height={56}
+                        className="w-14 h-14 object-cover rounded-md border border-admin-border bg-black/10 shrink-0"
+                        unoptimized
+                      />
+                    ) : null}
                     <div className="min-w-0 flex-1">
                       <p className="text-xs font-semibold text-admin-text-primary truncate">
-                        {isGoogleDriveUrl(poHeader.invoice_image_url) ? 'Google Drive Invoice Document' : 'Uploaded Invoice Document'}
+                        {isGoogleDriveUrl(poHeader.invoice_image_url)
+                          ? 'Google Drive Invoice Document'
+                          : previewIsPdf
+                          ? 'Uploaded Invoice PDF'
+                          : 'Uploaded Invoice Document'}
                       </p>
-                      <a
-                        href={getFullImageUrl(poHeader.invoice_image_url) || poHeader.invoice_image_url}
-                        target="_blank"
-                        rel="noreferrer"
-                        className="text-[11px] text-admin-brand hover:underline flex items-center gap-1 mt-0.5"
-                      >
-                        View Full Document <ExternalLink size={10} />
-                      </a>
+                      {previewFullUrl ? (
+                        <a
+                          href={previewFullUrl}
+                          target="_blank"
+                          rel="noreferrer"
+                          className="text-[11px] text-admin-brand hover:underline flex items-center gap-1 mt-0.5"
+                        >
+                          View Full Document <ExternalLink size={10} />
+                        </a>
+                      ) : (
+                        <span className="text-[11px] text-admin-text-muted">Preparing preview...</span>
+                      )}
                     </div>
                     <button
                       type="button"

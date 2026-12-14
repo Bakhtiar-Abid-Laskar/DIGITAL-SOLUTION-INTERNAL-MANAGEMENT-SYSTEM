@@ -8,7 +8,9 @@ import {
   PurchaseOrderDetails,
   getImageThumbnailUrl, 
   getFullImageUrl, 
+  getSignedUrlCached,
   isGoogleDriveUrl, 
+  isPdfDocumentUrl,
   formatCurrency 
 } from '@repairshop/shared';
 import { 
@@ -29,6 +31,7 @@ export default function PurchaseDetailModal({
   onClose,
 }: PurchaseDetailModalProps) {
   const [orderDetails, setOrderDetails] = useState<PurchaseOrderDetails | null>(null);
+  const [signedInvoiceUrl, setSignedInvoiceUrl] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
 
   useEffect(() => {
@@ -59,12 +62,36 @@ export default function PurchaseDetailModal({
     };
   }, [purchase?.purchase_id]);
 
+  const rawInvoiceUrl = orderDetails?.invoice_image_url || purchase?.invoice_image_url || null;
+
+  useEffect(() => {
+    let active = true;
+    if (!rawInvoiceUrl) {
+      setSignedInvoiceUrl(null);
+      return;
+    }
+    if (isGoogleDriveUrl(rawInvoiceUrl)) {
+      setSignedInvoiceUrl(rawInvoiceUrl);
+      return;
+    }
+    getSignedUrlCached(supabase, 'purchase-invoices', rawInvoiceUrl)
+      .then((resolved) => {
+        if (active) setSignedInvoiceUrl(resolved);
+      })
+      .catch(() => {
+        if (active) setSignedInvoiceUrl(null);
+      });
+    return () => {
+      active = false;
+    };
+  }, [rawInvoiceUrl]);
+
   if (!purchase) return null;
 
-  const invoiceUrl = orderDetails?.invoice_image_url || purchase.invoice_image_url;
-  const isGDrive = isGoogleDriveUrl(invoiceUrl);
-  const fullImageUrl = getFullImageUrl(invoiceUrl) || invoiceUrl;
-  const thumbnailUrl = getImageThumbnailUrl(invoiceUrl, 600) || invoiceUrl;
+  const isGDrive = isGoogleDriveUrl(rawInvoiceUrl);
+  const isPdf = isPdfDocumentUrl(rawInvoiceUrl);
+  const fullImageUrl = getFullImageUrl(signedInvoiceUrl) || signedInvoiceUrl;
+  const thumbnailUrl = getImageThumbnailUrl(signedInvoiceUrl, 600) || signedInvoiceUrl;
 
   const hasMultiItems = orderDetails && orderDetails.items && orderDetails.items.length > 0;
 
@@ -249,33 +276,44 @@ export default function PurchaseDetailModal({
           )}
 
           {/* Invoice Document Viewer */}
-          {invoiceUrl ? (
+          {rawInvoiceUrl ? (
             <div className="border border-admin-border rounded-xl p-4 bg-admin-bg-elevated/30 space-y-3">
               <div className="flex items-center justify-between">
                 <div className="text-xs font-bold text-admin-text-primary uppercase tracking-wider flex items-center gap-1.5">
                   <ImageIcon size={14} className="text-admin-brand" />
-                  Attached Invoice Document {isGDrive && '(Google Drive)'}
+                  Attached Invoice Document {isGDrive ? '(Google Drive)' : isPdf ? '(PDF)' : ''}
                 </div>
 
-                <a
-                  href={fullImageUrl || invoiceUrl}
-                  target="_blank"
-                  rel="noreferrer"
-                  className="inline-flex items-center gap-1.5 text-xs font-semibold text-admin-brand hover:underline bg-admin-brand/10 hover:bg-admin-brand/20 px-2.5 py-1 rounded-lg transition-colors"
-                >
-                  <ExternalLink size={13} /> Open in {isGDrive ? 'Google Drive' : 'New Tab'}
-                </a>
+                {fullImageUrl ? (
+                  <a
+                    href={fullImageUrl}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="inline-flex items-center gap-1.5 text-xs font-semibold text-admin-brand hover:underline bg-admin-brand/10 hover:bg-admin-brand/20 px-2.5 py-1 rounded-lg transition-colors"
+                  >
+                    <ExternalLink size={13} /> Open in {isGDrive ? 'Google Drive' : 'New Tab'}
+                  </a>
+                ) : null}
               </div>
 
               <div className="relative border border-admin-border rounded-lg overflow-hidden bg-black/10 flex items-center justify-center min-h-[220px] p-2">
-                <Image
-                  src={thumbnailUrl || invoiceUrl}
-                  alt="Supplier Invoice Document"
-                  width={600}
-                  height={400}
-                  className="max-h-[320px] w-auto object-contain rounded"
-                  unoptimized
-                />
+                {!signedInvoiceUrl ? (
+                  <span className="text-xs text-admin-text-muted">Loading signed invoice document...</span>
+                ) : isPdf ? (
+                  <div className="text-center space-y-2 p-4">
+                    <FileText size={32} className="mx-auto text-admin-brand" />
+                    <p className="text-xs text-admin-text-secondary">PDF document attached. Use &ldquo;Open in New Tab&rdquo; above to view.</p>
+                  </div>
+                ) : (
+                  <Image
+                    src={thumbnailUrl || signedInvoiceUrl}
+                    alt="Supplier Invoice Document"
+                    width={600}
+                    height={400}
+                    className="max-h-[320px] w-auto object-contain rounded"
+                    unoptimized
+                  />
+                )}
               </div>
             </div>
           ) : (

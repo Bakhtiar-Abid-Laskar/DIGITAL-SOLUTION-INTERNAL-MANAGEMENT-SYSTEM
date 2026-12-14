@@ -15,6 +15,8 @@ import { useNavigation } from '@react-navigation/native';
 import {
   Supplier,
   getImageThumbnailUrl,
+  getSignedUrlCached,
+  isGoogleDriveUrl,
   formatCurrency,
   normalizeNumericBlur,
   parseNumericDraft,
@@ -75,6 +77,53 @@ interface CatalogProduct {
 }
 
 const UNIT_OPTIONS = ['Pcs', 'Set', 'Mtr', 'Box', 'Kg', 'Nos', 'Roll'];
+
+function SignedPurchasePreviewImage({ rawUrl }: { rawUrl: string }) {
+  const [resolvedUri, setResolvedUri] = useState<string | null>(
+    isGoogleDriveUrl(rawUrl) ? getImageThumbnailUrl(rawUrl, 300) : null
+  );
+
+  useEffect(() => {
+    let active = true;
+    const trimmed = rawUrl.trim();
+    if (!trimmed) {
+      setResolvedUri(null);
+      return;
+    }
+    if (isGoogleDriveUrl(trimmed)) {
+      setResolvedUri(getImageThumbnailUrl(trimmed, 300));
+      return;
+    }
+    getSignedUrlCached(supabase, 'purchase-invoices', trimmed)
+      .then((url) => {
+        if (active) setResolvedUri(url);
+      })
+      .catch(() => {
+        if (active) setResolvedUri(null);
+      });
+    return () => {
+      active = false;
+    };
+  }, [rawUrl]);
+
+  if (!resolvedUri) {
+    return (
+      <View style={[styles.imagePreview, { justifyContent: 'center', alignItems: 'center' }]}>
+        <ActivityIndicator size="small" color={colors.primary} />
+      </View>
+    );
+  }
+
+  return (
+    <Image
+      source={{ uri: resolvedUri }}
+      style={styles.imagePreview}
+      contentFit="cover"
+      transition={200}
+      cachePolicy="memory-disk"
+    />
+  );
+}
 
 export default function PurchaseIntakeScreen() {
   const navigation = useNavigation<any>();
@@ -304,14 +353,15 @@ export default function PurchaseIntakeScreen() {
       const fileName = `inv_${Date.now()}_${Math.random().toString(36).substring(7)}.jpg`;
       const filePath = `invoices/${fileName}`;
 
-      const publicUrl = await uploadFileToSupabaseStorage(
+      const uploadedPath = await uploadFileToSupabaseStorage(
         'purchase-invoices',
         filePath,
         compressedUri,
-        'image/jpeg'
+        'image/jpeg',
+        { returnPath: true }
       );
 
-      setState({ invoice_image_url: publicUrl });
+      setState({ invoice_image_url: uploadedPath });
       showToast({ title: 'Success', message: 'Invoice image uploaded successfully', type: 'success' });
     } catch (err: any) {
       console.error('Invoice image upload failed:', err);
@@ -627,19 +677,13 @@ export default function PurchaseIntakeScreen() {
                 </View>
               </View>
 
-              {/* Invoice Photo Attachment */}
+                {/* Invoice Photo Attachment */}
               <View style={styles.fieldGroup}>
                 <Text style={styles.fieldLabel}>Invoice Document Photo / Copy</Text>
 
                 {invoice_image_url ? (
                   <View style={styles.imagePreviewContainer}>
-                    <Image 
-                      source={{ uri: invoice_image_url }} 
-                      style={styles.imagePreview} 
-                      contentFit="cover" 
-                      transition={200}
-                      cachePolicy="memory-disk"
-                    />
+                    <SignedPurchasePreviewImage rawUrl={invoice_image_url} />
                     <View style={styles.imagePreviewOverlay}>
                       <Text style={styles.imageAttachedText}>Invoice Attached</Text>
                       <AppPressable style={styles.removeImageBtn} onPress={() => setState({ invoice_image_url: '' })}>

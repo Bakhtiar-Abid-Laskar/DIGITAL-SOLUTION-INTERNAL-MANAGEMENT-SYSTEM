@@ -13,7 +13,8 @@ export async function uploadFileToSupabaseStorage(
   bucket: string,
   filePath: string,
   localUri: string,
-  contentType: string = 'image/jpeg'
+  contentType: string = 'image/jpeg',
+  options?: { returnPath?: boolean }
 ): Promise<string> {
   let fileData: ArrayBuffer | Blob;
 
@@ -33,6 +34,10 @@ export async function uploadFileToSupabaseStorage(
     });
 
   if (uploadErr) throw uploadErr;
+
+  if (options?.returnPath) {
+    return filePath;
+  }
 
   const { data: publicData } = supabase.storage
     .from(bucket)

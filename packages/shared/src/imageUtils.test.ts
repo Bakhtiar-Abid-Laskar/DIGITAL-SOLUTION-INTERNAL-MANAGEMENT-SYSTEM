@@ -3,6 +3,7 @@ import {
   isGoogleDriveUrl,
   getImageThumbnailUrl,
   getFullImageUrl,
+  isPdfDocumentUrl,
 } from './imageUtils';
 
 describe('Google Drive Image Utilities', () => {
@@ -46,5 +47,12 @@ describe('Google Drive Image Utilities', () => {
     expect(getFullImageUrl(SHARING_URL)).toBe(
       `https://drive.google.com/thumbnail?id=${SAMPLE_FILE_ID}&sz=w1600`
     );
+  });
+
+  it('detects PDF invoice documents with or without signed query strings', () => {
+    expect(isPdfDocumentUrl('invoices/bill-1.pdf')).toBe(true);
+    expect(isPdfDocumentUrl('https://x.supabase.co/storage/v1/object/sign/purchase-invoices/invoices/bill.PDF?token=abc')).toBe(true);
+    expect(isPdfDocumentUrl('invoices/bill-1.jpg')).toBe(false);
+    expect(isPdfDocumentUrl(null)).toBe(false);
   });
 });

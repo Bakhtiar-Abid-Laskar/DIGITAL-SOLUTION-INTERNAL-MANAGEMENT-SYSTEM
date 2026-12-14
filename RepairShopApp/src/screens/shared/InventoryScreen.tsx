@@ -20,6 +20,8 @@ import {
   InventoryStockViewRow,
   PurchaseWithDetails,
   getImageThumbnailUrl,
+  getSignedUrlCached,
+  isGoogleDriveUrl,
   formatCurrency,
   formatDate,
   parseInventorySummary,
@@ -68,6 +70,7 @@ export default function InventoryScreen() {
 
   // Purchase History State
   const [purchases, setPurchases] = useState<PurchaseWithDetails[]>([]);
+  const [purchaseThumbUrls, setPurchaseThumbUrls] = useState<Record<string, string>>({});
   const [purchaseLoading, setPurchaseLoading] = useState(false);
   const [selectedPurchase, setSelectedPurchase] = useState<PurchaseWithDetails | null>(null);
 
@@ -204,7 +207,29 @@ export default function InventoryScreen() {
       });
       if (error) throw error;
       if (reqId !== purchaseReqRef.current) return;
-      setPurchases((data || []) as PurchaseWithDetails[]);
+      const rows = (data || []) as PurchaseWithDetails[];
+      setPurchases(rows);
+
+      const urlEntries = await Promise.all(
+        rows
+          .filter((row) => Boolean(row.invoice_image_url))
+          .map(async (row) => {
+            try {
+              const resolved = await getSignedUrlCached(supabase, 'purchase-invoices', row.invoice_image_url);
+              const thumb = resolved && isGoogleDriveUrl(row.invoice_image_url) ? getImageThumbnailUrl(resolved, 150) : resolved;
+              return thumb ? ([row.purchase_id, thumb] as const) : null;
+            } catch {
+              return null;
+            }
+          })
+      );
+      if (reqId === purchaseReqRef.current) {
+        const nextMap: Record<string, string> = {};
+        urlEntries.forEach((entry) => {
+          if (entry) nextMap[entry[0]] = entry[1];
+        });
+        setPurchaseThumbUrls(nextMap);
+      }
     } catch (err) {
       if (reqId === purchaseReqRef.current) {
         console.error('Error fetching mobile purchase history:', err);
@@ -389,7 +414,7 @@ export default function InventoryScreen() {
   ), [isAdmin]);
 
   const renderPurchaseCard = useCallback(({ item }: { item: PurchaseWithDetails }) => {
-    const thumb = getImageThumbnailUrl(item.invoice_image_url, 150);
+    const thumb = purchaseThumbUrls[item.purchase_id] || (isGoogleDriveUrl(item.invoice_image_url) ? getImageThumbnailUrl(item.invoice_image_url, 150) : null);
     const rawRate = Number(item.purchase_rate);
     const qty = Number(item.quantity) || 0;
     const baseTotal = Number(item.subtotal) > 0 ? Number(item.subtotal) : Number(item.total_amount);
@@ -440,10 +465,10 @@ export default function InventoryScreen() {
             </View>
           </View>
 
-          {item.invoice_image_url ? (
+          {item.invoice_image_url && thumb ? (
             <View style={styles.purchaseThumbWrapper}>
               <Image
-                source={{ uri: thumb || item.invoice_image_url }}
+                source={{ uri: thumb }}
                 style={styles.purchaseThumb}
                 resizeMode="cover"
               />

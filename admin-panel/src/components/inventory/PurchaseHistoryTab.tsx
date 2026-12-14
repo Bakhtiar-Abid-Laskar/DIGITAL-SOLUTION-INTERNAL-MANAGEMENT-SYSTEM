@@ -5,9 +5,12 @@ import Image from 'next/image';
 import { supabase } from '@/lib/supabase';
 import {
   PurchaseWithDetails,
+  getFullImageUrl,
   getISTDateRangeUTC,
   getImageThumbnailUrl,
+  getSignedUrlCached,
   isGoogleDriveUrl,
+  isPdfDocumentUrl,
   formatCurrency,
   sanitizeSearchTerm,
   useDebounceValue,
@@ -42,6 +45,7 @@ export function PurchaseHistoryTab({ onOpenIntakeModal, refreshKey = 0 }: Purcha
   const [currentPage, setCurrentPage] = useState(1);
   const [dateError, setDateError] = useState<string | null>(null);
   const [selectedPurchase, setSelectedPurchase] = useState<PurchaseWithDetails | null>(null);
+  const [signedInvoiceUrls, setSignedInvoiceUrls] = useState<Record<string, string>>({});
   const requestSeqRef = useRef(0);
 
   const PAGE_SIZE = 15;
@@ -69,7 +73,28 @@ export function PurchaseHistoryTab({ onOpenIntakeModal, refreshKey = 0 }: Purcha
 
       if (reqId !== requestSeqRef.current) return;
       if (error) throw error;
-      setPurchases((data || []) as PurchaseWithDetails[]);
+      const rows = (data || []) as PurchaseWithDetails[];
+      setPurchases(rows);
+
+      const urlEntries = await Promise.all(
+        rows
+          .filter((row) => Boolean(row.invoice_image_url))
+          .map(async (row) => {
+            try {
+              const signed = await getSignedUrlCached(supabase, 'purchase-invoices', row.invoice_image_url);
+              return signed ? ([row.purchase_id, signed] as const) : null;
+            } catch {
+              return null;
+            }
+          })
+      );
+      if (reqId === requestSeqRef.current) {
+        const nextMap: Record<string, string> = {};
+        urlEntries.forEach((entry) => {
+          if (entry) nextMap[entry[0]] = entry[1];
+        });
+        setSignedInvoiceUrls(nextMap);
+      }
     } catch (err) {
       if (reqId !== requestSeqRef.current) return;
       console.error('Error fetching purchase history:', err);
@@ -172,31 +197,47 @@ export function PurchaseHistoryTab({ onOpenIntakeModal, refreshKey = 0 }: Purcha
       header: 'Invoice',
       width: 'w-[10%]',
       align: 'center',
-      hideBelow: 'xl',
+      hideBelow: 'lg',
       cell: (item) => {
-        const thumb = getImageThumbnailUrl(item.invoice_image_url, 150);
+        if (!item.invoice_image_url) {
+          return <span className="text-xs text-admin-text-muted">—</span>;
+        }
+        const resolvedUrl = signedInvoiceUrls[item.purchase_id];
         const isGDrive = isGoogleDriveUrl(item.invoice_image_url);
-        return item.invoice_image_url ? (
+        const isPdf = isPdfDocumentUrl(item.invoice_image_url);
+        const thumb = resolvedUrl ? getImageThumbnailUrl(resolvedUrl, 150) : null;
+        const href = (resolvedUrl && (getFullImageUrl(resolvedUrl) || resolvedUrl)) || undefined;
+
+        if (!href) {
+          return <span className="text-xs text-admin-text-muted">...</span>;
+        }
+
+        return (
           <a
-            href={item.invoice_image_url}
+            href={href}
             target="_blank"
             rel="noreferrer"
             onClick={(e) => e.stopPropagation()}
-            className="inline-flex items-center gap-1 p-1 bg-admin-bg-subtle hover:bg-admin-bg-hover rounded-lg border border-admin-border transition-colors"
-            title={isGDrive ? 'Open in Google Drive' : 'View Invoice Image'}
+            className="inline-flex items-center gap-1.5 px-2 py-1 bg-admin-bg-subtle hover:bg-admin-bg-hover rounded-lg border border-admin-border transition-colors text-xs font-medium text-admin-brand"
+            title={isGDrive ? 'Open in Google Drive' : isPdf ? 'View Invoice PDF' : 'View Invoice Image'}
           >
-            <Image
-              src={thumb || item.invoice_image_url}
-              alt="Invoice Thumb"
-              width={24}
-              height={24}
-              className="w-6 h-6 object-cover rounded"
-              unoptimized
-            />
-            <ExternalLink size={11} className="text-admin-text-muted" />
+            {isPdf ? (
+              <FileText size={14} className="shrink-0" />
+            ) : thumb ? (
+              <Image
+                src={thumb}
+                alt="Invoice Thumb"
+                width={20}
+                height={20}
+                className="w-5 h-5 object-cover rounded shrink-0"
+                unoptimized
+              />
+            ) : (
+              <ImageIcon size={14} className="shrink-0" />
+            )}
+            <span>View</span>
+            <ExternalLink size={11} className="text-admin-text-muted shrink-0" />
           </a>
-        ) : (
-          <span className="text-xs text-admin-text-muted">—</span>
         );
       },
     },
@@ -326,7 +367,21 @@ export function PurchaseHistoryTab({ onOpenIntakeModal, refreshKey = 0 }: Purcha
             </div>
             <div className="flex items-center justify-between text-xs text-admin-text-muted">
               <span>{formatDate(item.purchase_date)}</span>
-              <span>Rate: {formatCurrency(item.purchase_rate)}</span>
+              <div className="flex items-center gap-3">
+                <span>Rate: {formatCurrency(item.purchase_rate)}</span>
+                {item.invoice_image_url && signedInvoiceUrls[item.purchase_id] ? (
+                  <a
+                    href={getFullImageUrl(signedInvoiceUrls[item.purchase_id]) || signedInvoiceUrls[item.purchase_id]}
+                    target="_blank"
+                    rel="noreferrer"
+                    onClick={(e) => e.stopPropagation()}
+                    className="inline-flex items-center gap-1 font-semibold text-admin-brand hover:underline"
+                  >
+                    <span>View Invoice</span>
+                    <ExternalLink size={11} />
+                  </a>
+                ) : null}
+              </div>
             </div>
           </div>
         )}

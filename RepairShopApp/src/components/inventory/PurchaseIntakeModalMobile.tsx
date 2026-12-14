@@ -1,4 +1,4 @@
-import React, { useState, useReducer } from 'react';
+import React, { useState, useReducer, useEffect } from 'react';
 import {
   Modal,
   View,
@@ -15,6 +15,7 @@ import {
   Supplier,
   formatCurrency,
   getImageThumbnailUrl,
+  getSignedUrlCached,
   isGoogleDriveUrl,
   normalizeNumericBlur,
   parseNumericDraft,
@@ -206,14 +207,15 @@ export function PurchaseIntakeModalMobile({
       const fileName = `inv-${Date.now()}-${Math.random().toString(36).substring(2, 8)}.jpg`;
       const filePath = `invoices/${fileName}`;
 
-      const publicUrl = await uploadFileToSupabaseStorage(
+      const uploadedPath = await uploadFileToSupabaseStorage(
         'purchase-invoices',
         filePath,
         compressedUri,
-        'image/jpeg'
+        'image/jpeg',
+        { returnPath: true }
       );
 
-      setState({ invoice_image_url: publicUrl });
+      setState({ invoice_image_url: uploadedPath });
     } catch (err: any) {
       console.error('Invoice image upload failed:', err);
       setState({ error: err.message || 'Failed to upload invoice image' });
@@ -298,7 +300,32 @@ export function PurchaseIntakeModalMobile({
   const taxAmount = subtotal * (taxRate / 100);
   const grandTotal = subtotal + taxAmount;
 
-  const previewThumbnail = getImageThumbnailUrl(invoice_image_url, 300);
+  const [signedPreviewUrl, setSignedPreviewUrl] = useState<string | null>(null);
+
+  useEffect(() => {
+    let active = true;
+    const raw = invoice_image_url.trim();
+    if (!raw) {
+      setSignedPreviewUrl(null);
+      return;
+    }
+    if (isGoogleDriveUrl(raw)) {
+      setSignedPreviewUrl(raw);
+      return;
+    }
+    getSignedUrlCached(supabase, 'purchase-invoices', raw)
+      .then((resolved) => {
+        if (active) setSignedPreviewUrl(resolved);
+      })
+      .catch(() => {
+        if (active) setSignedPreviewUrl(null);
+      });
+    return () => {
+      active = false;
+    };
+  }, [invoice_image_url]);
+
+  const previewThumbnail = getImageThumbnailUrl(signedPreviewUrl, 300);
 
   return (
     <Modal
