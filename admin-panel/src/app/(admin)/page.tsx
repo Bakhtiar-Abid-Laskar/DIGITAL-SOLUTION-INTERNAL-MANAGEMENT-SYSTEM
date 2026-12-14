@@ -23,16 +23,17 @@ import {
 import {
   formatCurrency,
   formatInvoiceCode,
+  getInvoiceStatusFilterValues,
   Job,
   JOB_STATUSES,
   OPEN_JOB_STATUSES,
   InvoiceStatus,
-  normalizeInvoiceStatus,
   POSTGREST_NON_COLLECTIBLE_INVOICE_STATUS_LIST,
   getDateIST,
   getAttendanceDateIST,
   getCurrentMonth,
   getISTDateKey,
+  getISTDateRangeUTC,
   getISTLastNDaysWindow,
   getISTMonthRangeUTC,
   matchesPhoneSearch,
@@ -42,6 +43,12 @@ import {
   WorkloadJobInput,
   WorkloadLevel,
 } from "@repairshop/shared";
+import {
+  computeOverviewInvoiceKpis,
+  computeOverviewJobKpis,
+  parseServerJobStatusCounts,
+  ServerJobStatusCounts,
+} from "@/lib/overviewMetrics";
 import { supabase } from "@/lib/supabase";
 import { useAuth } from "@/context/AuthContext";
 import { useToast } from "@/components/common/ToastProvider";
@@ -64,8 +71,6 @@ const RevenueChart = dynamic(() => import("@/components/dashboard/RevenueChart")
   loading: () => <div className="h-[280px] w-full rounded-lg bg-admin-bg-subtle skeleton-pulse" />
 });
 
-const ACTIVE_JOB_STATUSES = OPEN_JOB_STATUSES;
-const PIPELINE_STATUSES = ["Received", "In Progress", "Waiting for Materials", "Completed"] as const;
 const WORKLOAD_BAR_COLOR: Record<WorkloadLevel, string> = {
   idle: "bg-admin-success",
   moderate: "bg-admin-warning",
@@ -119,6 +124,9 @@ type MaterialReturn = {
 
 type DashboardData = {
   jobs: Job[];
+  serverJobCounts: ServerJobStatusCounts;
+  jobsTodayCount: number | null;
+  openJobsTodayCount: number | null;
   openWorkloadJobs: WorkloadJobInput[];
   technicians: Technician[];
   invoices: InvoiceRow[];
@@ -147,8 +155,6 @@ const isCurrentMonth = (isoDate: string | null | undefined) => {
   const currentMonthPrefix = getAttendanceDateIST().slice(0, 7);
   return getDateIST(new Date(isoDate)).startsWith(currentMonthPrefix);
 };
-
-const isActiveJob = (job: Job) => ACTIVE_JOB_STATUSES.includes(job.status as any);
 
 const statusQuery = (status: string) => `/jobs?status=${encodeURIComponent(status)}`;
 const technicianQuery = (id: string) => `/jobs?technician=${encodeURIComponent(id)}&status=active`;
@@ -204,6 +210,7 @@ export default function OverviewPage() {
         `)
         .neq("checkout_status", "confirmed")
         .neq("status", "used")
+        .neq("status", "returned")
         .is("usage_confirmed_at", null)
         .order("created_at", { ascending: false })
         .limit(8)
@@ -222,13 +229,18 @@ export default function OverviewPage() {
         source: "material_allotments",
       }));
 
-    const formattedJobMats: MaterialReturn[] = (fallback.data as any[] || [])
+      const formattedJobMats: MaterialReturn[] = (fallback.data as any[] || [])
       .filter((row: any) => {
         const jobStatus = row.jobs?.status;
         if (jobStatus === "Completed" || jobStatus === "Delivered" || jobStatus === "Cancelled") {
           return false;
         }
-        if (row.status === "used" || row.checkout_status === "confirmed" || row.usage_confirmed_at != null) {
+        if (
+          row.status === "used" ||
+          row.status === "returned" ||
+          row.checkout_status === "confirmed" ||
+          row.usage_confirmed_at != null
+        ) {
           return false;
         }
         return numberValue(row.quantity) > 0;
@@ -258,6 +270,12 @@ export default function OverviewPage() {
       else setLoading(true);
       setError(null);
 
+      const todayIstStr = getAttendanceDateIST();
+      const todayRange = getISTDateRangeUTC(todayIstStr, todayIstStr);
+      const pendingStatusValues = getInvoiceStatusFilterValues("unpaid", {
+        includePartialInUnpaid: true,
+      }) || ["unpaid", "Unpaid", "pending", "Pending", "partial", "Partial"];
+
       const currentMonthRange = getISTMonthRangeUTC(getCurrentMonth());
       const paymentsBaseQuery = supabase
         .from("payments")
@@ -271,12 +289,44 @@ export default function OverviewPage() {
               .lt("created_at", currentMonthRange.endExclusiveUtcIso)
           : paymentsBaseQuery.limit(250);
 
-      const [jobsRes, openWorkloadJobsRes, techRes, invoicesRes, paymentsRes, inventoryRes, materialReturns] = await Promise.all([
+      const jobsTodayQuery = todayRange.isValid && todayRange.startUtcIso && todayRange.endUtcIso
+        ? supabase
+            .from("jobs")
+            .select("id", { count: "exact", head: true })
+            .gte("created_at", todayRange.startUtcIso)
+            .lte("created_at", todayRange.endUtcIso)
+        : Promise.resolve({ count: null, error: null });
+
+      const openJobsTodayQuery = todayRange.isValid && todayRange.startUtcIso && todayRange.endUtcIso
+        ? supabase
+            .from("jobs")
+            .select("id", { count: "exact", head: true })
+            .in("status", [...OPEN_JOB_STATUSES])
+            .gte("created_at", todayRange.startUtcIso)
+            .lte("created_at", todayRange.endUtcIso)
+        : Promise.resolve({ count: null, error: null });
+
+      const [
+        jobsRes,
+        jobCountsRes,
+        jobsTodayRes,
+        openJobsTodayRes,
+        openWorkloadJobsRes,
+        techRes,
+        invoicesRes,
+        pendingInvoicesRes,
+        paymentsRes,
+        inventoryRes,
+        materialReturns,
+      ] = await Promise.all([
         supabase
           .from("jobs")
           .select("*, technician:users!jobs_technician_id_fkey(name), job_technicians(technician_id, removed_at, technician:users!job_technicians_technician_id_fkey(name))")
           .order("created_at", { ascending: false })
           .limit(250),
+        supabase.rpc("get_job_status_counts"),
+        jobsTodayQuery,
+        openJobsTodayQuery,
         supabase
           .from("jobs")
           .select("id, status, technician_id, job_technicians(technician_id, removed_at)")
@@ -292,6 +342,11 @@ export default function OverviewPage() {
           .not("status", "in", POSTGREST_NON_COLLECTIBLE_INVOICE_STATUS_LIST)
           .order("created_at", { ascending: false })
           .limit(250),
+        supabase
+          .from("invoices")
+          .select("id, invoice_code, customer_name, status, grand_total, amount_paid, created_at, paid_at")
+          .in("status", pendingStatusValues)
+          .order("created_at", { ascending: false }),
         paymentsQuery,
         supabase
           .from("inventory_stock_view")
@@ -305,6 +360,23 @@ export default function OverviewPage() {
       const blockingError = jobsRes.error || techRes.error;
       if (blockingError) throw blockingError;
 
+      const recentJobsList = (jobsRes.data || []) as Job[];
+      const serverJobCounts = jobCountsRes.error
+        ? parseServerJobStatusCounts(null, recentJobsList)
+        : parseServerJobStatusCounts(jobCountsRes.data, recentJobsList);
+
+      // Merge recent invoices with the complete untruncated pending/unpaid invoice set
+      const invoiceById = new Map<string, InvoiceRow>();
+      for (const inv of (invoicesRes.data || []) as InvoiceRow[]) {
+        invoiceById.set(inv.id, inv);
+      }
+      for (const inv of (pendingInvoicesRes.data || []) as InvoiceRow[]) {
+        invoiceById.set(inv.id, inv);
+      }
+      const mergedInvoices = Array.from(invoiceById.values()).sort(
+        (a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime()
+      );
+
       const inventoryAlerts = ((inventoryRes.data || []) as any[])
         .map((item) => ({
           id: item.id,
@@ -316,12 +388,15 @@ export default function OverviewPage() {
         }));
 
       setData({
-        jobs: (jobsRes.data || []) as any,
+        jobs: recentJobsList,
+        serverJobCounts,
+        jobsTodayCount: typeof jobsTodayRes.count === "number" ? jobsTodayRes.count : null,
+        openJobsTodayCount: typeof openJobsTodayRes.count === "number" ? openJobsTodayRes.count : null,
         openWorkloadJobs: openWorkloadJobsRes.error
-          ? ((jobsRes.data || []) as WorkloadJobInput[])
+          ? (recentJobsList as WorkloadJobInput[])
           : ((openWorkloadJobsRes.data || []) as WorkloadJobInput[]),
         technicians: (techRes.data || []) as Technician[],
-        invoices: invoicesRes.error ? [] : ((invoicesRes.data || []) as InvoiceRow[]),
+        invoices: mergedInvoices,
         payments: paymentsRes.error ? [] : ((paymentsRes.data || []) as PaymentRow[]),
         inventoryAlerts,
         materialReturns,
@@ -371,11 +446,14 @@ export default function OverviewPage() {
 
   const derived = useMemo(() => {
     const empty = {
+      totalJobs: 0,
       jobsToday: 0,
       openJobs: 0,
       openJobsToday: 0,
+      receivedJobs: 0,
       inProgress: 0,
       waitingParts: 0,
+      pausedOtherJobs: 0,
       readyPickup: 0,
       unpaidReady: 0,
       todaySales: 0,
@@ -394,30 +472,28 @@ export default function OverviewPage() {
     };
     if (!data) return empty;
 
-    const activeJobs = data.jobs.filter(isActiveJob);
-    const jobsToday = data.jobs.filter((job) => sameDay(job.created_at)).length;
-    const openJobsToday = activeJobs.filter((job) => sameDay(job.created_at)).length;
-    const paidInvoices = data.invoices.filter((invoice) => normalizeInvoiceStatus(invoice.status) === "paid");
+    const jobKpis = computeOverviewJobKpis({
+      serverCounts: data.serverJobCounts,
+      jobsTodayCount: data.jobsTodayCount,
+      openJobsTodayCount: data.openJobsTodayCount,
+      recentJobs: data.jobs,
+      isSameDay: sameDay,
+    });
+
+    const invoiceKpis = computeOverviewInvoiceKpis(data.invoices);
+    const { paidInvoices, pendingInvoiceRows, unpaidCount, pendingPaymentsTotal, invoiceBalance } = invoiceKpis;
+
     const todayInvoices = paidInvoices.filter((invoice) => sameDay(invoice.paid_at || invoice.created_at));
     const monthInvoices = paidInvoices.filter((invoice) => isCurrentMonth(invoice.paid_at || invoice.created_at));
     const todayExpensesRows = data.payments.filter((payment) => sameDay(payment.created_at));
     const monthExpensesRows = data.payments.filter((payment) => isCurrentMonth(payment.created_at));
-    const invoiceBalance = (invoice: InvoiceRow) =>
-      Math.max(0, numberValue(invoice.grand_total) - numberValue(invoice.amount_paid));
-    const pendingInvoiceRows = data.invoices.filter((invoice) => {
-      const s = normalizeInvoiceStatus(invoice.status);
-      return (s === "unpaid" || s === "partial") && invoiceBalance(invoice) > 0;
-    });
     const todaySales = todayInvoices.reduce((sum, invoice) => sum + numberValue(invoice.grand_total), 0);
     const todayExpenses = todayExpensesRows.reduce((sum, payment) => sum + numberValue(payment.amount), 0);
     const monthRevenue = monthInvoices.reduce((sum, invoice) => sum + numberValue(invoice.grand_total), 0);
     const monthExpenses = monthExpensesRows.reduce((sum, payment) => sum + numberValue(payment.amount), 0);
-    const pendingPayments = pendingInvoiceRows.reduce((sum, invoice) => sum + invoiceBalance(invoice), 0);
+    const pendingPayments = pendingPaymentsTotal;
 
-    const pipeline = PIPELINE_STATUSES.map((status) => ({
-      status,
-      count: data.jobs.filter((job) => job.status === status).length,
-    }));
+    const pipeline = jobKpis.pipeline;
 
     const technicianWorkload = computeTechnicianWorkloads(
       data.technicians,
@@ -508,13 +584,16 @@ export default function OverviewPage() {
     ].sort((a, b) => new Date(b.time).getTime() - new Date(a.time).getTime()).slice(0, 8);
 
     return {
-      jobsToday,
-      openJobs: activeJobs.length,
-      openJobsToday,
-      inProgress: data.jobs.filter((job) => job.status === "In Progress").length,
-      waitingParts: data.jobs.filter((job) => job.status === "Waiting for Materials").length,
-      readyPickup: data.jobs.filter((job) => job.status === "Completed").length,
-      unpaidReady: pendingInvoices.length,
+      totalJobs: jobKpis.totalJobs,
+      jobsToday: jobKpis.jobsToday,
+      openJobs: jobKpis.openJobs,
+      openJobsToday: jobKpis.openJobsToday,
+      receivedJobs: jobKpis.receivedJobs,
+      inProgress: jobKpis.inProgress,
+      waitingParts: jobKpis.waitingParts,
+      pausedOtherJobs: jobKpis.pausedOtherJobs,
+      readyPickup: jobKpis.readyPickup,
+      unpaidReady: unpaidCount,
       todaySales,
       todayTransactions: todayInvoices.length,
       todayExpenses,
@@ -702,8 +781,18 @@ export default function OverviewPage() {
       </section>
 
       <section className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
-        <KpiCard title="Open Jobs" value={derived.openJobs} detail={`+${derived.openJobsToday} today`} href="/jobs?status=active" icon={<Briefcase size={18} />} />
-        <KpiCard title="In Progress" value={derived.inProgress} detail={`${derived.waitingParts} waiting parts`} href={statusQuery("In Progress")} icon={<Wrench size={18} />} />
+        <KpiCard title="Open Jobs" value={derived.openJobs} detail={`+${derived.jobsToday} today`} href="/jobs?status=active" icon={<Briefcase size={18} />} />
+        <KpiCard
+          title="In Progress"
+          value={derived.inProgress}
+          detail={
+            derived.pausedOtherJobs > 0
+              ? `${derived.waitingParts} waiting · ${derived.pausedOtherJobs} paused · ${derived.receivedJobs} queued`
+              : `${derived.waitingParts} waiting parts · ${derived.receivedJobs} queued`
+          }
+          href={statusQuery("In Progress")}
+          icon={<Wrench size={18} />}
+        />
         <KpiCard title="Ready for Pickup" value={derived.readyPickup} detail={`${derived.unpaidReady} unpaid invoice(s)`} href={statusQuery("Completed")} icon={<CheckCircle2 size={18} />} />
         <KpiCard title="Today's Sales" value={formatCurrency(derived.todaySales)} detail={`${derived.todayTransactions} transactions`} href="/sales?status=paid" icon={<IndianRupee size={18} />} />
       </section>
@@ -742,7 +831,7 @@ export default function OverviewPage() {
           </CardHeader>
           <CardContent className="space-y-3">
             {derived.pipeline.map((stage) => {
-              const total = Math.max(data.jobs.length, 1);
+              const total = Math.max(derived.totalJobs, 1);
               const width = Math.max(4, (stage.count / total) * 100);
               return (
                 <Link key={stage.status} href={statusQuery(stage.status)} className="block rounded-lg border border-admin-border p-3 hover:bg-admin-bg-subtle transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-admin-accent">
