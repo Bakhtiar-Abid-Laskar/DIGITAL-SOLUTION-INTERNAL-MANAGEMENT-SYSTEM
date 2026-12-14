@@ -113,7 +113,7 @@ Deno.serve(async (req: Request) => {
       });
     }
 
-    // 2. Fetch all invoices for this customer
+    // 2. Fetch all active collectible invoices for this customer (exclude cancelled, amended, draft)
     const { data: invoices, error: invError } = await supabase
       .from('invoices')
       .select(`
@@ -129,17 +129,23 @@ Deno.serve(async (req: Request) => {
         )
       `)
       .eq('customer_id', customerId)
+      .not('status', 'in', '("cancelled","Cancelled","amended","Amended","draft","Draft")')
       .order('created_at', { ascending: true });
 
     if (invError) throw invError;
 
-    // 3. Fetch all installment payments for this customer's invoices
-    const invoiceIds = (invoices || []).map((i: any) => i.id);
+    const activeInvoices = (invoices || []).filter((inv: any) => {
+      const s = String(inv.status || '').toLowerCase();
+      return s !== 'cancelled' && s !== 'amended' && s !== 'draft';
+    });
+
+    // 3. Fetch all installment payments for this customer's active invoices
+    const invoiceIds = activeInvoices.map((i: any) => i.id);
     let payments: any[] = [];
     if (invoiceIds.length > 0) {
       const { data: pData, error: pError } = await supabase
         .from('invoice_payments')
-        .select('id, invoice_id, customer_id, amount, payment_method, reference_number, notes, created_at')
+        .select('id, invoice_id, customer_id, amount, payment_method, reference_number, receipt_code, notes, created_at')
         .in('invoice_id', invoiceIds)
         .order('created_at', { ascending: true });
 
@@ -147,20 +153,16 @@ Deno.serve(async (req: Request) => {
       payments = pData || [];
     }
 
-    // 4. Calculate financial summary totals
+    // 4. Calculate financial summary totals from active invoices & single source of truth invoice_payments
     let totalInvoiced = 0;
     let totalPaid = 0;
 
-    (invoices || []).forEach((inv: any) => {
+    activeInvoices.forEach((inv: any) => {
       totalInvoiced += Number(inv.grand_total || 0);
       const invPayments = payments.filter((p: any) => p.invoice_id === inv.id);
-      if (invPayments.length > 0) {
-        invPayments.forEach((p: any) => {
-          totalPaid += Number(p.amount || 0);
-        });
-      } else {
-        totalPaid += Number(inv.amount_paid || 0);
-      }
+      invPayments.forEach((p: any) => {
+        totalPaid += Number(p.amount || 0);
+      });
     });
 
     const pendingBalance = Math.max(0, totalInvoiced - totalPaid);
@@ -420,7 +422,7 @@ Deno.serve(async (req: Request) => {
     // Populate data rows grouped by invoice
     let currentRowIdx = 14;
 
-    (invoices || []).forEach((inv: any) => {
+    activeInvoices.forEach((inv: any) => {
       const invPayments = payments.filter((p: any) => p.invoice_id === inv.id);
       const grandTotal = Number(inv.grand_total || 0);
 
