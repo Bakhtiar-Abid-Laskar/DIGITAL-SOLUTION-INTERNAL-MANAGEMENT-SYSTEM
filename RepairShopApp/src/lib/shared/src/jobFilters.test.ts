@@ -1,14 +1,20 @@
 import {
+  EXCLUDED_INVOICE_STATUSES,
+  INVOICE_STATUSES,
   JOB_PRIORITIES,
   JOB_STATUSES,
+  NON_COLLECTIBLE_INVOICE_STATUSES,
   OPEN_JOB_STATUSES,
   TERMINAL_JOB_STATUSES,
   buildInvoiceSearchOrClause,
   buildSafeOrIlikeClause,
+  deriveInvoiceStatus,
   escapePostgrestLike,
   extractPhoneSearchVariants,
   getInvoiceStatusFilterValues,
+  isInvoiceExcludedFromTotals,
   matchesPhoneSearch,
+  normalizeInvoiceStatus,
   normalizeJobTabFilter,
   quotePostgrestValue,
   sanitizeSearchTerm,
@@ -102,5 +108,28 @@ describe('jobFilters shared constants & query helpers', () => {
     expect(sanitizeSpreadsheetCell('@cmd')).toBe("'@cmd");
     expect(sanitizeSpreadsheetCell('Shop electricity bill')).toBe('Shop electricity bill');
     expect(sanitizeSpreadsheetCell(null)).toBe('');
+  });
+
+  it('derives and excludes invoice statuses consistently (#10 / #13)', () => {
+    expect(INVOICE_STATUSES).toEqual(['draft', 'unpaid', 'partial', 'paid', 'amended', 'cancelled']);
+    expect(EXCLUDED_INVOICE_STATUSES).toEqual(['cancelled', 'amended']);
+    expect(NON_COLLECTIBLE_INVOICE_STATUSES).toEqual(['cancelled', 'amended', 'draft']);
+
+    expect(normalizeInvoiceStatus('pending')).toBe('unpaid');
+    expect(normalizeInvoiceStatus('PAID')).toBe('paid');
+    expect(normalizeInvoiceStatus('void')).toBe('cancelled');
+
+    expect(isInvoiceExcludedFromTotals('cancelled')).toBe(true);
+    expect(isInvoiceExcludedFromTotals('Amended')).toBe(true);
+    expect(isInvoiceExcludedFromTotals('draft')).toBe(false);
+    expect(isInvoiceExcludedFromTotals('draft', { excludeDraft: true })).toBe(true);
+    expect(isInvoiceExcludedFromTotals('unpaid', { excludeDraft: true })).toBe(false);
+
+    expect(deriveInvoiceStatus({ status: 'draft', amountPaid: 0, grandTotal: 1000 })).toBe('draft');
+    expect(deriveInvoiceStatus({ status: 'draft', amountPaid: 200, grandTotal: 1000 })).toBe('partial');
+    expect(deriveInvoiceStatus({ status: 'unpaid', amountPaid: 0, grandTotal: 1000 })).toBe('unpaid');
+    expect(deriveInvoiceStatus({ status: 'unpaid', amountPaid: 1000, grandTotal: 1000 })).toBe('paid');
+    expect(deriveInvoiceStatus({ status: 'cancelled', amountPaid: 1000, grandTotal: 1000 })).toBe('cancelled');
+    expect(deriveInvoiceStatus({ status: 'amended', amountPaid: 1000, grandTotal: 1000 })).toBe('amended');
   });
 });

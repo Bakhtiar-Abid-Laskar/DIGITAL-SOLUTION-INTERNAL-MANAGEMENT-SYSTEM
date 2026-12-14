@@ -22,6 +22,7 @@ import {
   LineItem,
   parseNumericDraft,
   resolveTaxPercent,
+  deriveInvoiceStatus,
 } from '@repairshop/shared';
 import { openWhatsAppChat } from '../../utils/openWhatsAppChat';
 import { AppPressable } from '../../components/common/AppPressable';
@@ -382,7 +383,7 @@ export default function NewSaleScreen() {
       const enteredAmountPaid = form.amount_paid && form.amount_paid.trim() !== ''
         ? Number(form.amount_paid)
         : grandTotal;
-      const derivedStatus = enteredAmountPaid >= grandTotal && grandTotal > 0 ? 'paid' : 'draft';
+      const derivedStatus = deriveInvoiceStatus({ amountPaid: enteredAmountPaid, grandTotal });
 
       if (!customerId) throw new Error('Customer could not be resolved. Please check the name and contact.');
 

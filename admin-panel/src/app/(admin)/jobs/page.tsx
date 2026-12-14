@@ -11,6 +11,7 @@ import {
   canMarkJobDelivered,
   formatCurrency,
   getISTDateRangeUTC,
+  POSTGREST_EXCLUDED_INVOICE_STATUS_LIST,
   useDebounceValue,
 } from '@repairshop/shared';
 import { ActiveFiltersBar, ActiveFilterItem } from "@/components/common/ActiveFiltersBar";
@@ -304,7 +305,7 @@ export default function JobsPage() {
         .from('invoices')
         .select('id, grand_total, amount_paid, status')
         .eq('job_id', job.id)
-        .neq('status', 'cancelled');
+        .not('status', 'in', POSTGREST_EXCLUDED_INVOICE_STATUS_LIST);
       if (invErr) throw invErr;
 
       const rows = invRows || [];

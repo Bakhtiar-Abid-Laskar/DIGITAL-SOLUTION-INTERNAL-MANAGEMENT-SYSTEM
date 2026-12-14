@@ -7,6 +7,7 @@ import { ChevronRight } from 'lucide-react-native';
 import { supabase } from '../../lib/supabase';
 import { Job, JobMaterial } from '../../types/job';
 import { mapErrorToUserMessage } from '../../utils/errorMessages';
+import { POSTGREST_EXCLUDED_INVOICE_STATUS_LIST } from '@repairshop/shared';
 import { useRealtimeSubscription } from '../../hooks/useRealtimeSubscription';
 
 import JobDetailShell from '../../components/jobs/JobDetailShell';
@@ -71,11 +72,14 @@ export default function AdminJobDetailScreen() {
       if (matsError) throw matsError;
       setMaterials(matsData || []);
 
-      // Check if an invoice already exists for this job
+      // Check if an active invoice already exists for this job (exclude cancelled/amended)
       const { data: invData } = await supabase
         .from('invoices')
         .select('id, invoice_code, grand_total, amount_paid, status')
         .eq('job_id', jobId)
+        .not('status', 'in', POSTGREST_EXCLUDED_INVOICE_STATUS_LIST)
+        .order('created_at', { ascending: false })
+        .limit(1)
         .maybeSingle();
 
       setExistingInvoice(invData || null);

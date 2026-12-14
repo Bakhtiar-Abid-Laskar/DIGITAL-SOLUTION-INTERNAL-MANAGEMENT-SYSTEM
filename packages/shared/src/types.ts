@@ -189,7 +189,7 @@ export interface InventoryItem {
 
 export type TaxMode   = 'inclusive' | 'exclusive';
 export type TaxRegime = 'intra_state' | 'inter_state' | 'legacy';
-export type InvoiceStatus = 'draft' | 'paid' | 'cancelled';
+export type InvoiceStatus = 'draft' | 'unpaid' | 'partial' | 'paid' | 'amended' | 'cancelled';
 export type PaymentMethod = 'Cash' | 'Card' | 'UPI' | 'Bank Transfer' | 'Other';
 
 /** mirrors public.products */
@@ -264,6 +264,7 @@ export interface Invoice {
   sale_code?: string;
   invoice_number?: string;
   customer_name: string;
+  customer_id?: string | null;
   customer_contact?: string | null;
   customer_email?: string | null;
   customer_gstin?: string | null;
@@ -276,6 +277,7 @@ export interface Invoice {
   discount: number;
   round_off: number;
   grand_total: number;
+  amount_paid?: number;
   payment_method?: PaymentMethod | null;
   status: InvoiceStatus;
   notes?: string | null;

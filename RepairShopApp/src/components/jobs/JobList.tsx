@@ -5,7 +5,7 @@ import { AppPressable } from '../common/AppPressable';
 import { Search, Inbox, AlertTriangle, X } from 'lucide-react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Job } from '../../types/job';
-import { canMarkJobDelivered, formatCurrency } from '@repairshop/shared';
+import { canMarkJobDelivered, formatCurrency, POSTGREST_EXCLUDED_INVOICE_STATUS_LIST } from '@repairshop/shared';
 import { supabase } from '../../lib/supabase';
 import { useAuth } from '../../context/AuthContext';
 import { useToast } from '../../context/ToastContext';
@@ -110,7 +110,7 @@ export default function JobList({
         .from('invoices')
         .select('id, grand_total, amount_paid, status')
         .eq('job_id', job.id)
-        .neq('status', 'cancelled');
+        .not('status', 'in', POSTGREST_EXCLUDED_INVOICE_STATUS_LIST);
       if (invErr) throw invErr;
 
       const rows = invRows || [];

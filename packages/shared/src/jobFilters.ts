@@ -1,5 +1,78 @@
 import { getInvoiceSearchPatterns } from './billing';
-import { JobPriority, JobStatus } from './types';
+import { InvoiceStatus, JobPriority, JobStatus } from './types';
+
+export const INVOICE_STATUSES: readonly InvoiceStatus[] = [
+  'draft',
+  'unpaid',
+  'partial',
+  'paid',
+  'amended',
+  'cancelled',
+] as const;
+
+export const EXCLUDED_INVOICE_STATUSES: readonly InvoiceStatus[] = [
+  'cancelled',
+  'amended',
+] as const;
+
+export const NON_COLLECTIBLE_INVOICE_STATUSES: readonly InvoiceStatus[] = [
+  'cancelled',
+  'amended',
+  'draft',
+] as const;
+
+export const POSTGREST_EXCLUDED_INVOICE_STATUS_LIST = '("cancelled","Cancelled","amended","Amended")';
+export const POSTGREST_NON_COLLECTIBLE_INVOICE_STATUS_LIST = '("cancelled","Cancelled","amended","Amended","draft","Draft")';
+
+/**
+ * Normalizes raw invoice status strings (including legacy `'pending'`) into canonical `InvoiceStatus`.
+ */
+export function normalizeInvoiceStatus(raw: string | null | undefined): InvoiceStatus {
+  const s = (raw || '').trim().toLowerCase();
+  if (s === 'paid') return 'paid';
+  if (s === 'partial') return 'partial';
+  if (s === 'draft') return 'draft';
+  if (s === 'amended') return 'amended';
+  if (s === 'cancelled' || s === 'void') return 'cancelled';
+  return 'unpaid';
+}
+
+/**
+ * Returns true when an invoice should be excluded from active revenue, ledger, pending dues,
+ * or job-to-invoice lookups.
+ */
+export function isInvoiceExcludedFromTotals(
+  status: string | null | undefined,
+  options?: { excludeDraft?: boolean }
+): boolean {
+  const norm = normalizeInvoiceStatus(status);
+  if (norm === 'cancelled' || norm === 'amended') return true;
+  if (options?.excludeDraft && norm === 'draft') return true;
+  return false;
+}
+
+/**
+ * Derives canonical `InvoiceStatus` from an explicit status override and payment totals.
+ * Preserves terminal states (`cancelled`, `amended`) and unissued `draft` bills with zero payment.
+ */
+export function deriveInvoiceStatus(params: {
+  status?: string | null;
+  amountPaid?: number | null;
+  grandTotal?: number | null;
+}): InvoiceStatus {
+  const rawLower = (params.status || '').trim().toLowerCase();
+  if (rawLower === 'cancelled' || rawLower === 'void') return 'cancelled';
+  if (rawLower === 'amended') return 'amended';
+
+  const paid = Math.round((Number(params.amountPaid) || 0) * 100) / 100;
+  const total = Math.round((Number(params.grandTotal) || 0) * 100) / 100;
+
+  if (rawLower === 'draft' && paid <= 0) return 'draft';
+  if (total <= 0) return rawLower === 'draft' ? 'draft' : 'paid';
+  if (paid >= total) return 'paid';
+  if (paid > 0) return 'partial';
+  return 'unpaid';
+}
 
 export const JOB_STATUSES: readonly JobStatus[] = [
   'Received',

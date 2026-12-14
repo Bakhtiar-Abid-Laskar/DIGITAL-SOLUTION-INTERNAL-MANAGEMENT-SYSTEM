@@ -69,11 +69,14 @@ serve(async (req: Request) => {
       })
     }
 
-    // Fetch the invoice and job details
+    // Fetch the active invoice and job details (exclude cancelled/amended)
     let { data: invoice, error: invoiceError } = await supabase
       .from('invoices')
       .select('*')
       .eq('job_id', jobId)
+      .not('status', 'in', '("cancelled","Cancelled","amended","Amended")')
+      .order('created_at', { ascending: false })
+      .limit(1)
       .maybeSingle()
 
     if (!invoice) {

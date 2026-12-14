@@ -144,6 +144,9 @@ serve(async (req: Request) => {
                 .from('invoices')
                 .select('grand_total, amount_paid')
                 .eq('job_id', newJob.id)
+                .not('status', 'in', '("cancelled","Cancelled","amended","Amended")')
+                .order('created_at', { ascending: false })
+                .limit(1)
                 .maybeSingle();
 
               if (inv?.grand_total && Number(inv.grand_total) > 0) {

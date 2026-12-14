@@ -171,7 +171,8 @@ Deno.serve(async (req: Request) => {
           const { error: updateError } = await supabaseAdmin
             .from('invoices')
             .update({ drive_link: existingDriveLink, drive_file_id: driveFileId })
-            .eq('job_id', jobId);
+            .eq('job_id', jobId)
+            .not('status', 'in', '("cancelled","Cancelled","amended","Amended")');
 
           if (updateError) throw new Error(`invoices update error: ${updateError.message}`);
           driveLink = existingDriveLink;
@@ -201,7 +202,8 @@ Deno.serve(async (req: Request) => {
           const { error: updateError } = await supabaseAdmin
             .from('invoices')
             .update({ drive_link: webViewLink, drive_file_id: fileId })
-            .eq('job_id', jobId);
+            .eq('job_id', jobId)
+            .not('status', 'in', '("cancelled","Cancelled","amended","Amended")');
 
           if (updateError) throw new Error(`invoices update error: ${updateError.message}`);
         }

@@ -26,6 +26,9 @@ import {
   Job,
   JOB_STATUSES,
   OPEN_JOB_STATUSES,
+  InvoiceStatus,
+  normalizeInvoiceStatus,
+  POSTGREST_NON_COLLECTIBLE_INVOICE_STATUS_LIST,
   getDateIST,
   getAttendanceDateIST,
   getCurrentMonth,
@@ -79,8 +82,9 @@ type InvoiceRow = {
   id: string;
   invoice_code: string;
   customer_name: string;
-  status: "draft" | "paid" | "cancelled";
+  status: InvoiceStatus | string;
   grand_total: number | string | null;
+  amount_paid?: number | string | null;
   created_at: string;
   paid_at?: string | null;
 };
@@ -284,8 +288,8 @@ export default function OverviewPage() {
           .order("name", { ascending: true }),
         supabase
           .from("invoices")
-          .select("id, invoice_code, customer_name, status, grand_total, created_at, paid_at")
-          .neq("status", "cancelled")
+          .select("id, invoice_code, customer_name, status, grand_total, amount_paid, created_at, paid_at")
+          .not("status", "in", POSTGREST_NON_COLLECTIBLE_INVOICE_STATUS_LIST)
           .order("created_at", { ascending: false })
           .limit(250),
         paymentsQuery,
@@ -393,18 +397,22 @@ export default function OverviewPage() {
     const activeJobs = data.jobs.filter(isActiveJob);
     const jobsToday = data.jobs.filter((job) => sameDay(job.created_at)).length;
     const openJobsToday = activeJobs.filter((job) => sameDay(job.created_at)).length;
-    const paidInvoices = data.invoices.filter((invoice) => invoice.status === "paid");
+    const paidInvoices = data.invoices.filter((invoice) => normalizeInvoiceStatus(invoice.status) === "paid");
     const todayInvoices = paidInvoices.filter((invoice) => sameDay(invoice.paid_at || invoice.created_at));
     const monthInvoices = paidInvoices.filter((invoice) => isCurrentMonth(invoice.paid_at || invoice.created_at));
     const todayExpensesRows = data.payments.filter((payment) => sameDay(payment.created_at));
     const monthExpensesRows = data.payments.filter((payment) => isCurrentMonth(payment.created_at));
+    const invoiceBalance = (invoice: InvoiceRow) =>
+      Math.max(0, numberValue(invoice.grand_total) - numberValue(invoice.amount_paid));
+    const pendingInvoiceRows = data.invoices.filter((invoice) => {
+      const s = normalizeInvoiceStatus(invoice.status);
+      return (s === "unpaid" || s === "partial") && invoiceBalance(invoice) > 0;
+    });
     const todaySales = todayInvoices.reduce((sum, invoice) => sum + numberValue(invoice.grand_total), 0);
     const todayExpenses = todayExpensesRows.reduce((sum, payment) => sum + numberValue(payment.amount), 0);
     const monthRevenue = monthInvoices.reduce((sum, invoice) => sum + numberValue(invoice.grand_total), 0);
     const monthExpenses = monthExpensesRows.reduce((sum, payment) => sum + numberValue(payment.amount), 0);
-    const pendingPayments = data.invoices
-      .filter((invoice) => invoice.status === "draft")
-      .reduce((sum, invoice) => sum + numberValue(invoice.grand_total), 0);
+    const pendingPayments = pendingInvoiceRows.reduce((sum, invoice) => sum + invoiceBalance(invoice), 0);
 
     const pipeline = PIPELINE_STATUSES.map((status) => ({
       status,
@@ -417,7 +425,7 @@ export default function OverviewPage() {
     );
 
     const waitingJobs = data.jobs.filter((job) => job.status === "Waiting for Materials").slice(0, 4);
-    const pendingInvoices = data.invoices.filter((invoice) => invoice.status === "draft").slice(0, 3);
+    const pendingInvoices = pendingInvoiceRows.slice(0, 3);
     const criticalStock = data.inventoryAlerts.filter((item) => item.quantity <= 0).slice(0, 3);
     const lowStock = data.inventoryAlerts.filter((item) => item.quantity > 0).slice(0, 3);
 
@@ -439,8 +447,8 @@ export default function OverviewPage() {
       ...pendingInvoices.map((invoice) => ({
         id: `invoice-${invoice.id}`,
         label: `${formatInvoiceCode(invoice.invoice_code, invoice.created_at)} payment pending`,
-        detail: `${invoice.customer_name} · ${formatCurrency(numberValue(invoice.grand_total))}`,
-        href: "/sales?status=draft",
+        detail: `${invoice.customer_name} · Due ${formatCurrency(invoiceBalance(invoice))}`,
+        href: "/sales?status=unpaid",
         tone: "critical" as const,
       })),
       ...criticalStock.map((item) => ({

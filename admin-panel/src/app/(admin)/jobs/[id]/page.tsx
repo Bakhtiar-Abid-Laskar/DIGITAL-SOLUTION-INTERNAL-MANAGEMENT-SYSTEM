@@ -3,7 +3,7 @@
 import { useEffect, useState, use, useCallback, useReducer } from "react";
 import { useRouter } from "next/navigation";
 import { supabase } from "@/lib/supabase";
-import { Job, canCompleteJobMaterials, canEditJobVisitType, canMarkJobDelivered } from '@repairshop/shared';
+import { Job, canCompleteJobMaterials, canEditJobVisitType, canMarkJobDelivered, POSTGREST_EXCLUDED_INVOICE_STATUS_LIST } from '@repairshop/shared';
 import { useAuth } from "@/context/AuthContext";
 import { PageHeader } from "@/components/common/PageHeader";
 import { Card } from "@/components/common/Card";
@@ -59,7 +59,7 @@ export default function JobDetailPage({ params }: { params: Promise<{ id: string
       const [jobRes, matRes, billRes, techRes, deviceTypesRes, onsiteVisitsRes] = await Promise.all([
         supabase.from('jobs').select('*, technician:users!jobs_technician_id_fkey(name, phone), job_technicians(*, technician:users!job_technicians_technician_id_fkey(name, phone)), job_type_ref:job_types!jobs_job_type_ref_id_fkey(id, title, customer_charge_amount), receptionist:users!jobs_receptionist_id_fkey(name)').eq('id', id).single(),
         supabase.from('job_materials').select('*').eq('job_id', id),
-        supabase.from('invoices').select('*, invoice_items(*)').eq('job_id', id).maybeSingle(),
+        supabase.from('invoices').select('*, invoice_items(*)').eq('job_id', id).not('status', 'in', POSTGREST_EXCLUDED_INVOICE_STATUS_LIST).order('created_at', { ascending: false }).limit(1).maybeSingle(),
         supabase.from('users').select('*').eq('role', 'technician').eq('is_active', true),
         supabase.rpc('get_unique_device_types'),
         supabase.from('onsite_visits').select('id, arrival_time, arrival_gps_lat, arrival_gps_lng, arrival_selfie_drive_file_id, arrival_photo_drive_link, departure_time, departure_gps_lat, departure_gps_lng, departure_selfie_drive_file_id, departure_photo_drive_link, device_photo_drive_file_id, device_photo_drive_link').eq('job_id', id)

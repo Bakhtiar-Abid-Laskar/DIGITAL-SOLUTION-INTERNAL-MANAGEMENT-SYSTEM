@@ -18,6 +18,7 @@ import {
   getInvoiceStatusFilterValues,
   buildSafeOrIlikeClause,
   buildInvoiceSearchOrClause,
+  normalizeInvoiceStatus,
 } from '@repairshop/shared';
 import { Receipt, FileText, Search, X } from 'lucide-react-native';
 
@@ -31,19 +32,20 @@ export type UnifiedSaleItem = {
   status: string;
 };
 
-type SaleFilterTab = 'all' | 'paid' | 'unpaid' | 'draft' | 'amended' | 'cancelled';
+type SaleFilterTab = 'all' | 'paid' | 'unpaid' | 'partial' | 'draft' | 'amended' | 'cancelled';
 
 const FILTER_TABS: { value: SaleFilterTab; label: string }[] = [
   { value: 'all', label: 'All' },
   { value: 'paid', label: 'Paid' },
   { value: 'unpaid', label: 'Unpaid' },
+  { value: 'partial', label: 'Partial' },
   { value: 'draft', label: 'Draft' },
   { value: 'amended', label: 'Amended' },
   { value: 'cancelled', label: 'Cancelled' },
 ];
 
 function getInvoiceStatusVisuals(status: string) {
-  const s = (status || '').toLowerCase();
+  const s = normalizeInvoiceStatus(status);
   if (s === 'paid') {
     return {
       label: 'PAID',
@@ -66,13 +68,24 @@ function getInvoiceStatusVisuals(status: string) {
       strike: false,
     };
   }
-  if (s === 'cancelled' || s === 'void') {
+  if (s === 'cancelled') {
     return {
       label: 'CANCELLED',
       fill: colors.statusUrgentBg,
       ink: colors.statusUrgentFg,
       border: colors.statusUrgentBorder,
       stripe: colors.statusUrgentFg,
+      amountColor: colors.textMuted,
+      strike: true,
+    };
+  }
+  if (s === 'amended') {
+    return {
+      label: 'AMENDED',
+      fill: colors.borderSubtle,
+      ink: colors.textSecondary,
+      border: colors.border,
+      stripe: colors.textMuted,
       amountColor: colors.textMuted,
       strike: true,
     };
@@ -90,11 +103,11 @@ function getInvoiceStatusVisuals(status: string) {
   }
   return {
     label: 'UNPAID',
-    fill: colors.statusWaitingBg,
-    ink: colors.statusWaitingFg,
-    border: colors.statusWaitingBorder,
-    stripe: colors.statusWaitingFg,
-    amountColor: colors.statusWaitingFg,
+    fill: colors.statusUrgentBg,
+    ink: colors.statusUrgentFg,
+    border: colors.statusUrgentBorder,
+    stripe: colors.statusUrgentFg,
+    amountColor: colors.statusUrgentFg,
     strike: false,
   };
 }
@@ -183,7 +196,7 @@ export default function SalesListScreen() {
         .select('id, invoice_code, customer_name, created_at, grand_total, status, job_id')
         .order('created_at', { ascending: false });
 
-      const statusValues = getInvoiceStatusFilterValues(statusFilter, { includePartialInUnpaid: true });
+      const statusValues = getInvoiceStatusFilterValues(statusFilter);
       if (statusValues) {
         query = query.in('status', statusValues);
       }
@@ -228,7 +241,7 @@ export default function SalesListScreen() {
   }, [queryClient]);
 
   const sections = useMemo(() => {
-    const allowedStatuses = getInvoiceStatusFilterValues(statusFilter, { includePartialInUnpaid: true });
+    const allowedStatuses = getInvoiceStatusFilterValues(statusFilter);
     const filtered = allowedStatuses
       ? items.filter((item) => allowedStatuses.includes(item.status) || allowedStatuses.includes((item.status || '').toLowerCase()))
       : items;

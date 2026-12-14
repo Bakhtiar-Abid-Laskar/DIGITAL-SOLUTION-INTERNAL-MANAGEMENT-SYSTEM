@@ -5,7 +5,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { supabase } from '../../lib/supabase';
 import AppHeader from '../../components/common/AppHeader';
 import { colors, radius, spacing, typography, shadow } from '../../tokens';
-import { buildWhatsAppMessage, formatCurrency, formatDate, formatInvoiceCode, WhatsAppEventType } from '@repairshop/shared';
+import { buildWhatsAppMessage, formatCurrency, formatDate, formatInvoiceCode, normalizeInvoiceStatus, WhatsAppEventType } from '@repairshop/shared';
 import { openWhatsAppChat } from '../../utils/openWhatsAppChat';
 import ErrorState from '../../components/common/ErrorState';
 import PaymentRecordingBox from '../../components/billing/PaymentRecordingBox';
@@ -128,7 +128,15 @@ export default function SaleDetailScreen() {
         <View style={styles.card}>
           <View style={styles.rowBetween}>
             <Text style={styles.codeText}>{formatInvoiceCode(invoice.invoice_code, invoice.created_at)}</Text>
-            <StatusBadge status={invoice.status === 'paid' ? 'Completed' : (invoice.status === 'cancelled' ? 'Urgent' : 'Waiting')} />
+            <StatusBadge
+              status={
+                normalizeInvoiceStatus(invoice.status) === 'paid'
+                  ? 'Completed'
+                  : normalizeInvoiceStatus(invoice.status) === 'cancelled' || normalizeInvoiceStatus(invoice.status) === 'unpaid'
+                    ? 'Urgent'
+                    : 'Waiting'
+              }
+            />
           </View>
           <Text style={styles.dateText}>{formatDate(invoice.created_at)}</Text>
           <View style={styles.badgeRegime}>

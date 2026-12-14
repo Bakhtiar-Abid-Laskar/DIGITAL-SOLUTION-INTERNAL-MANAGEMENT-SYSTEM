@@ -100,7 +100,7 @@ export default function CreateSalePage() {
     customer_email: "",
     customer_gstin: "",
     customer_address: "",
-    status: "paid" as 'paid' | 'draft',
+    status: "paid" as 'paid' | 'unpaid' | 'partial' | 'draft',
     payment_method: "Cash" as 'Cash' | 'Card' | 'UPI' | 'Bank Transfer' | 'Other',
     tax_regime: "intra_state" as 'intra_state' | 'inter_state',
     discount: "0",
@@ -651,7 +651,8 @@ export default function CreateSalePage() {
                   <label className="block text-sm font-medium text-admin-text-secondary mb-1">Status</label>
                   <Select value={form.status} onChange={(e) => setForm({...form, status: e.target.value as any})}>
                     <option value="paid">Paid</option>
-                    <option value="draft">Draft (Unpaid)</option>
+                    <option value="unpaid">Unpaid</option>
+                    <option value="draft">Draft (Unissued)</option>
                   </Select>
                 </div>
                 <div>

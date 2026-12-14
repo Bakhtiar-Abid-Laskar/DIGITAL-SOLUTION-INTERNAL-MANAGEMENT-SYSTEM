@@ -27,13 +27,22 @@ import {
   buildSafeOrIlikeClause,
   getInvoiceStatusFilterValues,
   getISTDateRangeUTC,
+  normalizeInvoiceStatus,
   sanitizeSearchTerm,
 } from '@repairshop/shared';
 import { formatDate } from "@/utils/formatDate";
 
 function InvoiceStatusBadge({ status }: { status: Invoice["status"] }) {
-  const variant = status === "paid" ? "success" : status === "cancelled" ? "danger" : "warning";
-  return <Badge variant={variant}>{status.toUpperCase()}</Badge>;
+  const norm = normalizeInvoiceStatus(status);
+  const variant =
+    norm === "paid"
+      ? "success"
+      : norm === "cancelled" || norm === "unpaid"
+        ? "danger"
+        : norm === "partial"
+          ? "warning"
+          : "neutral";
+  return <Badge variant={variant}>{norm.toUpperCase()}</Badge>;
 }
 
 function TaxRegimeBadge({ regime }: { regime: string }) {
@@ -65,12 +74,12 @@ export default function SalesPage() {
     try {
       const [allRes, paidRes, partialRes, draftRes, unpaidRes, amendedRes, cancelledRes] = await Promise.all([
         supabase.from('invoices').select('id', { count: 'exact', head: true }),
-        supabase.from('invoices').select('id', { count: 'exact', head: true }).in('status', ['paid', 'Paid']),
-        supabase.from('invoices').select('id', { count: 'exact', head: true }).in('status', ['partial', 'Partial']),
-        supabase.from('invoices').select('id', { count: 'exact', head: true }).in('status', ['draft', 'Draft']),
-        supabase.from('invoices').select('id', { count: 'exact', head: true }).in('status', ['unpaid', 'Unpaid', 'pending', 'Pending']),
-        supabase.from('invoices').select('id', { count: 'exact', head: true }).in('status', ['amended', 'Amended']),
-        supabase.from('invoices').select('id', { count: 'exact', head: true }).in('status', ['cancelled', 'Cancelled']),
+        supabase.from('invoices').select('id', { count: 'exact', head: true }).in('status', getInvoiceStatusFilterValues('paid')!),
+        supabase.from('invoices').select('id', { count: 'exact', head: true }).in('status', getInvoiceStatusFilterValues('partial')!),
+        supabase.from('invoices').select('id', { count: 'exact', head: true }).in('status', getInvoiceStatusFilterValues('draft')!),
+        supabase.from('invoices').select('id', { count: 'exact', head: true }).in('status', getInvoiceStatusFilterValues('unpaid')!),
+        supabase.from('invoices').select('id', { count: 'exact', head: true }).in('status', getInvoiceStatusFilterValues('amended')!),
+        supabase.from('invoices').select('id', { count: 'exact', head: true }).in('status', getInvoiceStatusFilterValues('cancelled')!),
       ]);
 
       setStatusCounts({

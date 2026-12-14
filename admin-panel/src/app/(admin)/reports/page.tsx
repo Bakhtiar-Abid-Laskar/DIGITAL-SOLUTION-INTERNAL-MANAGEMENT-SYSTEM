@@ -23,6 +23,8 @@ import {
   getISTDateKey,
   getISTLastNDaysWindow,
   getISTMonthRangeUTC,
+  isInvoiceExcludedFromTotals,
+  POSTGREST_NON_COLLECTIBLE_INVOICE_STATUS_LIST,
   sanitizeSearchTerm,
   useDebounceValue,
 } from '@repairshop/shared';
@@ -69,6 +71,7 @@ export default function ReportsPage() {
   // Revenue State
   const [revenueData, setRevenueData] = useState<{
     totalRevenue: number;
+    totalCollected: number;
     totalLabour: number;
     totalParts: number;
     totalExpenses: number;
@@ -136,13 +139,17 @@ export default function ReportsPage() {
     try {
       const { startUtcIso } = getISTLastNDaysWindow(30);
 
-      const [billsRes, expensesRes] = await Promise.all([
+      const [billsRes, collectedRes, expensesRes] = await Promise.all([
         supabase
           .from('invoices')
           .select('*, invoice_items(*), jobs!left(job_code, customer_name, completed_at)')
-          .not('status', 'in', '("cancelled","Cancelled","amended","Amended")')
+          .not('status', 'in', POSTGREST_NON_COLLECTIBLE_INVOICE_STATUS_LIST)
           .gte('created_at', startUtcIso)
           .order('created_at', { ascending: false }),
+        supabase
+          .from('invoice_payments')
+          .select('amount, created_at, invoice:invoice_id(status)')
+          .gte('created_at', startUtcIso),
         supabase
           .from('payments')
           .select('id, type, amount, created_at')
@@ -153,6 +160,9 @@ export default function ReportsPage() {
       if (cancelled) return;
       const bills = billsRes.data || [];
       const totalRevenue = bills.reduce((acc, b) => acc + (Number(b.grand_total) || 0), 0);
+      const totalCollected = (collectedRes.data || [])
+        .filter((p: any) => !isInvoiceExcludedFromTotals(p.invoice?.status, { excludeDraft: true }))
+        .reduce((acc: number, p: any) => acc + (Number(p.amount) || 0), 0);
       const totalExpenses = (expensesRes.data || []).reduce((acc, p: any) => acc + (Number(p.amount) || 0), 0);
 
       const isLabourItem = (item: any) => {
@@ -174,10 +184,11 @@ export default function ReportsPage() {
 
       setRevenueData({
         totalRevenue,
+        totalCollected,
         totalLabour,
         totalParts,
         totalExpenses,
-        netRevenue: totalRevenue - totalExpenses,
+        netRevenue: totalCollected - totalExpenses,
         recentBills: bills
       });
     } finally {
@@ -676,12 +687,19 @@ export default function ReportsPage() {
               </div>
             ) : revenueData ? (
               <>
-                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4">
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
                   <StatCard
-                    title="Total Revenue (30d)"
+                    title="Total Billed (30d)"
                     value={formatCurrency(revenueData.totalRevenue)}
-                    detail="Gross customer billed value"
+                    detail="Issued invoice value"
                     icon={<TrendingUp size={18} />}
+                    tone="primary"
+                  />
+                  <StatCard
+                    title="Total Collected (30d)"
+                    value={formatCurrency(revenueData.totalCollected)}
+                    detail="Payments received in period"
+                    icon={<DollarSign size={18} />}
                     tone="success"
                   />
                   <StatCard
@@ -706,9 +724,9 @@ export default function ReportsPage() {
                     tone="danger"
                   />
                   <StatCard
-                    title="Net Revenue (30d)"
+                    title="Net Cash (30d)"
                     value={formatCurrency(revenueData.netRevenue)}
-                    detail="Revenue minus expenses"
+                    detail="Collected minus expenses"
                     icon={<DollarSign size={18} />}
                     tone={revenueData.netRevenue >= 0 ? 'success' : 'danger'}
                   />

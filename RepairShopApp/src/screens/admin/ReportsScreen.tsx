@@ -14,7 +14,9 @@ import {
   formatMonthLabel,
   getCurrentMonth,
   getISTMonthRangeUTC,
+  isInvoiceExcludedFromTotals,
   MIN_RANKING_REVIEWS,
+  POSTGREST_NON_COLLECTIBLE_INVOICE_STATUS_LIST,
   selectTopTechnician,
   TechnicianPerformanceRow,
   TechnicianPerformanceSummary,
@@ -52,6 +54,7 @@ export default function ReportsScreen() {
   const [inProgress, setInProgress] = useState(0);
   const [completed, setCompleted] = useState(0);
   const [totalRevenue, setTotalRevenue] = useState(0);
+  const [totalCollected, setTotalCollected] = useState(0);
 
   // Leaderboard
   const [techStats, setTechStats] = useState<TechStats[]>([]);
@@ -95,17 +98,22 @@ export default function ReportsScreen() {
       setInProgress(inp);
       setCompleted(comp);
 
-      // 2. Revenue for the month (Invoices + Counter Sales)
-      const [invoicesRes, salesRes] = await Promise.all([
+      // 2. Billed & Collected revenue for the month (Invoices + Invoice Payments + Counter Sales)
+      const [invoicesRes, paymentsRes, salesRes] = await Promise.all([
         supabase
           .from('invoices')
           .select('grand_total, job_id')
-          .not('status', 'in', '("cancelled","Cancelled","amended","Amended")')
+          .not('status', 'in', POSTGREST_NON_COLLECTIBLE_INVOICE_STATUS_LIST)
+          .gte('created_at', start)
+          .lt('created_at', nextMonth),
+        supabase
+          .from('invoice_payments')
+          .select('amount, invoice:invoice_id(status)')
           .gte('created_at', start)
           .lt('created_at', nextMonth),
         supabase
           .from('sales')
-          .select('grand_total')
+          .select('grand_total, payment_status')
           .not('payment_status', 'in', '("cancelled","Cancelled")')
           .gte('created_at', start)
           .lt('created_at', nextMonth),
@@ -118,7 +126,16 @@ export default function ReportsScreen() {
       const invoiceTotal = invoiceBills.reduce((sum, b: any) => sum + (Number(b.grand_total) || 0), 0);
       const salesTotal = counterSales.reduce((sum, s: any) => sum + (Number(s.grand_total) || 0), 0);
       const rev = invoiceTotal + salesTotal;
+
+      const invoiceCollected = (paymentsRes.data || [])
+        .filter((p: any) => !isInvoiceExcludedFromTotals(p.invoice?.status, { excludeDraft: true }))
+        .reduce((sum: number, p: any) => sum + (Number(p.amount) || 0), 0);
+      const paidSalesTotal = counterSales
+        .filter((s: any) => String(s.payment_status || '').toLowerCase() === 'paid')
+        .reduce((sum: number, s: any) => sum + (Number(s.grand_total) || 0), 0);
+
       setTotalRevenue(rev);
+      setTotalCollected(invoiceCollected + paidSalesTotal);
 
       // 3. Technician leaderboard & cumulative feedback performance
       const [techsRes, perfRes] = await Promise.all([
@@ -202,8 +219,17 @@ export default function ReportsScreen() {
             <View style={styles.revenueCard}>
               <TrendingUp size={20} color={colors.accentGreen} />
               <View style={{ flex: 1, marginLeft: spacing.md }}>
-                <Text style={styles.revenueLabel}>Revenue — {formatMonthLabel(month)}</Text>
-                <Text style={styles.revenueValue}>{formatCurrency(totalRevenue)}</Text>
+                <Text style={styles.revenueLabel}>Billed vs Collected — {formatMonthLabel(month)}</Text>
+                <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'baseline', gap: spacing.md }}>
+                  <View>
+                    <Text style={{ fontSize: 11, color: colors.textMuted, fontWeight: '600' }}>BILLED</Text>
+                    <Text style={styles.revenueValue}>{formatCurrency(totalRevenue)}</Text>
+                  </View>
+                  <View style={{ alignItems: 'flex-end' }}>
+                    <Text style={{ fontSize: 11, color: colors.textMuted, fontWeight: '600' }}>COLLECTED</Text>
+                    <Text style={[styles.revenueValue, { color: colors.accentGreen }]}>{formatCurrency(totalCollected)}</Text>
+                  </View>
+                </View>
               </View>
             </View>
 

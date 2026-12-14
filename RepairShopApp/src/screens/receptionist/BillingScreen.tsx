@@ -19,6 +19,7 @@ import {
   resolveTaxPercent,
   createExtraServiceLine,
   isServiceChargeInvoiceItem,
+  POSTGREST_EXCLUDED_INVOICE_STATUS_LIST,
 } from '@repairshop/shared';
 import { SkeletonList } from '../../components/common/SkeletonCard';
 import ErrorState from '../../components/common/ErrorState';
@@ -84,11 +85,14 @@ export default function BillingScreen() {
       if (matsError) throw matsError;
       setMaterials(matsData || []);
 
-      // Fetch existing invoice if already created
+      // Fetch existing active invoice if already created (exclude cancelled/amended)
       const { data: invData, error: invError } = await supabase
         .from('invoices')
         .select('*, invoice_items(*)')
         .eq('job_id', jobId)
+        .not('status', 'in', POSTGREST_EXCLUDED_INVOICE_STATUS_LIST)
+        .order('created_at', { ascending: false })
+        .limit(1)
         .maybeSingle();
       if (invError) throw invError;
 
@@ -317,17 +321,20 @@ export default function BillingScreen() {
           p_items: itemsToBill,
           p_discount: 0,
           p_payment_method: 'Cash',
-          p_status: 'draft',
+          p_status: 'unpaid',
           p_job_id: jobId,
         });
         if (error) throw error;
 
-        // Fetch refreshed invoice
+        // Fetch refreshed active invoice
         const { data: fetchInv } = await supabase
           .from('invoices')
           .select('*, invoice_items(*)')
           .eq('job_id', jobId)
-          .single();
+          .not('status', 'in', POSTGREST_EXCLUDED_INVOICE_STATUS_LIST)
+          .order('created_at', { ascending: false })
+          .limit(1)
+          .maybeSingle();
         newInvoice = fetchInv;
       } else {
         // Resolve customer_id for the update call (same logic as create path)
@@ -358,7 +365,7 @@ export default function BillingScreen() {
           p_items: itemsToBill,
           p_discount: 0,
           p_payment_method: invoice?.payment_method || 'Cash',
-          p_status: invoice?.status || 'draft',
+          p_status: invoice?.status === 'draft' ? 'unpaid' : (invoice?.status || 'unpaid'),
         });
         if (updateError) throw updateError;
 
@@ -366,7 +373,10 @@ export default function BillingScreen() {
           .from('invoices')
           .select('*, invoice_items(*)')
           .eq('job_id', jobId)
-          .single();
+          .not('status', 'in', POSTGREST_EXCLUDED_INVOICE_STATUS_LIST)
+          .order('created_at', { ascending: false })
+          .limit(1)
+          .maybeSingle();
         newInvoice = fetchInv;
       }
 
