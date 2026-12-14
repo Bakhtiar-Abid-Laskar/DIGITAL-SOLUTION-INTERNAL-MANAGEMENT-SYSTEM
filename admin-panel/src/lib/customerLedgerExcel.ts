@@ -1,4 +1,5 @@
-import type { Workbook, Worksheet, Cell, Borders, Fill } from 'exceljs';
+import type { Workbook, Worksheet, Borders } from 'exceljs';
+import { formatDateTimeIST, isInvoiceExcludedFromTotals } from '@repairshop/shared';
 
 export interface CustomerLedgerExportData {
   customer: {
@@ -33,6 +34,7 @@ export interface CustomerLedgerExportData {
       status: string;
       isHistorical?: boolean;
       notes?: string | null;
+      recordedBy?: string | null;
     }>;
   }>;
 }
@@ -102,18 +104,20 @@ export async function buildCustomerLedgerWorkbook(data: CustomerLedgerExportData
     { key: 'invoiceCode', width: 18 },     // B: Invoice #
     { key: 'jobCode', width: 18 },         // C: Job #
     { key: 'totalAmount', width: 17 },     // D: Total Amount
-    { key: 'paymentDate', width: 16 },     // E: Payment Date
-    { key: 'amountPaid', width: 26 },      // F: Amount Paid (this installment)
+    { key: 'paymentDate', width: 24 },     // E: Payment Date (IST)
+    { key: 'amountPaid', width: 24 },      // F: Amount Paid (this installment)
     { key: 'paymentMethod', width: 18 },   // G: Payment Method
     { key: 'referenceNumber', width: 22 }, // H: Reference #
-    { key: 'amountLeft', width: 28 },      // I: Amount Left After This Payment
-    { key: 'status', width: 18 },          // J: Status
+    { key: 'amountLeft', width: 24 },      // I: Amount Left After This Payment
+    { key: 'status', width: 16 },          // J: Status
+    { key: 'notes', width: 28 },           // K: Notes
+    { key: 'recordedBy', width: 22 },      // L: Recorded By
   ];
 
   // -------------------------------------------------------------
   // Row 1: Statement Title
   // -------------------------------------------------------------
-  ws.mergeCells('A1:J1');
+  ws.mergeCells('A1:L1');
   const titleCell = ws.getCell('A1');
   titleCell.value = 'Digital Solution — Customer Ledger Statement';
   titleCell.font = { name: 'Arial', size: 16, bold: true, color: { argb: 'FFFFFFFF' } };
@@ -124,7 +128,7 @@ export async function buildCustomerLedgerWorkbook(data: CustomerLedgerExportData
   // -------------------------------------------------------------
   // Row 2: Metadata
   // -------------------------------------------------------------
-  ws.mergeCells('A2:J2');
+  ws.mergeCells('A2:L2');
   const metaCell = ws.getCell('A2');
   const nowStr = new Date().toLocaleString('en-IN', {
     day: '2-digit',
@@ -133,6 +137,7 @@ export async function buildCustomerLedgerWorkbook(data: CustomerLedgerExportData
     hour: '2-digit',
     minute: '2-digit',
     hour12: true,
+    timeZone: 'Asia/Kolkata',
   });
   metaCell.value = `Generated On: ${nowStr} (IST)`;
   metaCell.font = { name: 'Arial', size: 9.5, italic: true, color: { argb: 'FF64748B' } };
@@ -145,7 +150,7 @@ export async function buildCustomerLedgerWorkbook(data: CustomerLedgerExportData
   // -------------------------------------------------------------
   // Row 4: Section Header — CUSTOMER DETAILS
   // -------------------------------------------------------------
-  ws.mergeCells('A4:J4');
+  ws.mergeCells('A4:L4');
   const custHeader = ws.getCell('A4');
   custHeader.value = '  CUSTOMER DETAILS';
   custHeader.font = { name: 'Arial', size: 11, bold: true, color: { argb: 'FFFFFFFF' } };
@@ -159,20 +164,20 @@ export async function buildCustomerLedgerWorkbook(data: CustomerLedgerExportData
   ws.getCell('A5').fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: BG_CARD_LABEL } };
   ws.getCell('A5').alignment = { vertical: 'middle', horizontal: 'left' };
 
-  ws.mergeCells('B5:D5');
+  ws.mergeCells('B5:E5');
   ws.getCell('B5').value = data.customer.name;
   ws.getCell('B5').font = { name: 'Arial', size: 10, bold: true, color: { argb: 'FF0F172A' } };
   ws.getCell('B5').alignment = { vertical: 'middle', horizontal: 'left' };
 
-  ws.getCell('E5').value = 'Contact Phone:';
-  ws.getCell('E5').font = { name: 'Arial', size: 10, bold: true, color: { argb: 'FF334155' } };
-  ws.getCell('E5').fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: BG_CARD_LABEL } };
-  ws.getCell('E5').alignment = { vertical: 'middle', horizontal: 'left' };
-
-  ws.mergeCells('F5:J5');
-  ws.getCell('F5').value = data.customer.phone || '—';
-  ws.getCell('F5').font = { name: 'Arial', size: 10, color: { argb: 'FF0F172A' } };
+  ws.getCell('F5').value = 'Contact Phone:';
+  ws.getCell('F5').font = { name: 'Arial', size: 10, bold: true, color: { argb: 'FF334155' } };
+  ws.getCell('F5').fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: BG_CARD_LABEL } };
   ws.getCell('F5').alignment = { vertical: 'middle', horizontal: 'left' };
+
+  ws.mergeCells('G5:L5');
+  ws.getCell('G5').value = data.customer.phone || '—';
+  ws.getCell('G5').font = { name: 'Arial', size: 10, color: { argb: 'FF0F172A' } };
+  ws.getCell('G5').alignment = { vertical: 'middle', horizontal: 'left' };
   ws.getRow(5).height = 22;
 
   // Row 6: Email & GSTIN
@@ -181,20 +186,20 @@ export async function buildCustomerLedgerWorkbook(data: CustomerLedgerExportData
   ws.getCell('A6').fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: BG_CARD_LABEL } };
   ws.getCell('A6').alignment = { vertical: 'middle', horizontal: 'left' };
 
-  ws.mergeCells('B6:D6');
+  ws.mergeCells('B6:E6');
   ws.getCell('B6').value = data.customer.email || '—';
   ws.getCell('B6').font = { name: 'Arial', size: 10, color: { argb: 'FF0F172A' } };
   ws.getCell('B6').alignment = { vertical: 'middle', horizontal: 'left' };
 
-  ws.getCell('E6').value = 'GSTIN:';
-  ws.getCell('E6').font = { name: 'Arial', size: 10, bold: true, color: { argb: 'FF334155' } };
-  ws.getCell('E6').fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: BG_CARD_LABEL } };
-  ws.getCell('E6').alignment = { vertical: 'middle', horizontal: 'left' };
-
-  ws.mergeCells('F6:J6');
-  ws.getCell('F6').value = data.customer.gstin || '—';
-  ws.getCell('F6').font = { name: 'Arial', size: 10, color: { argb: 'FF0F172A' } };
+  ws.getCell('F6').value = 'GSTIN:';
+  ws.getCell('F6').font = { name: 'Arial', size: 10, bold: true, color: { argb: 'FF334155' } };
+  ws.getCell('F6').fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: BG_CARD_LABEL } };
   ws.getCell('F6').alignment = { vertical: 'middle', horizontal: 'left' };
+
+  ws.mergeCells('G6:L6');
+  ws.getCell('G6').value = data.customer.gstin || '—';
+  ws.getCell('G6').font = { name: 'Arial', size: 10, color: { argb: 'FF0F172A' } };
+  ws.getCell('G6').alignment = { vertical: 'middle', horizontal: 'left' };
   ws.getRow(6).height = 22;
 
   // Row 7: Address
@@ -203,14 +208,14 @@ export async function buildCustomerLedgerWorkbook(data: CustomerLedgerExportData
   ws.getCell('A7').fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: BG_CARD_LABEL } };
   ws.getCell('A7').alignment = { vertical: 'top', horizontal: 'left' };
 
-  ws.mergeCells('B7:J7');
+  ws.mergeCells('B7:L7');
   ws.getCell('B7').value = data.customer.address || 'No address on file';
   ws.getCell('B7').font = { name: 'Arial', size: 10, color: { argb: 'FF0F172A' } };
   ws.getCell('B7').alignment = { vertical: 'top', horizontal: 'left', wrapText: true };
   ws.getRow(7).height = 26;
 
   // Borders for Customer Details box
-  applyBoxBorder(ws, 5, 1, 7, 10);
+  applyBoxBorder(ws, 5, 1, 7, 12);
 
   // Row 8: Spacing
   ws.getRow(8).height = 10;
@@ -218,7 +223,7 @@ export async function buildCustomerLedgerWorkbook(data: CustomerLedgerExportData
   // -------------------------------------------------------------
   // Row 9: Section Header — FINANCIAL SUMMARY
   // -------------------------------------------------------------
-  ws.mergeCells('A9:J9');
+  ws.mergeCells('A9:L9');
   const finHeader = ws.getCell('A9');
   finHeader.value = '  FINANCIAL SUMMARY';
   finHeader.font = { name: 'Arial', size: 11, bold: true, color: { argb: 'FFFFFFFF' } };
@@ -227,14 +232,14 @@ export async function buildCustomerLedgerWorkbook(data: CustomerLedgerExportData
   ws.getRow(9).height = 24;
 
   // Row 10: Financial Stat Card Labels
-  ws.mergeCells('A10:C10');
+  ws.mergeCells('A10:D10');
   ws.getCell('A10').value = 'Total Invoiced';
-  ws.mergeCells('D10:G10');
-  ws.getCell('D10').value = 'Total Collected';
-  ws.mergeCells('H10:J10');
-  ws.getCell('H10').value = 'Total Outstanding Due';
+  ws.mergeCells('E10:H10');
+  ws.getCell('E10').value = 'Total Collected';
+  ws.mergeCells('I10:L10');
+  ws.getCell('I10').value = 'Total Outstanding Due';
 
-  ['A10', 'D10', 'H10'].forEach((pos) => {
+  ['A10', 'E10', 'I10'].forEach((pos) => {
     const c = ws.getCell(pos);
     c.font = { name: 'Arial', size: 9, bold: true, color: { argb: 'FF475569' } };
     c.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFEBF2FA' } };
@@ -245,22 +250,22 @@ export async function buildCustomerLedgerWorkbook(data: CustomerLedgerExportData
   // Row 11: Financial Stat Card Values
   const pendingBal = Number(data.summary.pendingBalance || 0);
 
-  ws.mergeCells('A11:C11');
+  ws.mergeCells('A11:D11');
   const cInvoiced = ws.getCell('A11');
   cInvoiced.value = Number(data.summary.totalInvoiced || 0);
   cInvoiced.numFmt = '"₹"#,##0.00';
   cInvoiced.font = { name: 'Arial', size: 12, bold: true, color: { argb: 'FF0F172A' } };
   cInvoiced.alignment = { vertical: 'middle', horizontal: 'center' };
 
-  ws.mergeCells('D11:G11');
-  const cPaid = ws.getCell('D11');
+  ws.mergeCells('E11:H11');
+  const cPaid = ws.getCell('E11');
   cPaid.value = Number(data.summary.totalPaid || 0);
   cPaid.numFmt = '"₹"#,##0.00';
   cPaid.font = { name: 'Arial', size: 12, bold: true, color: { argb: 'FF059669' } };
   cPaid.alignment = { vertical: 'middle', horizontal: 'center' };
 
-  ws.mergeCells('H11:J11');
-  const cPending = ws.getCell('H11');
+  ws.mergeCells('I11:L11');
+  const cPending = ws.getCell('I11');
   cPending.value = pendingBal;
   cPending.numFmt = '"₹"#,##0.00';
   cPending.alignment = { vertical: 'middle', horizontal: 'center' };
@@ -276,34 +281,36 @@ export async function buildCustomerLedgerWorkbook(data: CustomerLedgerExportData
   ws.getRow(11).height = 28;
 
   // Apply card border boxes for Financial Summary
-  applyBoxBorder(ws, 10, 1, 11, 3);
-  applyBoxBorder(ws, 10, 4, 11, 7);
-  applyBoxBorder(ws, 10, 8, 11, 10);
+  applyBoxBorder(ws, 10, 1, 11, 4);
+  applyBoxBorder(ws, 10, 5, 11, 8);
+  applyBoxBorder(ws, 10, 9, 11, 12);
 
   // Row 12: Spacing
   ws.getRow(12).height = 12;
 
   // -------------------------------------------------------------
-  // Row 13: Table Header Row (Mandated 10 Columns)
+  // Row 13: Table Header Row (12 Columns including Notes & Recorded By)
   // -------------------------------------------------------------
   const tableHeaders = [
     'Customer',
     'Invoice #',
     'Job #',
     'Total Amount',
-    'Payment Date',
+    'Payment Date (IST)',
     'Amount Paid (this installment)',
     'Payment Method',
     'Reference #',
     'Amount Left After This Payment',
-    'Status'
+    'Status',
+    'Notes',
+    'Recorded By',
   ];
 
   const headerRow = ws.getRow(13);
   headerRow.values = tableHeaders;
   headerRow.height = 28;
 
-  for (let c = 1; c <= 10; c++) {
+  for (let c = 1; c <= 12; c++) {
     const cell = headerRow.getCell(c);
     cell.font = { name: 'Arial', size: 10, bold: true, color: { argb: 'FFFFFFFF' } };
     cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: BRAND_NAVY } };
@@ -312,16 +319,30 @@ export async function buildCustomerLedgerWorkbook(data: CustomerLedgerExportData
   }
 
   // -------------------------------------------------------------
-  // Data Rows (Row 14 onwards)
+  // Data Rows (Row 14 onwards) — chronological ordering, exclude cancelled/amended/draft
   // -------------------------------------------------------------
   let currentRowIdx = 14;
 
-  data.groupedLedger.forEach(({ rows }) => {
-    rows.forEach((row, rowIdx) => {
+  const sortedGroups = [...(data.groupedLedger || [])]
+    .filter((g) => !g.invoice?.status || !isInvoiceExcludedFromTotals(g.invoice.status, { excludeDraft: true }))
+    .sort((a, b) => {
+      const ta = a.invoice?.created_at ? new Date(a.invoice.created_at).getTime() : 0;
+      const tb = b.invoice?.created_at ? new Date(b.invoice.created_at).getTime() : 0;
+      return ta - tb;
+    });
+
+  sortedGroups.forEach(({ rows }) => {
+    const sortedRows = [...rows].sort((a, b) => {
+      const ta = a.paymentDate ? new Date(a.paymentDate).getTime() : 0;
+      const tb = b.paymentDate ? new Date(b.paymentDate).getTime() : 0;
+      return ta - tb;
+    });
+
+    sortedRows.forEach((row, rowIdx) => {
       const isEven = (currentRowIdx % 2 === 0);
       const rowBg = isEven ? BG_LIGHT_ROW : BG_WHITE;
       const isSettled = Number(row.amountLeftAfterPayment) <= 0 || row.status === 'paid';
-      const isLastInGroup = rowIdx === rows.length - 1;
+      const isLastInGroup = rowIdx === sortedRows.length - 1;
 
       const newRow = ws.getRow(currentRowIdx);
       newRow.height = 22;
@@ -349,8 +370,8 @@ export async function buildCustomerLedgerWorkbook(data: CustomerLedgerExportData
         newRow.getCell(4).font = { name: 'Arial', size: 10, bold: true };
       }
 
-      // Col E: Payment Date
-      newRow.getCell(5).value = row.paymentDate ? row.paymentDate : '—';
+      // Col E: Payment Date (IST)
+      newRow.getCell(5).value = row.paymentDate ? formatDateTimeIST(row.paymentDate) : '—';
       newRow.getCell(5).alignment = { vertical: 'middle', horizontal: 'center' };
 
       // Col F: Amount Paid (this installment)
@@ -382,8 +403,16 @@ export async function buildCustomerLedgerWorkbook(data: CustomerLedgerExportData
       newRow.getCell(10).value = statusText;
       newRow.getCell(10).alignment = { vertical: 'middle', horizontal: 'center' };
 
+      // Col K: Notes
+      newRow.getCell(11).value = row.notes || '—';
+      newRow.getCell(11).alignment = { vertical: 'middle', horizontal: 'left', wrapText: true };
+
+      // Col L: Recorded By
+      newRow.getCell(12).value = row.recordedBy || '—';
+      newRow.getCell(12).alignment = { vertical: 'middle', horizontal: 'left' };
+
       // Apply row borders and zebra fill
-      for (let c = 1; c <= 10; c++) {
+      for (let c = 1; c <= 12; c++) {
         const cell = newRow.getCell(c);
         cell.border = thinBorder;
         if (c !== 10) {
@@ -418,7 +447,7 @@ export async function buildCustomerLedgerWorkbook(data: CustomerLedgerExportData
   ws.getRow(footerRowIdx).height = 10; // small spacer
 
   const signoffRowIdx = footerRowIdx + 1;
-  ws.mergeCells(`A${signoffRowIdx}:J${signoffRowIdx}`);
+  ws.mergeCells(`A${signoffRowIdx}:L${signoffRowIdx}`);
   const footerCell = ws.getCell(`A${signoffRowIdx}`);
   footerCell.value = 'Digital Solution — Internal Management System • Certified Customer Statement';
   footerCell.font = { name: 'Arial', size: 9, italic: true, color: { argb: 'FF64748B' } };

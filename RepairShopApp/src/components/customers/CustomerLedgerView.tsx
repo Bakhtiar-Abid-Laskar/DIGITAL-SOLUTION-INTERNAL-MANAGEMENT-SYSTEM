@@ -24,6 +24,7 @@ import {
   formatCurrency,
   formatInvoiceCode,
   generateMoneyReceiptHtml,
+  generateCustomerStatementHtml,
   isInvoiceExcludedFromTotals,
   POSTGREST_NON_COLLECTIBLE_INVOICE_STATUS_LIST,
 } from '@repairshop/shared';
@@ -350,6 +351,35 @@ export default function CustomerLedgerView({ customer }: CustomerLedgerViewProps
     }
   };
 
+  const handlePrintStatement = async () => {
+    try {
+      const html = generateCustomerStatementHtml({
+        customer,
+        invoices: invoices.map((inv) => ({
+          id: inv.id,
+          invoice_code: inv.invoice_code,
+          grand_total: Number(inv.grand_total || 0),
+          amount_paid: Number(inv.amount_paid || 0),
+          status: inv.status,
+          created_at: inv.created_at,
+          jobCode: (inv.jobs as any)?.job_code || null,
+        })),
+        payments,
+      });
+      if (Platform.OS === 'web') {
+        await printHtmlOnWeb(html);
+      } else {
+        await Print.printAsync({ html });
+      }
+    } catch (err: any) {
+      showToast({
+        title: 'Print Failed',
+        message: err?.message || 'Could not print customer statement.',
+        type: 'error',
+      });
+    }
+  };
+
   const handleReprintReceipt = async (row: LedgerInstallmentRow) => {
     try {
       const html = generateMoneyReceiptHtml({
@@ -436,6 +466,15 @@ export default function CustomerLedgerView({ customer }: CustomerLedgerViewProps
       <View style={styles.sectionHeader}>
         <Text style={styles.sectionTitle}>Invoice & Installment Ledger</Text>
         <View style={styles.sectionHeaderRight}>
+          <AppPressable
+            onPress={handlePrintStatement}
+            disabled={loading}
+            style={styles.statementBtn}
+          >
+            <Printer size={13} color={colors.primary} />
+            <Text style={styles.statementBtnText}>Statement</Text>
+          </AppPressable>
+
           <AppPressable 
             onPress={handleDownloadLedgerXLSX} 
             disabled={exportingXlsx}
@@ -627,6 +666,22 @@ const styles = StyleSheet.create({
     fontSize: 11,
     fontWeight: '700',
     color: colors.success,
+  },
+  statementBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    backgroundColor: colors.accentSubtle,
+    borderColor: colors.primary,
+    borderWidth: 1,
+    minHeight: 44,
+    paddingHorizontal: spacing.sm,
+    borderRadius: radius.sm,
+  },
+  statementBtnText: {
+    fontSize: 11,
+    fontWeight: '700',
+    color: colors.primary,
   },
   refreshBtn: {
     flexDirection: 'row',

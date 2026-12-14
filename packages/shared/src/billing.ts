@@ -1,4 +1,5 @@
 import { GRAVITAS_TOKENS } from './tokens';
+import { isInvoiceExcludedFromTotals } from './jobFilters';
 
 /**
  * Calculates the total cost of all materials/parts used in a job.
@@ -962,6 +963,366 @@ export function generateMoneyReceiptHtml(data: MoneyReceiptData): string {
 
     <div class="footer">
       This is a computer-generated receipt and does not require a physical signature.
+    </div>
+  </div>
+</body>
+</html>`;
+}
+
+export interface StatementInvoiceInput {
+  id: string;
+  invoice_code: string;
+  grand_total: number;
+  amount_paid?: number;
+  status: string;
+  created_at: string;
+  jobCode?: string | null;
+}
+
+export interface StatementPaymentInput {
+  id: string;
+  invoice_id: string;
+  amount: number;
+  payment_method: string;
+  reference_number?: string | null;
+  receipt_code?: string | null;
+  notes?: string | null;
+  created_at: string;
+}
+
+export interface CustomerStatementInput {
+  customer: {
+    name: string;
+    phone?: string | null;
+    email?: string | null;
+    gstin?: string | null;
+    address?: string | null;
+  };
+  invoices: StatementInvoiceInput[];
+  payments: StatementPaymentInput[];
+}
+
+/**
+ * Formats a timestamp strictly in Asia/Kolkata (IST) for statements & spreadsheets.
+ */
+export function formatDateTimeIST(dateStr: string | Date | null | undefined): string {
+  if (!dateStr) return '—';
+  const d = typeof dateStr === 'string' ? new Date(dateStr) : dateStr;
+  if (isNaN(d.getTime())) return String(dateStr);
+  try {
+    return new Intl.DateTimeFormat('en-IN', {
+      day: '2-digit',
+      month: 'short',
+      year: 'numeric',
+      hour: '2-digit',
+      minute: '2-digit',
+      hour12: true,
+      timeZone: 'Asia/Kolkata',
+    }).format(d);
+  } catch {
+    return d.toISOString();
+  }
+}
+
+function formatDateOnlyIST(dateStr: string | Date | null | undefined): string {
+  if (!dateStr) return '—';
+  const d = typeof dateStr === 'string' ? new Date(dateStr) : dateStr;
+  if (isNaN(d.getTime())) return String(dateStr);
+  try {
+    return new Intl.DateTimeFormat('en-IN', {
+      day: '2-digit',
+      month: 'short',
+      year: 'numeric',
+      timeZone: 'Asia/Kolkata',
+    }).format(d);
+  } catch {
+    return d.toISOString().split('T')[0];
+  }
+}
+
+/**
+ * Generates an A4 printable chronological Customer Ledger Statement HTML document.
+ * Excludes cancelled, amended, and draft invoices as well as any wallet events.
+ */
+export function generateCustomerStatementHtml(data: CustomerStatementInput): string {
+  const c = GRAVITAS_TOKENS.color;
+  const escapeHtml = (value: string) =>
+    String(value)
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;')
+      .replace(/'/g, '&#39;');
+
+  const activeInvoices = (data.invoices || []).filter(
+    (inv) => !isInvoiceExcludedFromTotals(inv.status, { excludeDraft: true })
+  );
+  const invById = new Map<string, StatementInvoiceInput>();
+  activeInvoices.forEach((inv) => invById.set(inv.id, inv));
+
+  type LedgerEntry = {
+    ts: number;
+    kindOrder: number; // 0 = debit invoice, 1 = credit payment
+    id: string;
+    dateIso: string;
+    voucher: string;
+    particulars: string;
+    debit: number;
+    credit: number;
+  };
+
+  const entries: LedgerEntry[] = [];
+
+  activeInvoices.forEach((inv) => {
+    const amt = roundMoney(Number(inv.grand_total) || 0);
+    const code = formatInvoiceCode(inv.invoice_code, inv.created_at) || inv.invoice_code || '—';
+    const particulars = inv.jobCode
+      ? `Repair Job Invoice (Job: ${inv.jobCode})`
+      : 'Counter Sale Tax Invoice';
+    entries.push({
+      ts: new Date(inv.created_at).getTime() || 0,
+      kindOrder: 0,
+      id: `inv-${inv.id}`,
+      dateIso: inv.created_at,
+      voucher: code,
+      particulars,
+      debit: amt,
+      credit: 0,
+    });
+  });
+
+  (data.payments || []).forEach((p) => {
+    const inv = invById.get(p.invoice_id);
+    if (!inv) return; // Exclude payments belonging to cancelled/amended/draft invoices
+    const amt = roundMoney(Number(p.amount) || 0);
+    const invCode = formatInvoiceCode(inv.invoice_code, inv.created_at) || inv.invoice_code;
+    const voucher = p.receipt_code || p.reference_number || p.payment_method || 'Receipt';
+    const parts: string[] = [`Payment for ${invCode} (${p.payment_method || 'Cash'})`];
+    if (p.receipt_code && p.reference_number) parts.push(`Ref: ${p.reference_number}`);
+    if (p.notes) parts.push(p.notes);
+
+    entries.push({
+      ts: new Date(p.created_at).getTime() || 0,
+      kindOrder: 1,
+      id: `pay-${p.id}`,
+      dateIso: p.created_at,
+      voucher,
+      particulars: parts.join(' — '),
+      debit: 0,
+      credit: amt,
+    });
+  });
+
+  entries.sort((a, b) => {
+    if (a.ts !== b.ts) return a.ts - b.ts;
+    if (a.kindOrder !== b.kindOrder) return a.kindOrder - b.kindOrder;
+    return a.id.localeCompare(b.id);
+  });
+
+  let totalBilled = 0;
+  let totalPaid = 0;
+  let runningBalance = 0;
+
+  const rowsHtml = entries.length > 0
+    ? entries.map((e) => {
+        totalBilled = roundMoney(totalBilled + e.debit);
+        totalPaid = roundMoney(totalPaid + e.credit);
+        runningBalance = roundMoney(runningBalance + e.debit - e.credit);
+        const balStr =
+          runningBalance > 0
+            ? `&#8377;${runningBalance.toFixed(2)} Dr`
+            : runningBalance < 0
+              ? `&#8377;${Math.abs(runningBalance).toFixed(2)} Cr`
+              : `&#8377;0.00`;
+
+        return `<tr>
+          <td>${escapeHtml(formatDateTimeIST(e.dateIso))}</td>
+          <td class="mono">${escapeHtml(e.voucher)}</td>
+          <td>${escapeHtml(e.particulars)}</td>
+          <td class="num">${e.debit > 0 ? `&#8377;${e.debit.toFixed(2)}` : '—'}</td>
+          <td class="num credit">${e.credit > 0 ? `&#8377;${e.credit.toFixed(2)}` : '—'}</td>
+          <td class="num strong">${balStr}</td>
+        </tr>`;
+      }).join('\n')
+    : `<tr><td colspan="6" style="text-align:center; padding: 20px; color: ${c.text.muted};">No active invoices or payment entries recorded for this customer.</td></tr>`;
+
+  const closingBalance = roundMoney(totalBilled - totalPaid);
+  const periodLabel = entries.length > 0
+    ? `${formatDateOnlyIST(entries[0].dateIso)} to ${formatDateOnlyIST(entries[entries.length - 1].dateIso)}`
+    : 'No Transactions';
+  const generatedIst = formatDateTimeIST(new Date());
+
+  return `<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="utf-8" />
+  <title>Customer Statement - ${escapeHtml(data.customer.name)}</title>
+  <style>
+    @page { size: A4 portrait; margin: 12mm; }
+    * { box-sizing: border-box; }
+    body {
+      font-family: 'Segoe UI', Arial, sans-serif;
+      color: ${c.text.primary};
+      background: #ffffff;
+      margin: 0;
+      padding: 0;
+      font-size: 11px;
+      line-height: 1.45;
+    }
+    .sheet { width: 100%; max-width: 794px; margin: 0 auto; }
+    .header {
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+      border-bottom: 2px solid #0B1F6B;
+      padding-bottom: 10px;
+      margin-bottom: 12px;
+    }
+    .brand-name { font-size: 20px; font-weight: 800; color: #0B1F6B; letter-spacing: 0.4px; margin: 0; }
+    .brand-sub { font-size: 10px; color: ${c.text.secondary}; margin-top: 2px; }
+    .doc-meta { text-align: right; }
+    .doc-title { font-size: 15px; font-weight: 800; color: #0B1F6B; text-transform: uppercase; letter-spacing: 1px; margin: 0; }
+    .doc-sub { font-size: 10px; color: ${c.text.secondary}; margin-top: 3px; }
+    .cust-box {
+      background: ${c.canvas.subtle};
+      border: 1px solid ${c.border.default};
+      border-radius: 6px;
+      padding: 10px 12px;
+      margin-bottom: 12px;
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 6px 16px;
+    }
+    .lbl { font-size: 9px; font-weight: 700; text-transform: uppercase; color: ${c.text.muted}; letter-spacing: 0.5px; }
+    .val { font-size: 11px; font-weight: 600; color: ${c.text.primary}; }
+    .summary-strip {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 10px;
+      margin-bottom: 14px;
+    }
+    .sum-card {
+      border: 1px solid ${c.border.default};
+      border-radius: 6px;
+      padding: 8px 12px;
+      background: #ffffff;
+    }
+    .sum-val { font-size: 15px; font-weight: 800; margin-top: 2px; font-family: monospace; }
+    table { width: 100%; border-collapse: collapse; margin-bottom: 14px; }
+    th {
+      background: #0B1F6B;
+      color: #ffffff;
+      font-size: 9.5px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.4px;
+      padding: 7px 6px;
+      text-align: left;
+      border: 1px solid #0B1F6B;
+    }
+    th.num, td.num { text-align: right; font-family: monospace; white-space: nowrap; }
+    td {
+      padding: 6px;
+      border: 1px solid ${c.border.default};
+      vertical-align: top;
+      font-size: 10.5px;
+    }
+    tbody tr:nth-child(even) { background: #F8FAFC; }
+    td.mono { font-family: monospace; font-weight: 600; white-space: nowrap; }
+    td.credit { color: ${c.status.success.text}; font-weight: 600; }
+    td.strong { font-weight: 700; }
+    tfoot td {
+      background: ${c.canvas.subtle};
+      font-weight: 800;
+      border-top: 2px solid #0B1F6B;
+      padding: 7px 6px;
+    }
+    .footer {
+      border-top: 1px solid ${c.border.default};
+      padding-top: 8px;
+      font-size: 9.5px;
+      color: ${c.text.muted};
+      display: flex;
+      justify-content: space-between;
+    }
+  </style>
+</head>
+<body>
+  <div class="sheet">
+    <div class="header">
+      <div>
+        <h1 class="brand-name">DIGITAL SOLUTION</h1>
+        <div class="brand-sub">Rangirkhari, Tarani Road, Silchar-788005, Cachar, Assam</div>
+        <div class="brand-sub">Ph: 7002204047 / 7002611748 &nbsp;|&nbsp; Email: digitalsolutionsilchar@gmail.com</div>
+      </div>
+      <div class="doc-meta">
+        <div class="doc-title">Customer Account Statement</div>
+        <div class="doc-sub">Period (IST): ${escapeHtml(periodLabel)}</div>
+        <div class="doc-sub">Generated (IST): ${escapeHtml(generatedIst)}</div>
+      </div>
+    </div>
+
+    <div class="cust-box">
+      <div>
+        <div class="lbl">Customer Name</div>
+        <div class="val">${escapeHtml(data.customer.name || 'Customer')}</div>
+      </div>
+      <div>
+        <div class="lbl">Phone</div>
+        <div class="val">${escapeHtml(data.customer.phone || '—')}</div>
+      </div>
+      <div>
+        <div class="lbl">Address</div>
+        <div class="val">${escapeHtml(data.customer.address || '—')}</div>
+      </div>
+      <div>
+        <div class="lbl">GSTIN / Email</div>
+        <div class="val">${escapeHtml(data.customer.gstin || '—')}${data.customer.email ? ` &nbsp;|&nbsp; ${escapeHtml(data.customer.email)}` : ''}</div>
+      </div>
+    </div>
+
+    <div class="summary-strip">
+      <div class="sum-card">
+        <div class="lbl">Total Billed</div>
+        <div class="sum-val">&#8377;${totalBilled.toFixed(2)}</div>
+      </div>
+      <div class="sum-card">
+        <div class="lbl">Total Paid</div>
+        <div class="sum-val" style="color: ${c.status.success.text};">&#8377;${totalPaid.toFixed(2)}</div>
+      </div>
+      <div class="sum-card">
+        <div class="lbl">Closing Balance</div>
+        <div class="sum-val" style="color: ${closingBalance > 0 ? c.status.danger.text : c.status.success.text};">&#8377;${closingBalance.toFixed(2)}</div>
+      </div>
+    </div>
+
+    <table>
+      <thead>
+        <tr>
+          <th style="width: 17%;">Date (IST)</th>
+          <th style="width: 18%;">Voucher / Ref</th>
+          <th style="width: 31%;">Particulars</th>
+          <th class="num" style="width: 11%;">Debit</th>
+          <th class="num" style="width: 11%;">Credit</th>
+          <th class="num" style="width: 12%;">Balance</th>
+        </tr>
+      </thead>
+      <tbody>
+        ${rowsHtml}
+      </tbody>
+      <tfoot>
+        <tr>
+          <td colspan="3" style="text-align: right;">Totals</td>
+          <td class="num">&#8377;${totalBilled.toFixed(2)}</td>
+          <td class="num credit">&#8377;${totalPaid.toFixed(2)}</td>
+          <td class="num">${closingBalance > 0 ? `&#8377;${closingBalance.toFixed(2)} Dr` : closingBalance < 0 ? `&#8377;${Math.abs(closingBalance).toFixed(2)} Cr` : '&#8377;0.00'}</td>
+        </tr>
+      </tfoot>
+    </table>
+
+    <div class="footer">
+      <span>Digital Solution &mdash; Certified Customer Statement</span>
+      <span>Computer-generated statement (IST)</span>
     </div>
   </div>
 </body>

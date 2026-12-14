@@ -18,10 +18,13 @@ const CORS = {
 function formatDateIST(dateStr: string | null | undefined): string {
   if (!dateStr) return '—';
   try {
-    return new Date(dateStr).toLocaleDateString('en-IN', {
+    return new Date(dateStr).toLocaleString('en-IN', {
       day: '2-digit',
       month: 'short',
       year: 'numeric',
+      hour: '2-digit',
+      minute: '2-digit',
+      hour12: true,
       timeZone: 'Asia/Kolkata',
     });
   } catch {
@@ -142,15 +145,27 @@ Deno.serve(async (req: Request) => {
     // 3. Fetch all installment payments for this customer's active invoices
     const invoiceIds = activeInvoices.map((i: any) => i.id);
     let payments: any[] = [];
+    const recorderNames = new Map<string, string>();
     if (invoiceIds.length > 0) {
       const { data: pData, error: pError } = await supabase
         .from('invoice_payments')
-        .select('id, invoice_id, customer_id, amount, payment_method, reference_number, receipt_code, notes, created_at')
+        .select('id, invoice_id, customer_id, amount, payment_method, reference_number, receipt_code, notes, recorded_by, created_at')
         .in('invoice_id', invoiceIds)
         .order('created_at', { ascending: true });
 
       if (pError) throw pError;
       payments = pData || [];
+
+      const recorderIds = Array.from(new Set(payments.map((p: any) => p.recorded_by).filter(Boolean)));
+      if (recorderIds.length > 0) {
+        const { data: uRows } = await supabase
+          .from('users')
+          .select('id, name')
+          .in('id', recorderIds);
+        (uRows || []).forEach((u: any) => {
+          if (u?.id && u?.name) recorderNames.set(u.id, u.name);
+        });
+      }
     }
 
     // 4. Calculate financial summary totals from active invoices & single source of truth invoice_payments
@@ -192,12 +207,14 @@ Deno.serve(async (req: Request) => {
       { key: 'invoiceCode', width: 18 },     // B: Invoice #
       { key: 'jobCode', width: 18 },         // C: Job #
       { key: 'totalAmount', width: 17 },     // D: Total Amount
-      { key: 'paymentDate', width: 16 },     // E: Payment Date
-      { key: 'amountPaid', width: 26 },      // F: Amount Paid (this installment)
+      { key: 'paymentDate', width: 24 },     // E: Payment Date (IST)
+      { key: 'amountPaid', width: 24 },      // F: Amount Paid (this installment)
       { key: 'paymentMethod', width: 18 },   // G: Payment Method
       { key: 'referenceNumber', width: 22 }, // H: Reference #
-      { key: 'amountLeft', width: 28 },      // I: Amount Left After This Payment
-      { key: 'status', width: 18 },          // J: Status
+      { key: 'amountLeft', width: 24 },      // I: Amount Left After This Payment
+      { key: 'status', width: 16 },          // J: Status
+      { key: 'notes', width: 28 },           // K: Notes
+      { key: 'recordedBy', width: 22 },      // L: Recorded By
     ];
 
     const BRAND_NAVY = 'FF14337A';
@@ -237,7 +254,7 @@ Deno.serve(async (req: Request) => {
     };
 
     // Row 1: Statement Title
-    ws.mergeCells('A1:J1');
+    ws.mergeCells('A1:L1');
     const titleCell = ws.getCell('A1');
     titleCell.value = 'Digital Solution — Customer Ledger Statement';
     titleCell.font = { name: 'Arial', size: 16, bold: true, color: { argb: 'FFFFFFFF' } };
@@ -246,7 +263,7 @@ Deno.serve(async (req: Request) => {
     ws.getRow(1).height = 36;
 
     // Row 2: Metadata
-    ws.mergeCells('A2:J2');
+    ws.mergeCells('A2:L2');
     const metaCell = ws.getCell('A2');
     const nowStr = new Date().toLocaleString('en-IN', {
       timeZone: 'Asia/Kolkata',
@@ -265,7 +282,7 @@ Deno.serve(async (req: Request) => {
     ws.getRow(3).height = 10;
 
     // Row 4: Section Header — CUSTOMER DETAILS
-    ws.mergeCells('A4:J4');
+    ws.mergeCells('A4:L4');
     const custHeader = ws.getCell('A4');
     custHeader.value = '  CUSTOMER DETAILS';
     custHeader.font = { name: 'Arial', size: 11, bold: true, color: { argb: 'FFFFFFFF' } };
@@ -279,20 +296,20 @@ Deno.serve(async (req: Request) => {
     ws.getCell('A5').fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: BG_CARD_LABEL } };
     ws.getCell('A5').alignment = { vertical: 'middle', horizontal: 'left' };
 
-    ws.mergeCells('B5:D5');
+    ws.mergeCells('B5:E5');
     ws.getCell('B5').value = customer.name;
     ws.getCell('B5').font = { name: 'Arial', size: 10, bold: true, color: { argb: 'FF0F172A' } };
     ws.getCell('B5').alignment = { vertical: 'middle', horizontal: 'left' };
 
-    ws.getCell('E5').value = 'Contact Phone:';
-    ws.getCell('E5').font = { name: 'Arial', size: 10, bold: true, color: { argb: 'FF334155' } };
-    ws.getCell('E5').fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: BG_CARD_LABEL } };
-    ws.getCell('E5').alignment = { vertical: 'middle', horizontal: 'left' };
-
-    ws.mergeCells('F5:J5');
-    ws.getCell('F5').value = customer.phone || '—';
-    ws.getCell('F5').font = { name: 'Arial', size: 10, color: { argb: 'FF0F172A' } };
+    ws.getCell('F5').value = 'Contact Phone:';
+    ws.getCell('F5').font = { name: 'Arial', size: 10, bold: true, color: { argb: 'FF334155' } };
+    ws.getCell('F5').fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: BG_CARD_LABEL } };
     ws.getCell('F5').alignment = { vertical: 'middle', horizontal: 'left' };
+
+    ws.mergeCells('G5:L5');
+    ws.getCell('G5').value = customer.phone || '—';
+    ws.getCell('G5').font = { name: 'Arial', size: 10, color: { argb: 'FF0F172A' } };
+    ws.getCell('G5').alignment = { vertical: 'middle', horizontal: 'left' };
     ws.getRow(5).height = 22;
 
     // Row 6: Email & GSTIN
@@ -301,20 +318,20 @@ Deno.serve(async (req: Request) => {
     ws.getCell('A6').fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: BG_CARD_LABEL } };
     ws.getCell('A6').alignment = { vertical: 'middle', horizontal: 'left' };
 
-    ws.mergeCells('B6:D6');
+    ws.mergeCells('B6:E6');
     ws.getCell('B6').value = customer.email || '—';
     ws.getCell('B6').font = { name: 'Arial', size: 10, color: { argb: 'FF0F172A' } };
     ws.getCell('B6').alignment = { vertical: 'middle', horizontal: 'left' };
 
-    ws.getCell('E6').value = 'GSTIN:';
-    ws.getCell('E6').font = { name: 'Arial', size: 10, bold: true, color: { argb: 'FF334155' } };
-    ws.getCell('E6').fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: BG_CARD_LABEL } };
-    ws.getCell('E6').alignment = { vertical: 'middle', horizontal: 'left' };
-
-    ws.mergeCells('F6:J6');
-    ws.getCell('F6').value = customer.gstin || '—';
-    ws.getCell('F6').font = { name: 'Arial', size: 10, color: { argb: 'FF0F172A' } };
+    ws.getCell('F6').value = 'GSTIN:';
+    ws.getCell('F6').font = { name: 'Arial', size: 10, bold: true, color: { argb: 'FF334155' } };
+    ws.getCell('F6').fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: BG_CARD_LABEL } };
     ws.getCell('F6').alignment = { vertical: 'middle', horizontal: 'left' };
+
+    ws.mergeCells('G6:L6');
+    ws.getCell('G6').value = customer.gstin || '—';
+    ws.getCell('G6').font = { name: 'Arial', size: 10, color: { argb: 'FF0F172A' } };
+    ws.getCell('G6').alignment = { vertical: 'middle', horizontal: 'left' };
     ws.getRow(6).height = 22;
 
     // Row 7: Address
@@ -323,17 +340,17 @@ Deno.serve(async (req: Request) => {
     ws.getCell('A7').fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: BG_CARD_LABEL } };
     ws.getCell('A7').alignment = { vertical: 'top', horizontal: 'left' };
 
-    ws.mergeCells('B7:J7');
+    ws.mergeCells('B7:L7');
     ws.getCell('B7').value = customer.address || 'No address on file';
     ws.getCell('B7').font = { name: 'Arial', size: 10, color: { argb: 'FF0F172A' } };
     ws.getCell('B7').alignment = { vertical: 'top', horizontal: 'left', wrapText: true };
     ws.getRow(7).height = 26;
 
-    applyBoxBorder(5, 1, 7, 10);
+    applyBoxBorder(5, 1, 7, 12);
     ws.getRow(8).height = 10;
 
     // Row 9: Section Header — FINANCIAL SUMMARY
-    ws.mergeCells('A9:J9');
+    ws.mergeCells('A9:L9');
     const finHeader = ws.getCell('A9');
     finHeader.value = '  FINANCIAL SUMMARY';
     finHeader.font = { name: 'Arial', size: 11, bold: true, color: { argb: 'FFFFFFFF' } };
@@ -342,14 +359,14 @@ Deno.serve(async (req: Request) => {
     ws.getRow(9).height = 24;
 
     // Row 10: Financial Stat Card Labels
-    ws.mergeCells('A10:C10');
+    ws.mergeCells('A10:D10');
     ws.getCell('A10').value = 'Total Invoiced';
-    ws.mergeCells('D10:G10');
-    ws.getCell('D10').value = 'Total Collected';
-    ws.mergeCells('H10:J10');
-    ws.getCell('H10').value = 'Total Outstanding Due';
+    ws.mergeCells('E10:H10');
+    ws.getCell('E10').value = 'Total Collected';
+    ws.mergeCells('I10:L10');
+    ws.getCell('I10').value = 'Total Outstanding Due';
 
-    ['A10', 'D10', 'H10'].forEach((pos) => {
+    ['A10', 'E10', 'I10'].forEach((pos) => {
       const c = ws.getCell(pos);
       c.font = { name: 'Arial', size: 9, bold: true, color: { argb: 'FF475569' } };
       c.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFEBF2FA' } };
@@ -358,22 +375,22 @@ Deno.serve(async (req: Request) => {
     ws.getRow(10).height = 20;
 
     // Row 11: Financial Stat Card Values
-    ws.mergeCells('A11:C11');
+    ws.mergeCells('A11:D11');
     const cInvoiced = ws.getCell('A11');
     cInvoiced.value = totalInvoiced;
     cInvoiced.numFmt = '"₹"#,##0.00';
     cInvoiced.font = { name: 'Arial', size: 12, bold: true, color: { argb: 'FF0F172A' } };
     cInvoiced.alignment = { vertical: 'middle', horizontal: 'center' };
 
-    ws.mergeCells('D11:G11');
-    const cPaid = ws.getCell('D11');
+    ws.mergeCells('E11:H11');
+    const cPaid = ws.getCell('E11');
     cPaid.value = totalPaid;
     cPaid.numFmt = '"₹"#,##0.00';
     cPaid.font = { name: 'Arial', size: 12, bold: true, color: { argb: 'FF059669' } };
     cPaid.alignment = { vertical: 'middle', horizontal: 'center' };
 
-    ws.mergeCells('H11:J11');
-    const cPending = ws.getCell('H11');
+    ws.mergeCells('I11:L11');
+    const cPending = ws.getCell('I11');
     cPending.value = pendingBalance;
     cPending.numFmt = '"₹"#,##0.00';
     cPending.alignment = { vertical: 'middle', horizontal: 'center' };
@@ -388,30 +405,32 @@ Deno.serve(async (req: Request) => {
 
     ws.getRow(11).height = 28;
 
-    applyBoxBorder(10, 1, 11, 3);
-    applyBoxBorder(10, 4, 11, 7);
-    applyBoxBorder(10, 8, 11, 10);
+    applyBoxBorder(10, 1, 11, 4);
+    applyBoxBorder(10, 5, 11, 8);
+    applyBoxBorder(10, 9, 11, 12);
     ws.getRow(12).height = 12;
 
-    // Row 13: Table Header Row
+    // Row 13: Table Header Row (12 Columns including Notes & Recorded By)
     const tableHeaders = [
       'Customer',
       'Invoice #',
       'Job #',
       'Total Amount',
-      'Payment Date',
+      'Payment Date (IST)',
       'Amount Paid (this installment)',
       'Payment Method',
       'Reference #',
       'Amount Left After This Payment',
-      'Status'
+      'Status',
+      'Notes',
+      'Recorded By',
     ];
 
     const headerRow = ws.getRow(13);
     headerRow.values = tableHeaders;
     headerRow.height = 28;
 
-    for (let c = 1; c <= 10; c++) {
+    for (let c = 1; c <= 12; c++) {
       const cell = headerRow.getCell(c);
       cell.font = { name: 'Arial', size: 10, bold: true, color: { argb: 'FFFFFFFF' } };
       cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: BRAND_NAVY } };
@@ -433,7 +452,9 @@ Deno.serve(async (req: Request) => {
         ref: string,
         leftAfter: number,
         statusText: string,
-        isSettled: boolean
+        isSettled: boolean,
+        notesText?: string | null,
+        recordedByName?: string | null
       ) => {
         const isEven = (currentRowIdx % 2 === 0);
         const rowBg = isEven ? BG_LIGHT_ROW : BG_WHITE;
@@ -490,7 +511,13 @@ Deno.serve(async (req: Request) => {
         newRow.getCell(10).value = statusText;
         newRow.getCell(10).alignment = { vertical: 'middle', horizontal: 'center' };
 
-        for (let c = 1; c <= 10; c++) {
+        newRow.getCell(11).value = notesText || '—';
+        newRow.getCell(11).alignment = { vertical: 'middle', horizontal: 'left', wrapText: true };
+
+        newRow.getCell(12).value = recordedByName || '—';
+        newRow.getCell(12).alignment = { vertical: 'middle', horizontal: 'left' };
+
+        for (let c = 1; c <= 12; c++) {
           newRow.getCell(c).border = thinBorder;
           if (c !== 10) {
             newRow.getCell(c).fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: rowBg } };
@@ -533,7 +560,9 @@ Deno.serve(async (req: Request) => {
             p.reference_number || '—',
             leftAfter,
             isFull ? 'Paid' : 'Partial',
-            isFull && isLast
+            isFull && isLast,
+            p.notes || '—',
+            (p.recorded_by && recorderNames.get(p.recorded_by)) || '—'
           );
         });
       } else {
@@ -547,7 +576,9 @@ Deno.serve(async (req: Request) => {
             '—',
             leftAfter,
             'Historical',
-            leftAfter <= 0
+            leftAfter <= 0,
+            'Legacy pre-ledger lump-sum entry',
+            '—'
           );
         } else {
           appendRow(
@@ -557,7 +588,9 @@ Deno.serve(async (req: Request) => {
             '—',
             grandTotal,
             'Pending',
-            false
+            false,
+            'No payments recorded yet',
+            '—'
           );
         }
       }
@@ -565,7 +598,7 @@ Deno.serve(async (req: Request) => {
 
     // Closing Footer Row
     const signoffRowIdx = currentRowIdx + 1;
-    ws.mergeCells(`A${signoffRowIdx}:J${signoffRowIdx}`);
+    ws.mergeCells(`A${signoffRowIdx}:L${signoffRowIdx}`);
     const footerCell = ws.getCell(`A${signoffRowIdx}`);
     footerCell.value = 'Digital Solution — Internal Management System • Certified Customer Statement';
     footerCell.font = { name: 'Arial', size: 9, italic: true, color: { argb: 'FF64748B' } };

@@ -28,6 +28,7 @@ import {
   formatDateKolkata,
   formatInvoiceSerial,
   generateMoneyReceiptHtml,
+  generateCustomerStatementHtml,
 } from './billing';
 
 
@@ -663,6 +664,37 @@ describe('Billing Calculation Engine (@repairshop/shared/billing.ts)', () => {
       expect(html).toContain('3000.00');
       expect(html).toContain('0.00');
       expect(html).toContain('5900.00');
+    });
+
+    it('renders chronological A4 Customer Statement excluding cancelled/amended/draft and wallet (#2)', () => {
+      const html = generateCustomerStatementHtml({
+        customer: {
+          name: 'Sabaz',
+          phone: '9876543210',
+          address: 'Silchar, Assam',
+          gstin: '18AABCU9603R1ZM',
+        },
+        invoices: [
+          { id: 'inv-1', invoice_code: 'INV-2026-0059', grand_total: 5900, status: 'paid', created_at: '2026-12-01T10:00:00Z', jobCode: 'DS-2026-0010' },
+          { id: 'inv-2', invoice_code: 'INV-2026-0060', grand_total: 1200, status: 'cancelled', created_at: '2026-12-02T10:00:00Z' },
+          { id: 'inv-3', invoice_code: 'INV-2026-0061', grand_total: 900, status: 'amended', created_at: '2026-12-03T10:00:00Z' },
+          { id: 'inv-4', invoice_code: 'INV-2026-0062', grand_total: 500, status: 'draft', created_at: '2026-12-04T10:00:00Z' },
+        ],
+        payments: [
+          { id: 'p-1', invoice_id: 'inv-1', amount: 3000, payment_method: 'UPI', receipt_code: 'RCPT/2026-27/0010', created_at: '2026-12-01T12:00:00Z' },
+          { id: 'p-2', invoice_id: 'inv-1', amount: 2900, payment_method: 'Cash', receipt_code: 'RCPT/2026-27/0011', created_at: '2026-12-05T10:00:00Z' },
+          { id: 'p-3', invoice_id: 'inv-2', amount: 1200, payment_method: 'Cash', receipt_code: 'RCPT/2026-27/0012', created_at: '2026-12-02T11:00:00Z' },
+        ],
+      });
+      expect(html).toContain('DIGITAL SOLUTION');
+      expect(html).toContain('DS/2026-27/0059');
+      expect(html).toContain('RCPT/2026-27/0010');
+      expect(html).toContain('RCPT/2026-27/0011');
+      expect(html).toContain('5900.00');
+      expect(html).not.toContain('0060');
+      expect(html).not.toContain('0061');
+      expect(html).not.toContain('0062');
+      expect(html.toLowerCase()).not.toContain('wallet');
     });
   });
 

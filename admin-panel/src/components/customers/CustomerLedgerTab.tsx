@@ -15,6 +15,7 @@ import {
   formatCurrency,
   formatInvoiceCode,
   generateMoneyReceiptHtml,
+  generateCustomerStatementHtml,
   isInvoiceExcludedFromTotals,
   POSTGREST_NON_COLLECTIBLE_INVOICE_STATUS_LIST,
 } from '@repairshop/shared';
@@ -334,6 +335,23 @@ export function CustomerLedgerTab({ customer }: CustomerLedgerTabProps) {
     }
   };
 
+  const handlePrintStatement = () => {
+    const html = generateCustomerStatementHtml({
+      customer,
+      invoices: invoices.map((inv) => ({
+        id: inv.id,
+        invoice_code: inv.invoice_code,
+        grand_total: Number(inv.grand_total || 0),
+        amount_paid: Number(inv.amount_paid || 0),
+        status: inv.status,
+        created_at: inv.created_at,
+        jobCode: (inv.jobs as any)?.job_code || null,
+      })),
+      payments,
+    });
+    printHtmlViaIframe(html);
+  };
+
   const handleReprintReceipt = (row: LedgerInstallmentRow) => {
     const html = generateMoneyReceiptHtml({
       receiptCode: row.receiptCode,
@@ -443,7 +461,18 @@ export function CustomerLedgerTab({ customer }: CustomerLedgerTabProps) {
           </h4>
         </div>
 
-        <div className="flex items-center gap-2">
+        <div className="flex items-center gap-2 flex-wrap">
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={handlePrintStatement}
+            disabled={loading}
+            className="text-xs"
+            leftIcon={<Printer size={13} />}
+          >
+            Print Statement
+          </Button>
+
           <Button
             variant="outline"
             size="sm"
