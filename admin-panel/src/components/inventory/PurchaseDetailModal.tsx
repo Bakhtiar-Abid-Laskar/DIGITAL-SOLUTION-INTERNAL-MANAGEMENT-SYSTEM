@@ -31,7 +31,10 @@ export default function PurchaseDetailModal({
   onClose,
 }: PurchaseDetailModalProps) {
   const [orderDetails, setOrderDetails] = useState<PurchaseOrderDetails | null>(null);
-  const [signedInvoiceUrl, setSignedInvoiceUrl] = useState<string | null>(null);
+  const [signedInvoiceState, setSignedInvoiceState] = useState<{
+    raw: string;
+    resolved: string | null;
+  } | null>(null);
   const [loading, setLoading] = useState(false);
 
   useEffect(() => {
@@ -66,20 +69,15 @@ export default function PurchaseDetailModal({
 
   useEffect(() => {
     let active = true;
-    if (!rawInvoiceUrl) {
-      setSignedInvoiceUrl(null);
-      return;
-    }
-    if (isGoogleDriveUrl(rawInvoiceUrl)) {
-      setSignedInvoiceUrl(rawInvoiceUrl);
+    if (!rawInvoiceUrl || isGoogleDriveUrl(rawInvoiceUrl)) {
       return;
     }
     getSignedUrlCached(supabase, 'purchase-invoices', rawInvoiceUrl)
       .then((resolved) => {
-        if (active) setSignedInvoiceUrl(resolved);
+        if (active) setSignedInvoiceState({ raw: rawInvoiceUrl, resolved });
       })
       .catch(() => {
-        if (active) setSignedInvoiceUrl(null);
+        if (active) setSignedInvoiceState({ raw: rawInvoiceUrl, resolved: null });
       });
     return () => {
       active = false;
@@ -90,6 +88,13 @@ export default function PurchaseDetailModal({
 
   const isGDrive = isGoogleDriveUrl(rawInvoiceUrl);
   const isPdf = isPdfDocumentUrl(rawInvoiceUrl);
+  const signedInvoiceUrl = !rawInvoiceUrl
+    ? null
+    : isGDrive
+    ? rawInvoiceUrl
+    : signedInvoiceState && signedInvoiceState.raw === rawInvoiceUrl
+    ? signedInvoiceState.resolved
+    : null;
   const fullImageUrl = getFullImageUrl(signedInvoiceUrl) || signedInvoiceUrl;
   const thumbnailUrl = getImageThumbnailUrl(signedInvoiceUrl, 600) || signedInvoiceUrl;
 

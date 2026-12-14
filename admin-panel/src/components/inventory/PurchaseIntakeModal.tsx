@@ -394,32 +394,37 @@ export default function PurchaseIntakeModal({
     }
   };
 
-  const [signedPreviewUrl, setSignedPreviewUrl] = useState<string | null>(null);
+  const [signedPreviewState, setSignedPreviewState] = useState<{
+    raw: string;
+    resolved: string | null;
+  } | null>(null);
 
   useEffect(() => {
     let active = true;
     const rawUrl = poHeader.invoice_image_url?.trim();
-    if (!rawUrl) {
-      setSignedPreviewUrl(null);
-      return;
-    }
-    if (isGoogleDriveUrl(rawUrl)) {
-      setSignedPreviewUrl(rawUrl);
+    if (!rawUrl || isGoogleDriveUrl(rawUrl)) {
       return;
     }
     getSignedUrlCached(supabase, 'purchase-invoices', rawUrl)
       .then((resolved) => {
-        if (active) setSignedPreviewUrl(resolved || null);
+        if (active) setSignedPreviewState({ raw: rawUrl, resolved: resolved || null });
       })
       .catch(() => {
-        if (active) setSignedPreviewUrl(null);
+        if (active) setSignedPreviewState({ raw: rawUrl, resolved: null });
       });
     return () => {
       active = false;
     };
   }, [poHeader.invoice_image_url]);
 
-  const effectivePreviewSource = signedPreviewUrl || (isGoogleDriveUrl(poHeader.invoice_image_url) ? poHeader.invoice_image_url : null);
+  const rawHeaderUrl = poHeader.invoice_image_url?.trim() || '';
+  const effectivePreviewSource = !rawHeaderUrl
+    ? null
+    : isGoogleDriveUrl(rawHeaderUrl)
+    ? rawHeaderUrl
+    : signedPreviewState && signedPreviewState.raw === rawHeaderUrl
+    ? signedPreviewState.resolved
+    : null;
   const previewThumbnail = getImageThumbnailUrl(effectivePreviewSource, 300);
   const previewFullUrl = getFullImageUrl(effectivePreviewSource) || effectivePreviewSource;
   const previewIsPdf = isPdfDocumentUrl(poHeader.invoice_image_url);
