@@ -72,7 +72,8 @@ const RevenueChart = dynamic(() => import("@/components/dashboard/RevenueChart")
 });
 
 const WORKLOAD_BAR_COLOR: Record<WorkloadLevel, string> = {
-  idle: "bg-admin-success",
+  idle: "bg-admin-info",
+  light: "bg-admin-success",
   moderate: "bg-admin-warning",
   swamped: "bg-admin-danger",
 };
@@ -192,7 +193,7 @@ export default function OverviewPage() {
         .gt("quantity", 0)
         .order("allotted_at", { ascending: false })
         .limit(8),
-        
+
       supabase
         .from("job_materials")
         .select(`
@@ -229,7 +230,7 @@ export default function OverviewPage() {
         source: "material_allotments",
       }));
 
-      const formattedJobMats: MaterialReturn[] = (fallback.data as any[] || [])
+    const formattedJobMats: MaterialReturn[] = (fallback.data as any[] || [])
       .filter((row: any) => {
         const jobStatus = row.jobs?.status;
         if (jobStatus === "Completed" || jobStatus === "Delivered" || jobStatus === "Cancelled") {
@@ -285,25 +286,25 @@ export default function OverviewPage() {
       const paymentsQuery =
         currentMonthRange.isValid && currentMonthRange.startUtcIso && currentMonthRange.endExclusiveUtcIso
           ? paymentsBaseQuery
-              .gte("created_at", currentMonthRange.startUtcIso)
-              .lt("created_at", currentMonthRange.endExclusiveUtcIso)
+            .gte("created_at", currentMonthRange.startUtcIso)
+            .lt("created_at", currentMonthRange.endExclusiveUtcIso)
           : paymentsBaseQuery.limit(250);
 
       const jobsTodayQuery = todayRange.isValid && todayRange.startUtcIso && todayRange.endUtcIso
         ? supabase
-            .from("jobs")
-            .select("id", { count: "exact", head: true })
-            .gte("created_at", todayRange.startUtcIso)
-            .lte("created_at", todayRange.endUtcIso)
+          .from("jobs")
+          .select("id", { count: "exact", head: true })
+          .gte("created_at", todayRange.startUtcIso)
+          .lte("created_at", todayRange.endUtcIso)
         : Promise.resolve({ count: null, error: null });
 
       const openJobsTodayQuery = todayRange.isValid && todayRange.startUtcIso && todayRange.endUtcIso
         ? supabase
-            .from("jobs")
-            .select("id", { count: "exact", head: true })
-            .in("status", [...OPEN_JOB_STATUSES])
-            .gte("created_at", todayRange.startUtcIso)
-            .lte("created_at", todayRange.endUtcIso)
+          .from("jobs")
+          .select("id", { count: "exact", head: true })
+          .in("status", [...OPEN_JOB_STATUSES])
+          .gte("created_at", todayRange.startUtcIso)
+          .lte("created_at", todayRange.endUtcIso)
         : Promise.resolve({ count: null, error: null });
 
       const [
@@ -871,7 +872,7 @@ export default function OverviewPage() {
                       </div>
                       <Badge variant={workload.badgeVariant} dot>{workload.label}</Badge>
                     </div>
-                    <div className="mt-3 h-2 rounded-full bg-admin-bg-subtle overflow-hidden">
+                    <div className={cn("mt-3 h-2 rounded-full overflow-hidden", workload.level === "idle" ? "bg-admin-progress-bg" : "bg-admin-bg-subtle")}>
                       <div className={cn("h-full rounded-full transition-all", barColorClass)} style={{ width: `${workload.barPercent}%` }} />
                     </div>
                   </Link>

@@ -1,23 +1,26 @@
 import { OPEN_JOB_STATUSES } from './jobFilters';
 import { JobStatus } from './types';
 
-export type WorkloadLevel = 'idle' | 'moderate' | 'swamped';
-export type WorkloadBadgeVariant = 'success' | 'warning' | 'danger';
+export type WorkloadLevel = 'idle' | 'light' | 'moderate' | 'swamped';
+export type WorkloadBadgeVariant = 'accent' | 'success' | 'warning' | 'danger';
 
 export interface WorkloadThresholds {
   idleMax: number;
+  lightMax: number;
   moderateMax: number;
   swampedMin: number;
 }
 
 /**
  * Single configurable threshold definition for technician workload levels.
- * Idle: 0 active jobs, Moderate: 1-4 active jobs, Swamped: 5+ active jobs.
+ * Idle (blue): 0 active jobs, Light (green): 1-5 active jobs,
+ * Moderate (yellow): 6-10 active jobs, Swamped (red): 11+ active jobs.
  */
 export const TECHNICIAN_WORKLOAD_THRESHOLDS: Readonly<WorkloadThresholds> = {
   idleMax: 0,
-  moderateMax: 4,
-  swampedMin: 5,
+  lightMax: 5,
+  moderateMax: 10,
+  swampedMin: 11,
 } as const;
 
 export const WORKLOAD_ACTIVE_JOB_STATUSES: readonly JobStatus[] = OPEN_JOB_STATUSES;
@@ -28,7 +31,7 @@ const ACTIVE_STATUS_CANONICAL_BY_KEY = new Map<string, JobStatus>(
 
 export interface TechnicianWorkloadStatus {
   level: WorkloadLevel;
-  label: 'Idle' | 'Moderate' | 'Swamped';
+  label: 'Idle' | 'Light' | 'Moderate' | 'Swamped';
   badgeVariant: WorkloadBadgeVariant;
   barPercent: number;
 }
@@ -83,13 +86,23 @@ export function getTechnicianWorkloadStatus(
     return {
       level: 'idle',
       label: 'Idle',
-      badgeVariant: 'success',
+      badgeVariant: 'accent',
       barPercent: 0,
     };
   }
 
+  const denominator = Math.max(1, thresholds.swampedMin);
+
+  if (safeCount <= thresholds.lightMax) {
+    return {
+      level: 'light',
+      label: 'Light',
+      badgeVariant: 'success',
+      barPercent: Math.min(100, Math.round((safeCount / denominator) * 100)),
+    };
+  }
+
   if (safeCount <= thresholds.moderateMax) {
-    const denominator = Math.max(1, thresholds.swampedMin);
     return {
       level: 'moderate',
       label: 'Moderate',

@@ -6,35 +6,50 @@ import {
 } from './technicianWorkload';
 
 describe('technicianWorkload', () => {
-  it('classifies boundary counts accurately using centralized thresholds', () => {
+  it('classifies boundary counts accurately using centralized step-of-5 thresholds & 4 colors', () => {
     expect(TECHNICIAN_WORKLOAD_THRESHOLDS).toEqual({
       idleMax: 0,
-      moderateMax: 4,
-      swampedMin: 5,
+      lightMax: 5,
+      moderateMax: 10,
+      swampedMin: 11,
     });
 
     expect(getTechnicianWorkloadStatus(0)).toEqual({
       level: 'idle',
       label: 'Idle',
-      badgeVariant: 'success',
+      badgeVariant: 'accent',
       barPercent: 0,
     });
 
     expect(getTechnicianWorkloadStatus(1)).toEqual({
-      level: 'moderate',
-      label: 'Moderate',
-      badgeVariant: 'warning',
-      barPercent: 20,
-    });
-
-    expect(getTechnicianWorkloadStatus(4)).toEqual({
-      level: 'moderate',
-      label: 'Moderate',
-      badgeVariant: 'warning',
-      barPercent: 80,
+      level: 'light',
+      label: 'Light',
+      badgeVariant: 'success',
+      barPercent: 9,
     });
 
     expect(getTechnicianWorkloadStatus(5)).toEqual({
+      level: 'light',
+      label: 'Light',
+      badgeVariant: 'success',
+      barPercent: 45,
+    });
+
+    expect(getTechnicianWorkloadStatus(6)).toEqual({
+      level: 'moderate',
+      label: 'Moderate',
+      badgeVariant: 'warning',
+      barPercent: 55,
+    });
+
+    expect(getTechnicianWorkloadStatus(10)).toEqual({
+      level: 'moderate',
+      label: 'Moderate',
+      badgeVariant: 'warning',
+      barPercent: 91,
+    });
+
+    expect(getTechnicianWorkloadStatus(11)).toEqual({
       level: 'swamped',
       label: 'Swamped',
       badgeVariant: 'danger',
@@ -53,7 +68,7 @@ describe('technicianWorkload', () => {
     expect(getTechnicianWorkloadStatus(-3)).toEqual({
       level: 'idle',
       label: 'Idle',
-      badgeVariant: 'success',
+      badgeVariant: 'accent',
       barPercent: 0,
     });
     expect(getTechnicianWorkloadStatus(Number.NaN).level).toBe('idle');
@@ -93,7 +108,7 @@ describe('technicianWorkload', () => {
           { technician_id: 't3', removed_at: '2026-12-01T10:00:00Z' },
         ],
       },
-      // 4 more active jobs for t1 -> total 5 (Swamped)
+      // 4 more active jobs for t1 -> total 5 (Light / green, <=5)
       { id: 'j2', status: 'Received', technician_id: 't1', job_technicians: [] },
       { id: 'j3', status: 'Waiting for Materials', technician_id: 't1', job_technicians: [] },
       { id: 'j4', status: 'Delay for Customer Response', technician_id: 't1', job_technicians: [] },
@@ -113,7 +128,7 @@ describe('technicianWorkload', () => {
     expect(result[0]).toMatchObject({
       technician: { id: 't1', name: 'Aman' },
       activeCount: 5,
-      workload: { level: 'swamped', label: 'Swamped', badgeVariant: 'danger', barPercent: 100 },
+      workload: { level: 'light', label: 'Light', badgeVariant: 'success', barPercent: 45 },
       breakdown: {
         'In Progress': 1,
         Received: 1,
@@ -126,14 +141,14 @@ describe('technicianWorkload', () => {
     expect(result[1]).toMatchObject({
       technician: { id: 't2', name: 'Bikram' },
       activeCount: 1,
-      workload: { level: 'moderate', label: 'Moderate', badgeVariant: 'warning', barPercent: 20 },
+      workload: { level: 'light', label: 'Light', badgeVariant: 'success', barPercent: 9 },
       breakdown: { 'In Progress': 1 },
     });
 
     expect(result[2]).toMatchObject({
       technician: { id: 't3', name: 'Chirag' },
       activeCount: 0,
-      workload: { level: 'idle', label: 'Idle', badgeVariant: 'success', barPercent: 0 },
+      workload: { level: 'idle', label: 'Idle', badgeVariant: 'accent', barPercent: 0 },
       breakdown: {},
     });
   });
