@@ -30,8 +30,10 @@ import {
   formatCurrency,
   formatDate,
   formatInvoiceCode,
-  GRAVITAS_TOKENS,
+  generateMoneyReceiptHtml,
   matchesPhoneSearch,
+  POSTGREST_NON_COLLECTIBLE_INVOICE_STATUS_LIST,
+  isInvoiceExcludedFromTotals,
   useDebounceValue,
   WhatsAppEventType,
 } from '@repairshop/shared';
@@ -79,9 +81,12 @@ function parseMobilePendingInvoices(data: any[]): CustomerPendingGroup[] {
   const groupsMap = new Map<string, CustomerPendingGroup>();
 
   data.forEach((inv: any) => {
+    if (isInvoiceExcludedFromTotals(inv.status, { excludeDraft: true })) {
+      return;
+    }
     const total = Number(inv.grand_total) || 0;
     const paid = Number(inv.amount_paid) || 0;
-    const balance = inv.balance !== undefined ? Number(inv.balance) : (total - paid);
+    const balance = inv.balance !== undefined ? Number(inv.balance) : Math.max(0, total - paid);
 
     if (balance > 0) {
       const isJob = !!inv.job_id;
@@ -195,10 +200,27 @@ export default function PendingPaymentsScreen() {
           jobs ( job_code, customer_name, customer_contact )
         `)
         .gt('grand_total', 0)
-        .neq('status', 'cancelled');
+        .not('status', 'in', POSTGREST_NON_COLLECTIBLE_INVOICE_STATUS_LIST);
 
       if (fetchError) throw fetchError;
-      return parseMobilePendingInvoices(data || []);
+      const fallbackRows = data || [];
+      const fallbackIds = fallbackRows.map((inv: any) => inv.id);
+      const paidByInvoice = new Map<string, number>();
+      if (fallbackIds.length > 0) {
+        const { data: payRows } = await supabase
+          .from('invoice_payments')
+          .select('invoice_id, amount')
+          .in('invoice_id', fallbackIds);
+        (payRows || []).forEach((p: any) => {
+          paidByInvoice.set(p.invoice_id, (paidByInvoice.get(p.invoice_id) || 0) + (Number(p.amount) || 0));
+        });
+      }
+      return parseMobilePendingInvoices(
+        fallbackRows.map((inv: any) => ({
+          ...inv,
+          amount_paid: paidByInvoice.get(inv.id) ?? 0,
+        }))
+      );
     },
     staleTime: 60 * 1000,
   });
@@ -283,130 +305,38 @@ export default function PendingPaymentsScreen() {
 
   const closePaymentModal = () => setActivePaymentInvoice(null);
 
-  function escapeHtml(str: string | null | undefined): string {
-    if (!str) return '';
-    return String(str)
-      .replace(/&/g, '&amp;')
-      .replace(/</g, '&lt;')
-      .replace(/>/g, '&gt;')
-      .replace(/"/g, '&quot;')
-      .replace(/'/g, '&#039;');
-  }
-  
   const printMoneyReceiptMobile = async (
     activeInvoice: { invoice: PendingInvoiceItem; customerName: string; customerContact: string }, 
     paymentAmount: number, 
     paymentMethod: string, 
     paymentRef: string, 
-    paymentNotes: string
+    paymentNotes: string,
+    rpcResult?: {
+      receipt_code?: string | null;
+      receipt_number?: string | null;
+      grand_total?: number;
+      amount_paid_before?: number;
+      balance_due?: number;
+      paid_at?: string | null;
+      created_at?: string | null;
+    } | null
   ) => {
-    const safeRef = escapeHtml(activeInvoice.invoice.reference);
-    const safeCustomer = escapeHtml(activeInvoice.customerName);
-    const safeContact = escapeHtml(activeInvoice.customerContact || 'N/A');
-    const safeMethod = escapeHtml(paymentMethod);
-    const safePaymentRef = paymentRef ? ` (${escapeHtml(paymentRef)})` : '';
-    const safeNotes = paymentNotes ? escapeHtml(paymentNotes) : '';
-
-    const c = GRAVITAS_TOKENS.color;
-    const receiptHtml = `
-      <html>
-      <head>
-        <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, minimum-scale=1.0, user-scalable=no" />
-        <title>Money Receipt - ${safeRef}</title>
-        <style>
-          body { font-family: 'Arial', sans-serif; padding: 20px; color: ${c.text.primary}; }
-          .receipt-container { margin: 0 auto; padding: 10px; }
-          .header { text-align: center; margin-bottom: 30px; border-bottom: 2px solid ${c.border.default}; padding-bottom: 20px; }
-          .title { font-size: 24px; font-weight: bold; margin: 0; letter-spacing: 2px; text-transform: uppercase; }
-          .subtitle { font-size: 14px; color: ${c.text.secondary}; margin-top: 5px; }
-          .details-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 15px; margin-bottom: 30px; }
-          .detail-item { font-size: 14px; }
-          .detail-label { color: ${c.text.secondary}; font-size: 12px; text-transform: uppercase; }
-          .detail-value { font-weight: bold; margin-top: 2px; font-size: 15px; }
-          .amount-box { background: ${c.canvas.subtle}; padding: 20px; border-radius: 8px; text-align: center; margin-bottom: 30px; }
-          .amount-title { font-size: 14px; color: ${c.text.secondary}; text-transform: uppercase; letter-spacing: 1px; margin-bottom: 5px; }
-          .amount-value { font-size: 32px; font-weight: bold; color: ${c.status.success.text}; font-variant-numeric: tabular-nums; }
-          .summary-box { border-top: 1px dashed ${c.border.control}; padding-top: 20px; font-size: 14px; }
-          .summary-row { display: flex; justify-content: space-between; margin-bottom: 8px; padding-bottom: 8px; border-bottom: 1px solid ${c.canvas.subtle}; font-variant-numeric: tabular-nums; }
-          .summary-row:last-child { border-bottom: none; }
-          .summary-row.total { font-weight: bold; font-size: 16px; border-top: 1px solid ${c.text.primary}; padding-top: 8px; }
-          .footer { text-align: center; margin-top: 40px; font-size: 12px; color: ${c.text.muted}; }
-          .signature { margin-top: 50px; display: flex; justify-content: space-between; }
-          .sig-line { width: 40%; border-top: 1px solid ${c.text.primary}; text-align: center; padding-top: 5px; font-size: 12px; }
-        </style>
-      </head>
-      <body>
-        <div class="receipt-container">
-          <div class="header">
-            <h1 class="title">MONEY RECEIPT</h1>
-            <div class="subtitle">Digital Solution - Service & Repair Management</div>
-          </div>
-  
-          <div class="details-grid">
-            <div class="detail-item">
-              <div class="detail-label">Receipt No</div>
-              <div class="detail-value">RCPT-${Math.floor(Date.now() / 1000)}</div>
-            </div>
-            <div class="detail-item">
-              <div class="detail-label">Date</div>
-              <div class="detail-value">${new Date().toLocaleString('en-IN')}</div>
-            </div>
-            <div class="detail-item">
-              <div class="detail-label">Customer Name</div>
-              <div class="detail-value">${safeCustomer}</div>
-            </div>
-            <div class="detail-item">
-              <div class="detail-label">Phone</div>
-              <div class="detail-value">${safeContact}</div>
-            </div>
-            <div class="detail-item">
-              <div class="detail-label">Reference (Invoice)</div>
-              <div class="detail-value">${safeRef}</div>
-            </div>
-            <div class="detail-item">
-              <div class="detail-label">Payment Mode</div>
-              <div class="detail-value">${safeMethod}${safePaymentRef}</div>
-            </div>
-          </div>
-  
-          <div class="amount-box">
-            <div class="amount-title">Amount Received</div>
-            <div class="amount-value">₹${paymentAmount.toFixed(2)}</div>
-          </div>
-  
-          <div class="summary-box">
-            <div class="summary-row">
-              <span>Total Bill Amount:</span>
-              <span>₹${activeInvoice.invoice.grand_total.toFixed(2)}</span>
-            </div>
-            <div class="summary-row">
-              <span>Previously Paid:</span>
-              <span>₹${activeInvoice.invoice.amount_paid.toFixed(2)}</span>
-            </div>
-            <div class="summary-row">
-              <span>Payment Received:</span>
-              <span style="color: ${c.status.success.text}; font-weight: bold;">₹${paymentAmount.toFixed(2)}</span>
-            </div>
-            <div class="summary-row total">
-              <span>Remaining Balance:</span>
-              <span style="color: ${c.status.danger.text};">₹${Math.max(0, activeInvoice.invoice.balance - paymentAmount).toFixed(2)}</span>
-            </div>
-          </div>
-          
-          ${safeNotes ? `<div style="margin-top: 20px; font-size: 13px; color: ${c.text.secondary};"><strong>Notes:</strong> ${safeNotes}</div>` : ''}
-  
-          <div class="signature">
-            <div class="sig-line">Customer Signature</div>
-            <div class="sig-line">Authorized Signatory</div>
-          </div>
-  
-          <div class="footer">
-            This is a computer-generated receipt and does not require a physical signature.
-          </div>
-        </div>
-      </body>
-      </html>
-    `;
+    const receiptHtml = generateMoneyReceiptHtml({
+      receiptCode: rpcResult?.receipt_code || rpcResult?.receipt_number,
+      invoiceCode: activeInvoice.invoice.reference,
+      customerName: activeInvoice.customerName,
+      customerContact: activeInvoice.customerContact || undefined,
+      paymentAmount,
+      paymentMethod,
+      paymentReference: paymentRef || undefined,
+      paymentNotes: paymentNotes || undefined,
+      grandTotal: Number(rpcResult?.grand_total ?? activeInvoice.invoice.grand_total),
+      amountPaidBefore: Number(rpcResult?.amount_paid_before ?? activeInvoice.invoice.amount_paid),
+      balanceDueAfter: Number(
+        rpcResult?.balance_due ?? Math.max(0, activeInvoice.invoice.balance - paymentAmount)
+      ),
+      paidAt: rpcResult?.created_at || rpcResult?.paid_at || new Date().toISOString(),
+    });
     try {
       if (Platform.OS === 'web') {
         await printHtmlOnWeb(receiptHtml);
@@ -436,7 +366,7 @@ export default function PendingPaymentsScreen() {
 
     setSubmittingPayment(true);
     try {
-      const { error: rpcErr } = await supabase.rpc('record_installment_payment', {
+      const { data: rpcResult, error: rpcErr } = await supabase.rpc('record_installment_payment', {
         p_invoice_id: activePaymentInvoice.invoice.id,
         p_cash_amount: numAmt,
         p_payment_method: paymentMethod,
@@ -446,9 +376,10 @@ export default function PendingPaymentsScreen() {
 
       if (rpcErr) throw rpcErr;
 
+      const receiptCode = rpcResult?.receipt_code || rpcResult?.receipt_number;
       showToast({
         title: 'Payment Recorded',
-        message: `Saved ${formatCurrency(numAmt)} for ${activePaymentInvoice.invoice.reference}!`,
+        message: `Saved ${formatCurrency(numAmt)}${receiptCode ? ` (${receiptCode})` : ''} for ${activePaymentInvoice.invoice.reference}!`,
         type: 'success'
       });
       
@@ -458,7 +389,8 @@ export default function PendingPaymentsScreen() {
           numAmt, 
           paymentMethod, 
           paymentRef, 
-          paymentNotes
+          paymentNotes,
+          rpcResult
         );
       }
       
@@ -521,8 +453,12 @@ export default function PendingPaymentsScreen() {
   };
 
   const handleOpenLedger = (group: CustomerPendingGroup) => {
-    // Navigate to Customers screen with search query to easily view their ledger
-    navigation.navigate('Customers', { search: group.customerName });
+    navigation.navigate('Customers', {
+      customerId: group.customerId || undefined,
+      customerName: group.customerName,
+      search: group.customerId ? undefined : group.customerName,
+      tab: 'ledger',
+    });
   };
 
   const renderCustomerGroup = ({ item }: { item: CustomerPendingGroup }) => {

@@ -29,7 +29,7 @@ import { Modal } from "@/components/common/Modal";
 import { Input } from "@/components/common/Input";
 import { Select } from "@/components/common/Select";
 import { Pagination } from "@/components/common/Pagination";
-import { buildMoneyReceiptHtml } from "@/utils/receiptHtml";
+import { buildMoneyReceiptHtml, printHtmlViaIframe } from "@/utils/receiptHtml";
 import { Textarea } from "@/components/common/Textarea";
 import { ErrorState } from "@/components/common/ErrorState";
 import { EmptyState } from "@/components/common/EmptyState";
@@ -42,6 +42,8 @@ import {
   buildPendingPaymentReminderRequest,
   getAttendanceDateIST,
   matchesPhoneSearch,
+  POSTGREST_NON_COLLECTIBLE_INVOICE_STATUS_LIST,
+  isInvoiceExcludedFromTotals,
   sanitizeSearchTerm,
   WhatsAppEventType,
   useDebounceValue,
@@ -99,9 +101,12 @@ function parsePendingInvoicesToGroups(rows: any[]): CustomerPendingGroup[] {
   const groupsMap = new Map<string, CustomerPendingGroup>();
 
   rows.forEach((inv: any) => {
+    if (isInvoiceExcludedFromTotals(inv.status, { excludeDraft: true })) {
+      return;
+    }
     const total = Number(inv.grand_total) || 0;
     const paid = Number(inv.amount_paid) || 0;
-    const balance = inv.balance !== undefined ? Number(inv.balance) : total - paid;
+    const balance = inv.balance !== undefined ? Number(inv.balance) : Math.max(0, total - paid);
 
     if (balance > 0) {
       const isJob = !!inv.job_id;
@@ -210,10 +215,27 @@ export default function PendingPaymentsPage() {
           jobs ( job_code, customer_name, customer_contact )
         `)
         .gt('grand_total', 0)
-        .neq('status', 'cancelled');
+        .not('status', 'in', POSTGREST_NON_COLLECTIBLE_INVOICE_STATUS_LIST);
 
       if (invoicesError) throw invoicesError;
-      return parsePendingInvoicesToGroups(invoicesData || []);
+      const fallbackRows = invoicesData || [];
+      const fallbackIds = fallbackRows.map((inv: any) => inv.id);
+      const paidByInvoice = new Map<string, number>();
+      if (fallbackIds.length > 0) {
+        const { data: payRows } = await supabase
+          .from('invoice_payments')
+          .select('invoice_id, amount')
+          .in('invoice_id', fallbackIds);
+        (payRows || []).forEach((p: any) => {
+          paidByInvoice.set(p.invoice_id, (paidByInvoice.get(p.invoice_id) || 0) + (Number(p.amount) || 0));
+        });
+      }
+      return parsePendingInvoicesToGroups(
+        fallbackRows.map((inv: any) => ({
+          ...inv,
+          amount_paid: paidByInvoice.get(inv.id) ?? 0,
+        }))
+      );
     },
   });
 
@@ -361,7 +383,11 @@ export default function PendingPaymentsPage() {
   }, [showToast]);
 
   const handleOpenCustomerLedger = useCallback((group: CustomerPendingGroup) => {
-    router.push(`/customers?search=${encodeURIComponent(group.customerName)}`);
+    if (group.customerId) {
+      router.push(`/customers?customerId=${encodeURIComponent(group.customerId)}&tab=ledger`);
+    } else {
+      router.push(`/customers?search=${encodeURIComponent(group.customerName)}&tab=ledger`);
+    }
   }, [router]);
 
   const handleExportXLSX = async () => {
@@ -808,43 +834,37 @@ function printMoneyReceipt(
   paymentAmount: number, 
   paymentMethod: string, 
   paymentRef: string, 
-  paymentNotes: string
+  paymentNotes: string,
+  rpcResult?: {
+    receipt_code?: string | null;
+    receipt_number?: string | null;
+    grand_total?: number;
+    amount_paid_before?: number;
+    balance_due?: number;
+    paid_at?: string | null;
+    created_at?: string | null;
+  } | null
 ) {
   const receiptHtml = buildMoneyReceiptHtml(
-    activeInvoice.invoice,
+    {
+      ...activeInvoice.invoice,
+      grand_total: Number(rpcResult?.grand_total ?? activeInvoice.invoice.grand_total),
+    },
     activeInvoice.customerName,
     activeInvoice.customerContact,
     paymentAmount,
     paymentMethod,
     paymentRef,
-    paymentNotes
+    paymentNotes,
+    {
+      receiptCode: rpcResult?.receipt_code || rpcResult?.receipt_number,
+      amountPaidBefore: rpcResult?.amount_paid_before,
+      balanceDueAfter: rpcResult?.balance_due,
+      paidAt: rpcResult?.created_at || rpcResult?.paid_at || new Date().toISOString(),
+    }
   );
 
-  let iframe = document.getElementById('money-receipt-print-frame') as HTMLIFrameElement;
-  if (!iframe) {
-    iframe = document.createElement('iframe');
-    iframe.id = 'money-receipt-print-frame';
-    iframe.style.position = 'fixed';
-    iframe.style.right = '0';
-    iframe.style.bottom = '0';
-    iframe.style.width = '0';
-    iframe.style.height = '0';
-    iframe.style.border = '0';
-    iframe.style.visibility = 'hidden';
-    document.body.appendChild(iframe);
-  }
-
-  const doc = iframe.contentWindow?.document || iframe.contentDocument;
-  if (!doc) return;
-
-  doc.open();
-  doc.write(receiptHtml);
-  doc.close();
-
-  setTimeout(() => {
-    iframe.contentWindow?.focus();
-    iframe.contentWindow?.print();
-  }, 250);
+  printHtmlViaIframe(receiptHtml);
 }
 
 function RecordInstallmentModal({ activeInvoice, onClose, onSuccess }: RecordInstallmentModalProps) {
@@ -869,7 +889,7 @@ function RecordInstallmentModal({ activeInvoice, onClose, onSuccess }: RecordIns
 
     setSubmittingPayment(true);
     try {
-      const { error } = await supabase.rpc('record_installment_payment', {
+      const { data: rpcResult, error } = await supabase.rpc('record_installment_payment', {
         p_invoice_id: activeInvoice.invoice.id,
         p_cash_amount: numAmt,
         p_payment_method: paymentMethod,
@@ -879,10 +899,14 @@ function RecordInstallmentModal({ activeInvoice, onClose, onSuccess }: RecordIns
 
       if (error) throw error;
 
-      showToast(`Recorded payment of ${formatCurrency(numAmt)} for ${activeInvoice.invoice.reference}!`, "success");
+      const receiptCode = rpcResult?.receipt_code || rpcResult?.receipt_number;
+      showToast(
+        `Recorded payment of ${formatCurrency(numAmt)}${receiptCode ? ` (${receiptCode})` : ''} for ${activeInvoice.invoice.reference}!`,
+        "success"
+      );
       
       if (printReceipt) {
-        printMoneyReceipt(activeInvoice, numAmt, paymentMethod, paymentRef, paymentNotes);
+        printMoneyReceipt(activeInvoice, numAmt, paymentMethod, paymentRef, paymentNotes, rpcResult);
       }
       
       onSuccess();
