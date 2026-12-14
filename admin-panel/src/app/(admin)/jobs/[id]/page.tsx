@@ -57,7 +57,7 @@ export default function JobDetailPage({ params }: { params: Promise<{ id: string
     if (!cancelled) dispatch({ type: 'FETCH_START' });
     try {
       const [jobRes, matRes, billRes, techRes, deviceTypesRes, onsiteVisitsRes] = await Promise.all([
-        supabase.from('jobs').select('*, technician:users!jobs_technician_id_fkey(name, phone), job_technicians(*, technician:users!job_technicians_technician_id_fkey(name, phone)), job_type_ref:job_types!jobs_job_type_ref_id_fkey(id, title, customer_charge_amount), receptionist:users!jobs_receptionist_id_fkey(name)').eq('id', id).single(),
+        supabase.from('jobs').select('*, customer:customers(address, gstin, email, phone, name), technician:users!jobs_technician_id_fkey(name, phone), job_technicians(*, technician:users!job_technicians_technician_id_fkey(name, phone)), job_type_ref:job_types!jobs_job_type_ref_id_fkey(id, title, customer_charge_amount), receptionist:users!jobs_receptionist_id_fkey(name)').eq('id', id).single(),
         supabase.from('job_materials').select('*').eq('job_id', id),
         supabase.from('invoices').select('*, invoice_items(*)').eq('job_id', id).not('status', 'in', POSTGREST_EXCLUDED_INVOICE_STATUS_LIST).order('created_at', { ascending: false }).limit(1).maybeSingle(),
         supabase.from('users').select('*').eq('role', 'technician').eq('is_active', true),
@@ -70,6 +70,9 @@ export default function JobDetailPage({ params }: { params: Promise<{ id: string
       
       const normalizedJob = jobRes.data ? {
         ...jobRes.data,
+        customer_address: jobRes.data.customer_address || jobRes.data.customer?.address || null,
+        customer_gstin: jobRes.data.customer_gstin || jobRes.data.customer?.gstin || null,
+        customer_email: jobRes.data.customer_email || jobRes.data.customer?.email || null,
         device_type: jobRes.data.device_type || jobRes.data.device_type_id || '',
         device_type_id: jobRes.data.device_type_id || jobRes.data.device_type || null,
         remarks: jobRes.data.remarks || '',

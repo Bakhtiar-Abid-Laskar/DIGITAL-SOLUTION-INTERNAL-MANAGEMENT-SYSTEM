@@ -67,18 +67,23 @@ export default function BillingScreen() {
       const { data: { user } } = await supabase.auth.getUser();
       if (!user) throw new Error('Not authenticated');
 
-      // Fetch job with linked job_type, technician, and serial_number
+      // Fetch job with linked customer, job_type, technician, and serial_number
       const { data: jobData, error: jobError } = await supabase
         .from('jobs')
         .select(`
           *,
+          customer:customers(address, gstin, email, phone, name),
           technician:users!jobs_technician_id_fkey(name, phone),
           job_type_ref:job_types!jobs_job_type_ref_id_fkey(id, title, customer_charge_amount)
         `)
         .eq('id', jobId)
         .single();
       if (jobError) throw jobError;
-      setJob({ ...jobData, technician_name: jobData.technician?.name });
+      setJob({
+        ...jobData,
+        customer_address: jobData.customer_address || jobData.customer?.address || null,
+        technician_name: jobData.technician?.name,
+      });
 
       // Fetch job materials with linked product HSN
       const { data: matsData, error: matsError } = await supabase
@@ -313,7 +318,7 @@ export default function BillingScreen() {
             p_phone: job.customer_contact || null,
             p_email: job.customer_email || null,
             p_gstin: job.customer_gstin || null,
-            p_address: null,
+            p_address: job.customer_address || (job as any)?.customer?.address || null,
             p_created_via: 'job',
             p_user_id: null,
           });
@@ -328,6 +333,7 @@ export default function BillingScreen() {
           p_customer_contact: job?.customer_contact || null,
           p_customer_email: job?.customer_email || null,
           p_customer_gstin: job?.customer_gstin || null,
+          p_customer_address: job?.customer_address || (job as any)?.customer?.address || null,
           p_items: itemsToBill,
           p_discount: billingTotals.discount,
           p_discount_type: discountType,
@@ -358,7 +364,7 @@ export default function BillingScreen() {
             p_phone: job.customer_contact || null,
             p_email: job.customer_email || null,
             p_gstin: job.customer_gstin || null,
-            p_address: null,
+            p_address: job.customer_address || (job as any)?.customer?.address || null,
             p_created_via: 'job',
             p_user_id: null,
           });
@@ -374,6 +380,7 @@ export default function BillingScreen() {
           p_customer_contact: job?.customer_contact || null,
           p_customer_email: job?.customer_email || null,
           p_customer_gstin: job?.customer_gstin || null,
+          p_customer_address: job?.customer_address || (job as any)?.customer?.address || null,
           p_items: itemsToBill,
           p_discount: billingTotals.discount,
           p_discount_type: discountType,

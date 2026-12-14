@@ -349,12 +349,50 @@ function buildTermsTspan(terms: string, baseY: number): string {
 }
 
 /**
+ * Wraps plain text into lines of at most `maxChars` characters, hard-breaking long tokens if needed.
+ */
+function wrapTextLines(text: string, maxChars: number, maxLines: number): string[] {
+  const cleaned = String(text || '').replace(/\s+/g, ' ').trim();
+  if (!cleaned) return ['—'];
+  const words = cleaned.split(' ');
+  const lines: string[] = [];
+  let current = '';
+
+  for (const word of words) {
+    if (word.length > maxChars) {
+      if (current) {
+        lines.push(current);
+        current = '';
+      }
+      for (let i = 0; i < word.length; i += maxChars) {
+        lines.push(word.slice(i, i + maxChars));
+      }
+      continue;
+    }
+    const candidate = current ? `${current} ${word}` : word;
+    if (candidate.length > maxChars && current) {
+      lines.push(current);
+      current = word;
+    } else {
+      current = candidate;
+    }
+  }
+  if (current) lines.push(current);
+
+  if (lines.length > maxLines) {
+    lines.length = maxLines;
+    lines[maxLines - 1] = lines[maxLines - 1].slice(0, Math.max(1, maxChars - 1)) + '…';
+  }
+  return lines;
+}
+
+/**
  * Generates SVG rows for the items-area group.
  * Returns the markup for page 1 items and remaining items for page 2+.
  */
-function buildItemRows(items: SvgLineItem[]): { page1Markup: string; overflow: SvgLineItem[]; finalY: number } {
+function buildItemRows(items: SvgLineItem[], startRowY: number = FIRST_ROW_Y): { page1Markup: string; overflow: SvgLineItem[]; finalY: number } {
   let markup = '';
-  let currentY = FIRST_ROW_Y;
+  let currentY = startRowY;
   let rowIndex = 0;
 
   for (let i = 0; i < items.length; i++) {
@@ -419,7 +457,8 @@ function buildSvgPage(
   showTotals: boolean,
   isFirstPage: boolean,
   pageLabel?: string,
-  finalY: number = 838
+  finalY: number = 838,
+  billToExtraY: number = 0
 ): string {
   const {
     invoiceNo, invoiceDate, customerName, customerAddress,
@@ -438,11 +477,24 @@ function buildSvgPage(
   const invNo   = x(formatInvoiceCodeForDisplay(invoiceNo || '—', invoiceDate));
   const invDate = x(formatDate(invoiceDate));
 
-  const clientName    = x(trunc(customerName || 'Walk-in Customer', 40));
-  const clientAddress = x(trunc(customerAddress || '—', 70));
-  const clientPhone   = x(customerPhone || '—');
-  const clientEmail   = x(customerEmail || '');
-  // GSTIN: show value or blank — label is always shown (fixed position in SVG)
+  const nameLines    = wrapTextLines(customerName || 'Walk-in Customer', 28, 2);
+  const addressLines = wrapTextLines(customerAddress || '—', 46, 4);
+  const contactRaw   = customerEmail ? `Ph: ${customerPhone || '—'}  |  ${customerEmail}` : `Ph: ${customerPhone || '—'}`;
+  const contactLines = wrapTextLines(contactRaw, 48, 2);
+  const nameExtraY    = (nameLines.length - 1) * 17;
+  const addrExtraY    = (addressLines.length - 1) * 14;
+  const addrStartY    = 232 + nameExtraY;
+  const contactStartY = 248 + nameExtraY + addrExtraY;
+
+  const clientNameTspans = nameLines
+    .map((line, i) => `<tspan x="63" dy="${i === 0 ? 0 : 17}">${x(line)}</tspan>`)
+    .join('');
+  const clientAddressTspans = addressLines
+    .map((line, i) => `<tspan x="63" dy="${i === 0 ? 0 : 14}">${x(line)}</tspan>`)
+    .join('');
+  const clientContactTspans = contactLines
+    .map((line, i) => `<tspan x="63" dy="${i === 0 ? 0 : 14}">${x(line)}</tspan>`)
+    .join('');
   const clientGstin   = x(customerGstin || '—');
   const deviceSerialNo = deviceSerialNumber ? x(trunc(deviceSerialNumber, 36)) : '';
 
@@ -630,15 +682,15 @@ function buildSvgPage(
   <text id="invoice-date" x="738" y="110" font-family="Inter, Roboto, 'Noto Sans', 'Segoe UI', Arial, sans-serif" font-size="10.5" fill="#3a3f4c" text-anchor="end">DATE:  <tspan font-weight="700" fill="#1a1a1a">${invDate}</tspan></text>
 
   <!-- ===================== BILL TO ===================== -->
-  <rect x="38" y="156" width="706" height="104" rx="10" fill="#f7f9fd" filter="url(#softShadow)"/>
+  <rect x="38" y="156" width="706" height="${104 + billToExtraY}" rx="10" fill="#f7f9fd" filter="url(#softShadow)"/>
   <polygon points="726,156 744,156 744,174" fill="url(#accentStrip)" opacity="0.55"/>
-  <polygon points="38,244 38,260 56,260" fill="url(#accentStrip)" opacity="0.35"/>
+  <polygon points="38,${244 + billToExtraY} 38,${260 + billToExtraY} 56,${260 + billToExtraY}" fill="url(#accentStrip)" opacity="0.35"/>
   <polygon points="63,180 69,183.5 69,190.5 63,194 57,190.5 57,183.5" fill="#1447b5"/>
   <text x="76" y="191" font-family="Inter, Roboto, 'Noto Sans', 'Segoe UI', Arial, sans-serif" font-size="10.5" font-weight="800" letter-spacing="1.5" fill="#0b1f6b">BILLED TO</text>
 
-  <text id="client-name" x="63" y="214" font-family="Inter, Roboto, 'Noto Sans', 'Segoe UI', Arial, sans-serif" font-size="15" font-weight="700" fill="#1a1a1a">${clientName}</text>
-  <text id="client-address" x="63" y="232" font-family="Inter, Roboto, 'Noto Sans', 'Segoe UI', Arial, sans-serif" font-size="10.5" fill="#5a5f6e">${clientAddress}</text>
-  <text id="client-contact" x="63" y="248" font-family="Inter, Roboto, 'Noto Sans', 'Segoe UI', Arial, sans-serif" font-size="10.5" fill="#5a5f6e">Ph: ${clientPhone}  |  ${clientEmail}</text>
+  <text id="client-name" x="63" y="214" font-family="Inter, Roboto, 'Noto Sans', 'Segoe UI', Arial, sans-serif" font-size="15" font-weight="700" fill="#1a1a1a">${clientNameTspans}</text>
+  <text id="client-address" x="63" y="${addrStartY}" font-family="Inter, Roboto, 'Noto Sans', 'Segoe UI', Arial, sans-serif" font-size="10.5" fill="#5a5f6e">${clientAddressTspans}</text>
+  <text id="client-contact" x="63" y="${contactStartY}" font-family="Inter, Roboto, 'Noto Sans', 'Segoe UI', Arial, sans-serif" font-size="10.5" fill="#5a5f6e">${clientContactTspans}</text>
   <text id="client-gstin-label" x="420" y="214" font-family="Inter, Roboto, 'Noto Sans', 'Segoe UI', Arial, sans-serif" font-size="10.5" font-weight="700" fill="#0b1f6b">GSTIN</text>
   <text id="client-gstin-value" x="420" y="230" font-family="Inter, Roboto, 'Noto Sans', 'Segoe UI', Arial, sans-serif" font-size="11.5" font-weight="700" fill="#1a1a1a">${clientGstin}</text>
   ${deviceSerialNo ? `<text id="device-serial" x="420" y="248" font-family="Inter, Roboto, 'Noto Sans', 'Segoe UI', Arial, sans-serif" font-size="10.5" fill="#5a5f6e">Device S/N: <tspan font-weight="700" fill="#1a1a1a">${deviceSerialNo}</tspan></text>` : ''}
@@ -650,12 +702,12 @@ function buildSvgPage(
   `}
 
   <!-- ===================== ITEMS TABLE ===================== -->
-  <text x="50"  y="298" font-family="Inter, Roboto, 'Noto Sans', 'Segoe UI', Arial, sans-serif" font-size="10.5" font-weight="800" letter-spacing="1" fill="#0b1f6b">SL</text>
-  <text x="90"  y="298" font-family="Inter, Roboto, 'Noto Sans', 'Segoe UI', Arial, sans-serif" font-size="10.5" font-weight="800" letter-spacing="1" fill="#0b1f6b">DESCRIPTION</text>
-  <text x="480" y="298" font-family="Inter, Roboto, 'Noto Sans', 'Segoe UI', Arial, sans-serif" font-size="10.5" font-weight="800" letter-spacing="1" fill="#0b1f6b" text-anchor="middle">QTY</text>
-  <text x="590" y="298" font-family="Inter, Roboto, 'Noto Sans', 'Segoe UI', Arial, sans-serif" font-size="10.5" font-weight="800" letter-spacing="1" fill="#0b1f6b" text-anchor="middle">RATE</text>
-  <text x="744" y="298" font-family="Inter, Roboto, 'Noto Sans', 'Segoe UI', Arial, sans-serif" font-size="10.5" font-weight="800" letter-spacing="1" fill="#0b1f6b" text-anchor="end">AMOUNT</text>
-  <rect x="50" y="306" width="694" height="2" fill="url(#accentStrip)"/>
+  <text x="50"  y="${298 + (isFirstPage ? billToExtraY : 0)}" font-family="Inter, Roboto, 'Noto Sans', 'Segoe UI', Arial, sans-serif" font-size="10.5" font-weight="800" letter-spacing="1" fill="#0b1f6b">SL</text>
+  <text x="90"  y="${298 + (isFirstPage ? billToExtraY : 0)}" font-family="Inter, Roboto, 'Noto Sans', 'Segoe UI', Arial, sans-serif" font-size="10.5" font-weight="800" letter-spacing="1" fill="#0b1f6b">DESCRIPTION</text>
+  <text x="480" y="${298 + (isFirstPage ? billToExtraY : 0)}" font-family="Inter, Roboto, 'Noto Sans', 'Segoe UI', Arial, sans-serif" font-size="10.5" font-weight="800" letter-spacing="1" fill="#0b1f6b" text-anchor="middle">QTY</text>
+  <text x="590" y="${298 + (isFirstPage ? billToExtraY : 0)}" font-family="Inter, Roboto, 'Noto Sans', 'Segoe UI', Arial, sans-serif" font-size="10.5" font-weight="800" letter-spacing="1" fill="#0b1f6b" text-anchor="middle">RATE</text>
+  <text x="744" y="${298 + (isFirstPage ? billToExtraY : 0)}" font-family="Inter, Roboto, 'Noto Sans', 'Segoe UI', Arial, sans-serif" font-size="10.5" font-weight="800" letter-spacing="1" fill="#0b1f6b" text-anchor="end">AMOUNT</text>
+  <rect x="50" y="${306 + (isFirstPage ? billToExtraY : 0)}" width="694" height="2" fill="url(#accentStrip)"/>
 
   <g id="items-area">
     ${continuedNote}
@@ -741,14 +793,28 @@ export function renderSvgInvoice(input: SvgInvoiceInput): string {
 
   const displayInvoiceNo = formatInvoiceCodeForDisplay(input.invoiceNo, input.invoiceDate);
 
+  const nameLines = wrapTextLines(input.customerName || 'Walk-in Customer', 28, 2);
+  const addressLines = wrapTextLines(input.customerAddress || '—', 46, 4);
+  const contactRaw = input.customerEmail
+    ? `Ph: ${input.customerPhone || '—'}  |  ${input.customerEmail}`
+    : `Ph: ${input.customerPhone || '—'}`;
+  const contactLines = wrapTextLines(contactRaw, 48, 2);
+  const billToExtraY =
+    (nameLines.length - 1) * 17 +
+    (addressLines.length - 1) * 14 +
+    (contactLines.length - 1) * 14;
+
   const pages: string[] = [];
   let remaining = [...input.items];
   let pageNum = 0;
 
   while (remaining.length > 0 || pageNum === 0) {
-    const { page1Markup, overflow, finalY } = buildItemRows(remaining);
-    const isLastPage = overflow.length === 0;
     const isFirstPage = pageNum === 0;
+    const { page1Markup, overflow, finalY } = buildItemRows(
+      remaining,
+      FIRST_ROW_Y + (isFirstPage ? billToExtraY : 0)
+    );
+    const isLastPage = overflow.length === 0;
 
     const pageLabel = pageNum > 0
       ? `Continued from page ${pageNum} — Invoice ${displayInvoiceNo}`
@@ -760,7 +826,8 @@ export function renderSvgInvoice(input: SvgInvoiceInput): string {
       isLastPage,     // show totals only on the last page
       isFirstPage,
       pageLabel,
-      finalY
+      finalY,
+      isFirstPage ? billToExtraY : 0
     );
 
     assertClean(svgContent);
