@@ -4,6 +4,7 @@ import dayjs from 'dayjs';
 import utc from 'dayjs/plugin/utc.js';
 import timezone from 'dayjs/plugin/timezone.js';
 import { downloadPrivateInvoicePdf, generateAndStoreInvoicePdf } from './pdf.js';
+import { parseSupabaseStorageObjectUrl } from './helpers.js';
 import { logEvent } from './logger.js';
 import type { AttachmentInput, WhatsAppService } from './session.js';
 
@@ -206,28 +207,42 @@ export class OutboxWorker {
     let attachments: AttachmentInput[] | undefined;
 
     try {
-      if (msgKind === 'INVOICE_PDF' && !attachmentUrl) {
-        if (row.storage_bucket && row.storage_path) {
+      const parsedStorage = attachmentUrl ? parseSupabaseStorageObjectUrl(attachmentUrl) : null;
+      const storageBucket = row.storage_bucket || parsedStorage?.bucket || null;
+      const storagePath = row.storage_path || parsedStorage?.path || null;
+
+      if (storageBucket && storagePath) {
+        try {
           const downloaded = await downloadPrivateInvoicePdf(
             this.deps.supabase,
-            row.storage_bucket,
-            row.storage_path
+            storageBucket,
+            storagePath
           );
           const fileName = row.attachment_name || 'Invoice.pdf';
           attachments = [
             {
               buffer: downloaded.pdfBuffer,
               name: fileName,
-              mimetype: 'application/pdf',
+              mimetype: row.attachment_mimetype || 'application/pdf',
             },
           ];
+          const updatePatch: Record<string, string> = {
+            storage_bucket: storageBucket,
+            storage_path: storagePath,
+            updated_at: new Date().toISOString(),
+          };
           if (downloaded.signedUrl) {
-            await this.deps.supabase
-              .from('whatsapp_messages')
-              .update({ attachment_url: downloaded.signedUrl, updated_at: new Date().toISOString() })
-              .eq('id', row.id);
+            updatePatch.attachment_url = downloaded.signedUrl;
           }
-        } else {
+          await this.deps.supabase
+            .from('whatsapp_messages')
+            .update(updatePatch)
+            .eq('id', row.id);
+        } catch (downloadErr) {
+          if (msgKind !== 'INVOICE_PDF') {
+            throw downloadErr;
+          }
+          // Self-heal missing/unreadable cached invoice PDFs by regenerating and re-uploading
           const rendered = await generateAndStoreInvoicePdf(
             this.deps.supabase,
             this.deps.supabaseUrl,
@@ -253,6 +268,31 @@ export class OutboxWorker {
             })
             .eq('id', row.id);
         }
+      } else if (msgKind === 'INVOICE_PDF') {
+        const rendered = await generateAndStoreInvoicePdf(
+          this.deps.supabase,
+          this.deps.supabaseUrl,
+          this.deps.serviceRoleKey,
+          row
+        );
+        attachments = [
+          {
+            buffer: rendered.pdfBuffer,
+            name: rendered.fileName,
+            mimetype: 'application/pdf',
+          },
+        ];
+        await this.deps.supabase
+          .from('whatsapp_messages')
+          .update({
+            storage_bucket: rendered.storageBucket,
+            storage_path: rendered.storagePath,
+            attachment_url: rendered.signedUrl,
+            attachment_name: rendered.fileName,
+            attachment_mimetype: 'application/pdf',
+            updated_at: new Date().toISOString(),
+          })
+          .eq('id', row.id);
       } else if (attachmentUrl) {
         attachments = [
           {

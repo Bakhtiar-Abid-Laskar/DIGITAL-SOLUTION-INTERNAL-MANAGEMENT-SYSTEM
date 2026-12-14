@@ -4,7 +4,7 @@ import puppeteer from 'puppeteer-core';
 import type { OutboxRow } from './outbox.js';
 
 const INVOICE_PDF_BUCKET = 'invoice-pdfs';
-const SIGNED_URL_TTL_SECONDS = 300; // 5 minutes
+const SIGNED_URL_TTL_SECONDS = 3600; // 1 hour
 
 // Serialize Chromium invocations strictly (max concurrency = 1) to protect Node RAM/OOM
 let pdfRenderTail: Promise<void> = Promise.resolve();
@@ -195,19 +195,31 @@ export async function generateAndStoreInvoicePdf(
 }
 
 /**
- * Downloads an already-stored PDF from the private bucket using a fresh short-lived signed URL.
+ * Downloads an already-stored file from private storage using authenticated service_role
+ * download first (immune to short-lived URL expiry), and mints a fresh signed URL.
  */
 export async function downloadPrivateInvoicePdf(
   supabase: SupabaseClient,
   storageBucket: string,
   storagePath: string
 ): Promise<{ pdfBuffer: Buffer; signedUrl: string | null }> {
-  const { data: signedData, error: signErr } = await supabase.storage
-    .from(storageBucket)
-    .createSignedUrl(storagePath, SIGNED_URL_TTL_SECONDS);
+  const [{ data: blobData, error: dlErr }, { data: signedData, error: signErr }] = await Promise.all([
+    supabase.storage.from(storageBucket).download(storagePath),
+    supabase.storage.from(storageBucket).createSignedUrl(storagePath, SIGNED_URL_TTL_SECONDS),
+  ]);
+
+  if (blobData && !dlErr) {
+    const ab = await blobData.arrayBuffer();
+    return {
+      pdfBuffer: Buffer.from(ab),
+      signedUrl: signedData?.signedUrl || null,
+    };
+  }
 
   if (signErr || !signedData?.signedUrl) {
-    throw new Error(`Failed creating signed URL for invoice PDF: ${signErr?.message || 'unknown'}`);
+    throw new Error(
+      `Failed downloading stored invoice PDF (${dlErr?.message || signErr?.message || 'unknown'})`
+    );
   }
 
   const res = await fetch(signedData.signedUrl, { signal: AbortSignal.timeout(20_000) });

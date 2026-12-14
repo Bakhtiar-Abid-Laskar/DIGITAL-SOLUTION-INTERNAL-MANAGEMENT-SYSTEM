@@ -132,17 +132,73 @@ export function timingSafeSecretEquals(provided?: string | null, expected?: stri
 }
 
 /**
+ * Extracts bucket + object path from Supabase Storage signed/public/authenticated URLs so
+ * the gateway can re-download or re-sign expired attachment URLs via service_role.
+ */
+export function parseSupabaseStorageObjectUrl(
+  rawUrl: string | null | undefined
+): { bucket: string; path: string } | null {
+  if (!rawUrl || typeof rawUrl !== 'string') return null;
+  const trimmed = rawUrl.trim();
+  if (!trimmed.startsWith('http://') && !trimmed.startsWith('https://')) {
+    return null;
+  }
+
+  try {
+    const parsed = new URL(trimmed);
+    const decodedPath = decodeURIComponent(parsed.pathname);
+    for (const marker of [
+      '/storage/v1/object/sign/',
+      '/storage/v1/object/public/',
+      '/storage/v1/object/authenticated/',
+    ]) {
+      const idx = decodedPath.indexOf(marker);
+      if (idx !== -1) {
+        const rest = decodedPath.slice(idx + marker.length).replace(/^\/+/, '');
+        const slashIdx = rest.indexOf('/');
+        if (slashIdx > 0 && slashIdx < rest.length - 1) {
+          return {
+            bucket: rest.slice(0, slashIdx),
+            path: rest.slice(slashIdx + 1),
+          };
+        }
+      }
+    }
+    return null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Normalizes Google Drive sharing links to direct download URLs for raw binary fetching.
+ */
+export function normalizeExternalAttachmentUrl(rawUrl: string): string {
+  const trimmed = rawUrl.trim();
+  const driveMatch = trimmed.match(
+    /(?:drive\.google\.com\/(?:file\/d\/|open\?id=|uc\?(?:[^#]*&)?id=))([a-zA-Z0-9_\-]+)/
+  );
+  if (driveMatch?.[1]) {
+    return `https://drive.google.com/uc?export=download&id=${driveMatch[1]}`;
+  }
+  return trimmed;
+}
+
+/**
  * Downloads an attachment URL into memory with an explicit timeout.
  */
 export async function fetchAttachmentBuffer(
   url: string,
   timeoutMs = 20000
 ): Promise<{ buffer: Buffer; contentType?: string }> {
-  const response = await fetch(url, {
+  const targetUrl = normalizeExternalAttachmentUrl(url);
+  const response = await fetch(targetUrl, {
     signal: AbortSignal.timeout(timeoutMs),
   });
   if (!response.ok) {
-    throw new Error(`Failed to fetch attachment (HTTP ${response.status})`);
+    const errText = await response.text().catch(() => '');
+    const snippet = errText ? `: ${errText.slice(0, 140).replace(/\s+/g, ' ')}` : '';
+    throw new Error(`Failed to fetch attachment (HTTP ${response.status})${snippet}`);
   }
   const arrayBuffer = await response.arrayBuffer();
   const contentType = response.headers.get('content-type') || undefined;
