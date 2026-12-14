@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback, useMemo } from 'react';
 import {
   View,
   Text,
@@ -12,7 +12,7 @@ import {
   Platform,
 } from 'react-native';
 import { AppPressable } from '../../components/common/AppPressable';
-import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { useInfiniteQuery, useQueryClient } from '@tanstack/react-query';
 import { supabase } from '../../lib/supabase';
 import { colors, spacing, typography, radius, shadow } from '../../tokens';
 import { useBottomInsetPadding } from '../../hooks/useBottomInsetPadding';
@@ -49,15 +49,6 @@ export default function CustomersScreen() {
   const navigation = useNavigation<any>();
   const route = useRoute<any>();
 
-  useEffect(() => {
-    const incoming = route.params?.search;
-    if (typeof incoming === 'string' && incoming.trim()) {
-      setSearch(incoming);
-      setDebouncedSearch(incoming);
-      navigation.setParams({ search: undefined });
-    }
-  }, [route.params?.search, navigation]);
-
   // Selected Customer Modal State
   const [selectedCust, setSelectedCust] = useState<Customer | null>(null);
   const [linkedJobs, setLinkedJobs] = useState<any[]>([]);
@@ -75,24 +66,42 @@ export default function CustomersScreen() {
     return () => clearTimeout(timer);
   }, [search]);
 
-  // TanStack Query for Cached Mobile Customers Search
+  const PAGE_SIZE = 50;
+
+  // TanStack Infinite Query for Cached & Alphabetical Mobile Customers Search (#4)
   const {
-    data: customers = [],
+    data: infiniteData,
     isLoading: loading,
     isRefetching: refreshing,
+    isFetchingNextPage,
+    hasNextPage,
+    fetchNextPage,
     refetch,
-  } = useQuery<Customer[]>({
+  } = useInfiniteQuery<Customer[]>({
     queryKey: ['mobile-customers', debouncedSearch.trim()],
-    queryFn: async () => {
+    initialPageParam: 0,
+    queryFn: async ({ pageParam = 0 }) => {
+      const offset = Number(pageParam) || 0;
       const { data, error } = await supabase.rpc('search_customers_v2', {
         p_query: debouncedSearch.trim(),
-        p_limit: 50,
+        p_limit: PAGE_SIZE,
+        p_offset: offset,
+        p_sort: 'name_asc',
       });
       if (error) throw error;
       return (data || []) as Customer[];
     },
+    getNextPageParam: (lastPage, allPages) => {
+      if (!lastPage || lastPage.length < PAGE_SIZE) return undefined;
+      return allPages.reduce((sum, page) => sum + page.length, 0);
+    },
     staleTime: 60 * 1000,
   });
+
+  const customers = useMemo(
+    () => (infiniteData?.pages ? infiniteData.pages.flat() : []),
+    [infiniteData]
+  );
 
   // Real-time cache invalidation on customer table changes
   useEffect(() => {
@@ -108,11 +117,14 @@ export default function CustomersScreen() {
     };
   }, [queryClient]);
 
-  const handleSelectCustomer = async (cust: Customer) => {
+  const handleSelectCustomer = useCallback(async (
+    cust: Customer,
+    initialTab: 'overview' | 'ledger' | 'jobs' | 'sales' = 'overview'
+  ) => {
     setSelectedCust(cust);
     setEditForm({ ...cust });
     setIsEditing(false);
-    setActiveTab('overview');
+    setActiveTab(initialTab);
     setLoadingDetails(true);
 
     try {
@@ -136,7 +148,64 @@ export default function CustomersScreen() {
     } finally {
       setLoadingDetails(false);
     }
-  };
+  }, []);
+
+  // Handle deep link from Pending Payments > View Ledger (#1)
+  useEffect(() => {
+    const incomingCustomerId = route.params?.customerId;
+    const incomingTab = route.params?.tab;
+    const incomingSearch = route.params?.search || route.params?.customerName;
+
+    if (!incomingCustomerId && !incomingSearch && !incomingTab) return;
+
+    const targetTab: 'overview' | 'ledger' | 'jobs' | 'sales' =
+      incomingTab === 'ledger' ? 'ledger' : 'overview';
+
+    if (incomingCustomerId) {
+      let active = true;
+      (async () => {
+        const { data: custRow } = await supabase
+          .from('customers')
+          .select('*')
+          .eq('id', incomingCustomerId)
+          .maybeSingle();
+        if (!active) return;
+        if (custRow) {
+          await handleSelectCustomer(custRow as Customer, targetTab);
+        } else if (typeof incomingSearch === 'string' && incomingSearch.trim()) {
+          setSearch(incomingSearch);
+          setDebouncedSearch(incomingSearch);
+        }
+        navigation.setParams({
+          customerId: undefined,
+          customerName: undefined,
+          tab: undefined,
+          search: undefined,
+        });
+      })();
+      return () => {
+        active = false;
+      };
+    }
+
+    if (typeof incomingSearch === 'string' && incomingSearch.trim()) {
+      setSearch(incomingSearch);
+      setDebouncedSearch(incomingSearch);
+    }
+    navigation.setParams({
+      customerId: undefined,
+      customerName: undefined,
+      tab: undefined,
+      search: undefined,
+    });
+  }, [
+    route.params?.customerId,
+    route.params?.customerName,
+    route.params?.tab,
+    route.params?.search,
+    handleSelectCustomer,
+    navigation,
+  ]);
 
   const handleSaveProfile = async () => {
     if (!selectedCust || !editForm.name?.trim()) {
@@ -269,6 +338,19 @@ export default function CustomersScreen() {
           onRefresh={() => {
             refetch();
           }}
+          onEndReached={() => {
+            if (hasNextPage && !isFetchingNextPage) {
+              fetchNextPage();
+            }
+          }}
+          onEndReachedThreshold={0.4}
+          ListFooterComponent={
+            isFetchingNextPage ? (
+              <View style={{ paddingVertical: 16, alignItems: 'center' }}>
+                <ActivityIndicator size="small" color={colors.primary} />
+              </View>
+            ) : null
+          }
           initialNumToRender={10}
           maxToRenderPerBatch={5}
           windowSize={11}

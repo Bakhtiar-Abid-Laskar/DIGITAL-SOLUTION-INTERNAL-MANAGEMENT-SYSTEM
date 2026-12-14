@@ -1,7 +1,7 @@
 "use client";
 
-import React, { useEffect, useState, useMemo, useCallback } from 'react';
-import { useRouter } from 'next/navigation';
+import React, { Suspense, useEffect, useState, useMemo, useCallback } from 'react';
+import { useRouter, useSearchParams } from 'next/navigation';
 import { 
   Users, 
   Search, 
@@ -62,8 +62,9 @@ interface CustomerDetailState {
   loadingDetails: boolean;
 }
 
-export default function CustomersPage() {
+function CustomersDirectoryContent() {
   const router = useRouter();
+  const searchParams = useSearchParams();
   const { showToast } = useToast();
 
   const queryClient = useQueryClient();
@@ -109,6 +110,7 @@ export default function CustomersPage() {
           p_query: q,
           p_limit: pageSize,
           p_offset: offset,
+          p_sort: 'name_asc',
         }),
         supabase.rpc('count_customers_v2', {
           p_query: q,
@@ -157,7 +159,10 @@ export default function CustomersPage() {
   const [savingEdit, setSavingEdit] = useState(false);
   const [activeTab, setActiveTab] = useState<'overview' | 'ledger' | 'jobs' | 'sales' | 'audit'>('overview');
 
-  const loadCustomerDetails = useCallback(async (cust: Customer) => {
+  const loadCustomerDetails = useCallback(async (
+    cust: Customer,
+    initialTab: 'overview' | 'ledger' | 'jobs' | 'sales' | 'audit' = 'overview'
+  ) => {
     setSelectedCustomer({
       customer: cust,
       jobs: [],
@@ -167,7 +172,7 @@ export default function CustomersPage() {
     });
     setEditForm({ ...cust });
     setIsEditing(false);
-    setActiveTab('overview');
+    setActiveTab(initialTab);
 
     try {
       const [jobsRes, salesRes, auditRes] = await Promise.all([
@@ -200,6 +205,45 @@ export default function CustomersPage() {
       setSelectedCustomer((prev) => (prev ? { ...prev, loadingDetails: false } : null));
     }
   }, []);
+
+  useEffect(() => {
+    const incomingCustomerId = searchParams.get('customerId');
+    const incomingTab = searchParams.get('tab');
+    const incomingSearch = searchParams.get('search');
+
+    if (!incomingCustomerId && !incomingSearch && !incomingTab) return;
+
+    const targetTab: 'overview' | 'ledger' | 'jobs' | 'sales' | 'audit' =
+      incomingTab === 'ledger' ? 'ledger' : 'overview';
+
+    if (incomingCustomerId) {
+      let active = true;
+      (async () => {
+        const { data: custRow } = await supabase
+          .from('customers')
+          .select('*')
+          .eq('id', incomingCustomerId)
+          .maybeSingle();
+        if (!active) return;
+        if (custRow) {
+          await loadCustomerDetails(custRow as Customer, targetTab);
+        } else if (incomingSearch) {
+          setSearchQuery(incomingSearch);
+          setCurrentPage(1);
+        }
+        router.replace('/customers', { scroll: false });
+      })();
+      return () => {
+        active = false;
+      };
+    }
+
+    if (incomingSearch) {
+      setSearchQuery(incomingSearch);
+      setCurrentPage(1);
+    }
+    router.replace('/customers', { scroll: false });
+  }, [searchParams, loadCustomerDetails, router]);
 
   const handleSaveProfile = async () => {
     if (!selectedCustomer || !editForm.name?.trim()) {
@@ -428,7 +472,7 @@ export default function CustomersPage() {
           data={customers}
           columns={customerColumns}
           keyExtractor={(cust) => cust.id}
-          onRowClick={loadCustomerDetails}
+          onRowClick={(cust) => loadCustomerDetails(cust)}
           isLoading={loading && customers.length === 0}
           skeletonRows={6}
           skeletonCols={5}
@@ -854,5 +898,13 @@ export default function CustomersPage() {
         </Modal>
       )}
     </div>
+  );
+}
+
+export default function CustomersPage() {
+  return (
+    <Suspense fallback={<div className="p-6 text-sm text-admin-text-muted">Loading customers directory...</div>}>
+      <CustomersDirectoryContent />
+    </Suspense>
   );
 }

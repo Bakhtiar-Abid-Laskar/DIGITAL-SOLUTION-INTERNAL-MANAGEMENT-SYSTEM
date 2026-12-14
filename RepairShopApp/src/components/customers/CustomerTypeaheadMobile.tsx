@@ -48,6 +48,7 @@ export function CustomerTypeaheadMobile({
       const { data, error: rpcError } = await supabase.rpc('search_customers_v2', {
         p_query: query.trim(),
         p_limit: 5,
+        p_sort: 'relevance',
       });
 
       if (rpcError) throw rpcError;
