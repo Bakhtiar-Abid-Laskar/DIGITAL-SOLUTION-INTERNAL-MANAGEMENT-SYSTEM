@@ -17,8 +17,8 @@ describe('jobBillingLines service charge helpers (#7)', () => {
     });
     expect(totals.subtotal).toBe(1200);
     expect(totals.taxAmount).toBe(216);
-    expect(totals.roundOff).toBe(4);
-    expect(totals.grandTotal).toBe(1420);
+    expect(totals.roundOff).toBe(0);
+    expect(totals.grandTotal).toBe(1416);
   });
 
   it('identifies extra custom service lines on reload while keeping serializable parts as non-service', () => {

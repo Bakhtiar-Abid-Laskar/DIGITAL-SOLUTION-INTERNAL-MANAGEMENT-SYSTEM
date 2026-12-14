@@ -86,13 +86,14 @@ describe('POS Retail Sale & Invoicing Lifecycle (sales/new/salesFlow.test.ts)', 
     };
 
     // Subtotal = 1200 + 300 = 1500
-    // Grand Total = (1500 * 1.18) - 100 = 1770 - 100 = 1670
+    // Pre-GST discount = 100 -> Net Taxable = 1400
+    // Grand Total = 1400 * 1.18 = 1652
     const result = createSaleTransaction(saleInput);
 
     expect(result.success).toBe(true);
     expect(result.sale.sale_code).toBe('SALE-2026-0001');
     expect(result.sale.subtotal).toBe(1500);
-    expect(result.sale.grand_total).toBe(1670);
+    expect(result.sale.grand_total).toBe(1652);
     expect(result.sale.status).toBe('Paid');
 
     // Verify stock was decremented properly
