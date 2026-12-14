@@ -1,18 +1,41 @@
 "use client";
 
 import React, { useState, useEffect } from "react";
-import { formatCurrency, validatePaymentAmount, derivePaymentStatus } from "@repairshop/shared";
+import {
+  formatCurrency,
+  derivePaymentStatus,
+  roundMoney,
+  sanitizeNumericDraft,
+  generateMoneyReceiptHtml,
+} from "@repairshop/shared";
 import { supabase } from "@/lib/supabase";
 import { useToast } from "@/components/common/ToastProvider";
 import { Button } from "@/components/common/Button";
 import { Input } from "@/components/common/Input";
 import { Badge } from "@/components/common/Badge";
-import { CreditCard, CheckCircle2, AlertCircle, Edit3 } from "lucide-react";
+import { printHtmlViaIframe } from "@/utils/receiptHtml";
+import { CreditCard, CheckCircle2, AlertCircle, Printer } from "lucide-react";
 
-const RUPEE = '\u20B9'; // Indian Rupee sign — Unicode U+20B9
+const RUPEE = '\u20B9';
+
+interface LastReceiptState {
+  receiptCode: string;
+  invoiceCode: string;
+  paymentAmount: number;
+  paymentMethod: string;
+  paymentReference: string;
+  paymentNotes: string;
+  grandTotal: number;
+  amountPaidBefore: number;
+  balanceDueAfter: number;
+  paidAt: string;
+}
 
 interface PaymentRecordingBoxProps {
   invoiceId?: string;
+  invoiceCode?: string;
+  customerName?: string;
+  customerContact?: string | null;
   grandTotal: number;
   amountPaid: number;
   paymentMethod?: string;
@@ -23,6 +46,9 @@ interface PaymentRecordingBoxProps {
 
 export function PaymentRecordingBox({
   invoiceId,
+  invoiceCode,
+  customerName,
+  customerContact,
   grandTotal,
   amountPaid,
   paymentMethod = "Cash",
@@ -31,66 +57,86 @@ export function PaymentRecordingBox({
   disabled = false,
 }: PaymentRecordingBoxProps) {
   const { showToast } = useToast();
-  const [amountInput, setAmountInput] = useState<string>(String(amountPaid ?? 0));
+  const [amountInput, setAmountInput] = useState<string>("");
   const [method, setMethod] = useState<string>(paymentMethod || "Cash");
+  const [referenceNumber, setReferenceNumber] = useState<string>("");
+  const [notes, setNotes] = useState<string>("");
   const [loading, setLoading] = useState(false);
   const [validationError, setValidationError] = useState<string | null>(null);
-  const [isEditingPayment, setIsEditingPayment] = useState(false);
-
-  // Sync state with props
-  useEffect(() => {
-    setAmountInput(String(amountPaid ?? 0));
-  }, [amountPaid]);
+  const [lastReceipt, setLastReceipt] = useState<LastReceiptState | null>(null);
 
   useEffect(() => {
     setMethod(paymentMethod || "Cash");
   }, [paymentMethod]);
 
+  useEffect(() => {
+    setValidationError(null);
+  }, [invoiceId, amountPaid]);
+
+  const remainingBalance = Math.max(0, roundMoney(Number(grandTotal || 0) - Number(amountPaid || 0)));
   const numAmount = parseFloat(amountInput) || 0;
-  const balanceDue = Math.max(0, grandTotal - numAmount);
-  const changeDue = Math.max(0, numAmount - grandTotal);
-  const derivedStatus = derivePaymentStatus(Math.min(numAmount, grandTotal), grandTotal);
+  const derivedStatus = derivePaymentStatus(amountPaid, grandTotal);
+  const balanceAfterThisPayment = Math.max(0, roundMoney(remainingBalance - numAmount));
 
   const handleAmountChange = (val: string) => {
-    setAmountInput(val);
-    const parsed = parseFloat(val);
-    if (val.trim() === "") {
-      setValidationError("Please enter a payment amount");
+    const cleaned = sanitizeNumericDraft(val, true);
+    setAmountInput(cleaned);
+    if (cleaned.trim() === "") {
+      setValidationError(null);
       return;
     }
-    if (isNaN(parsed) || parsed < 0) {
-      setValidationError("Invalid payment amount");
+    const parsed = parseFloat(cleaned);
+    if (isNaN(parsed) || parsed <= 0) {
+      setValidationError("Enter a positive installment amount");
+    } else if (roundMoney(parsed) > remainingBalance) {
+      setValidationError(`Cannot exceed remaining balance (${formatCurrency(remainingBalance)})`);
     } else {
       setValidationError(null);
     }
   };
 
-  const handleSetFullAmount = () => {
-    setAmountInput(String(grandTotal));
+  const handleSetRemainingAmount = () => {
+    setAmountInput(remainingBalance > 0 ? remainingBalance.toFixed(2) : "");
     setValidationError(null);
   };
 
-  const handleSelectCashAmount = (amount: number) => {
-    setAmountInput(String(amount));
+  const handleSelectCashShortcut = (amount: number) => {
+    const capped = remainingBalance > 0 ? Math.min(amount, remainingBalance) : amount;
+    setAmountInput(String(capped));
     setMethod("Cash");
     setValidationError(null);
   };
 
+  const handlePrintLastReceipt = (receipt: LastReceiptState) => {
+    const html = generateMoneyReceiptHtml({
+      receiptCode: receipt.receiptCode,
+      invoiceCode: receipt.invoiceCode,
+      customerName: customerName || "Customer",
+      customerContact: customerContact || undefined,
+      paymentAmount: receipt.paymentAmount,
+      paymentMethod: receipt.paymentMethod,
+      paymentReference: receipt.paymentReference || undefined,
+      paymentNotes: receipt.paymentNotes || undefined,
+      grandTotal: receipt.grandTotal,
+      amountPaidBefore: receipt.amountPaidBefore,
+      balanceDueAfter: receipt.balanceDueAfter,
+      paidAt: receipt.paidAt,
+    });
+    printHtmlViaIframe(html);
+  };
+
   const handleRecordPayment = async () => {
-    const parsed = parseFloat(amountInput);
-    if (isNaN(parsed) || parsed < 0) {
-      setValidationError("Payment amount cannot be negative or empty");
+    const parsed = roundMoney(parseFloat(amountInput));
+    if (isNaN(parsed) || parsed <= 0) {
+      setValidationError("Enter a positive installment amount");
       return;
     }
-
-    const paymentToRecord = Math.min(parsed, grandTotal);
-    const validation = validatePaymentAmount(paymentToRecord, grandTotal);
-    if (!validation.isValid) {
-      setValidationError(validation.error || "Invalid payment amount");
-      showToast(validation.error || "Invalid payment amount", "error");
+    if (parsed > remainingBalance) {
+      const msg = `Cannot exceed remaining balance (${formatCurrency(remainingBalance)})`;
+      setValidationError(msg);
+      showToast(msg, "error");
       return;
     }
-
     if (!invoiceId) {
       showToast("Please save the bill/invoice first before recording payments", "error");
       return;
@@ -100,20 +146,40 @@ export function PaymentRecordingBox({
     try {
       const { data, error } = await supabase.rpc("record_installment_payment", {
         p_invoice_id: invoiceId,
-        p_cash_amount: paymentToRecord,
+        p_cash_amount: parsed,
         p_payment_method: method,
+        p_reference_number: referenceNumber.trim() || null,
+        p_notes: notes.trim() || null,
       });
 
       if (error) throw new Error(error.message);
 
-      const msg = changeDue > 0
-        ? `Payment recorded! Change due: ${formatCurrency(changeDue)}`
-        : paymentToRecord >= grandTotal
-          ? "Payment recorded: Invoice is now fully Paid"
-          : `Partial payment of ${formatCurrency(paymentToRecord)} recorded`;
+      const receiptCode = data?.receipt_code || data?.receipt_number || "";
+      const newBalance = Number(data?.balance_due ?? Math.max(0, remainingBalance - parsed));
+
+      setLastReceipt({
+        receiptCode,
+        invoiceCode: data?.invoice_code || invoiceCode || "",
+        paymentAmount: parsed,
+        paymentMethod: data?.payment_method || method,
+        paymentReference: referenceNumber.trim(),
+        paymentNotes: notes.trim(),
+        grandTotal: Number(data?.grand_total ?? grandTotal),
+        amountPaidBefore: Number(data?.amount_paid_before ?? amountPaid),
+        balanceDueAfter: newBalance,
+        paidAt: data?.created_at || data?.paid_at || new Date().toISOString(),
+      });
+
+      setAmountInput("");
+      setReferenceNumber("");
+      setNotes("");
+
+      const msg =
+        newBalance <= 0
+          ? `Payment recorded${receiptCode ? ` (${receiptCode})` : ""}: Invoice is now fully Paid`
+          : `Installment of ${formatCurrency(parsed)} recorded${receiptCode ? ` (${receiptCode})` : ""}`;
 
       showToast(msg, "success");
-      setIsEditingPayment(false);
 
       if (onPaymentRecorded) {
         onPaymentRecorded(data);
@@ -125,12 +191,16 @@ export function PaymentRecordingBox({
     }
   };
 
-  const isFullPaid = (derivedStatus === "paid" || status === "paid" || (amountPaid >= grandTotal && grandTotal > 0));
-  const isInvalid = Boolean(validationError) || numAmount < 0;
+  const isFullPaid =
+    (derivedStatus === "paid" || status === "paid" || remainingBalance <= 0) && grandTotal > 0;
+  const isInvalid =
+    Boolean(validationError) ||
+    amountInput.trim() === "" ||
+    numAmount <= 0 ||
+    roundMoney(numAmount) > remainingBalance;
 
   return (
     <div className="space-y-4 p-4 rounded-xl bg-admin-bg-subtle border border-admin-border text-admin-text-primary">
-      {/* Header */}
       <div className="flex items-center justify-between">
         <div className="flex items-center gap-2">
           <CreditCard size={18} className="text-admin-accent" />
@@ -138,85 +208,86 @@ export function PaymentRecordingBox({
         </div>
         <Badge
           variant={
-            isFullPaid
-              ? "success"
-              : derivedStatus === "partial"
-                ? "warning"
-                : "danger"
+            isFullPaid ? "success" : derivedStatus === "partial" ? "warning" : "danger"
           }
           className="uppercase tracking-wider text-[10px] font-bold"
         >
-          {isFullPaid ? "PAID" : derivedStatus}
+          {isFullPaid ? "PAID" : derivedStatus.toUpperCase()}
         </Badge>
       </div>
 
-      {/* Bill Amount Display (Read-Only) */}
-      <div className="flex items-center justify-between p-3 rounded-lg bg-admin-bg-surface border border-admin-border">
-        <span className="text-xs font-medium text-admin-text-secondary uppercase tracking-wider">
-          Total Bill Amount
-        </span>
-        <span className="text-lg font-bold text-admin-text-primary">
-          {formatCurrency(grandTotal)}
-        </span>
+      {/* Total Bill & Balance Summary */}
+      <div className="p-3 rounded-lg bg-admin-bg-surface border border-admin-border space-y-1.5">
+        <div className="flex items-center justify-between">
+          <span className="text-xs font-medium text-admin-text-secondary uppercase tracking-wider">
+            Total Bill Amount
+          </span>
+          <span className="text-base font-bold text-admin-text-primary tabular-nums">
+            {formatCurrency(grandTotal)}
+          </span>
+        </div>
+        <div className="flex items-center justify-between text-xs text-admin-text-secondary">
+          <span>Already Paid</span>
+          <span className="font-semibold text-admin-success tabular-nums">
+            {formatCurrency(amountPaid)}
+          </span>
+        </div>
+        <div className="flex items-center justify-between text-xs pt-1 border-t border-admin-border">
+          <span className="font-semibold text-admin-text-primary">Balance Due</span>
+          <span
+            className={`font-bold tabular-nums ${
+              remainingBalance > 0 ? "text-admin-urgent-fg" : "text-admin-success"
+            }`}
+          >
+            {formatCurrency(remainingBalance)}
+          </span>
+        </div>
       </div>
 
-      {/* Dedicated Settled Banner if Fully Paid and not in edit mode */}
-      {isFullPaid && !isEditingPayment ? (
-        <div className="space-y-3">
-          <div className="p-3.5 rounded-lg bg-emerald-500/10 border border-emerald-500/30 flex items-center justify-between gap-2">
-            <div className="flex items-center gap-2.5 min-w-0">
-              <CheckCircle2 className="w-5 h-5 text-emerald-500 shrink-0" />
-              <div className="min-w-0">
-                <p className="text-xs font-semibold text-emerald-600 dark:text-emerald-400">Invoice Fully Settled</p>
-                <p className="text-[11px] text-admin-text-secondary truncate">
-                  Paid {formatCurrency(amountPaid || grandTotal)} via {paymentMethod || method}
-                </p>
-              </div>
+      {isFullPaid ? (
+        <div className="p-3.5 rounded-lg bg-emerald-500/10 border border-emerald-500/30 flex items-center justify-between gap-2">
+          <div className="flex items-center gap-2.5 min-w-0">
+            <CheckCircle2 className="w-5 h-5 text-emerald-500 shrink-0" />
+            <div className="min-w-0">
+              <p className="text-xs font-semibold text-emerald-700">Invoice Fully Settled</p>
+              <p className="text-[11px] text-admin-text-secondary truncate">
+                Paid {formatCurrency(amountPaid || grandTotal)} via {paymentMethod || method}
+              </p>
             </div>
-            <Badge variant="success" className="uppercase text-[10px] font-bold shrink-0">PAID</Badge>
           </div>
-          <button
-            type="button"
-            onClick={() => setIsEditingPayment(true)}
-            disabled={disabled || loading}
-            className="flex items-center justify-center gap-1.5 text-[11px] font-medium text-admin-text-muted hover:text-admin-accent-text hover:underline transition-colors w-full py-1"
-          >
-            <Edit3 size={12} />
-            <span>Adjust or Record Payment</span>
-          </button>
+          <Badge variant="success" className="uppercase text-[10px] font-bold shrink-0">
+            PAID
+          </Badge>
         </div>
       ) : (
         <>
-          {/* Editable Amount Input */}
           <div className="space-y-1.5">
             <div className="flex items-center justify-between">
               <label className="text-xs font-medium text-admin-text-secondary">
-                Amount Paid ({RUPEE})
+                This Installment Amount ({RUPEE})
               </label>
-              {numAmount < grandTotal && (
+              {remainingBalance > 0 && (
                 <button
                   type="button"
-                  onClick={handleSetFullAmount}
+                  onClick={handleSetRemainingAmount}
                   disabled={disabled || loading}
-                  className="text-xs font-semibold text-admin-accent-text hover:underline focus:outline-none"
+                  className="text-xs font-semibold text-admin-accent-text hover:underline focus:outline-none cursor-pointer"
                 >
-                  Pay Full ({formatCurrency(grandTotal)})
+                  Pay Remaining ({formatCurrency(remainingBalance)})
                 </button>
               )}
             </div>
-            <div className="relative">
-              <Input
-                type="number"
-                step="0.01"
-                min="0"
-                value={amountInput}
-                onChange={(e) => handleAmountChange(e.target.value)}
-                disabled={disabled || loading}
-                placeholder="0.00"
-                className={`w-full font-semibold text-base ${isInvalid ? "border-admin-urgent-fg focus:ring-admin-urgent-fg" : ""
-                  }`}
-              />
-            </div>
+            <Input
+              type="text"
+              inputMode="decimal"
+              value={amountInput}
+              onChange={(e) => handleAmountChange(e.target.value)}
+              disabled={disabled || loading}
+              placeholder={remainingBalance > 0 ? remainingBalance.toFixed(2) : "0.00"}
+              className={`w-full font-semibold text-base tabular-nums ${
+                validationError ? "border-admin-urgent-fg focus:ring-admin-urgent-fg" : ""
+              }`}
+            />
             {validationError && (
               <div className="flex items-center gap-1.5 text-xs text-admin-urgent-fg pt-1">
                 <AlertCircle size={14} className="shrink-0" />
@@ -225,80 +296,95 @@ export function PaymentRecordingBox({
             )}
           </div>
 
-          {/* Fast Cash Shortcuts: strictly 1 row with horizontal scroll if needed */}
           <div className="space-y-1.5 pt-0.5">
             <span className="text-[11px] font-semibold text-admin-text-muted uppercase tracking-wider">
-              Fast Cash
+              Quick Amount
             </span>
             <div className="flex flex-wrap items-center gap-1.5 pb-0.5">
               <button
                 type="button"
-                onClick={handleSetFullAmount}
+                onClick={handleSetRemainingAmount}
                 disabled={disabled || loading}
-                className={`shrink-0 px-2.5 py-1 text-xs rounded-md font-semibold border transition-colors ${numAmount === grandTotal
+                className={`shrink-0 px-2.5 py-1 text-xs rounded-md font-semibold border transition-colors cursor-pointer ${
+                  roundMoney(numAmount) === remainingBalance && remainingBalance > 0
                     ? "bg-admin-accent-dim text-admin-accent-text border-admin-accent/30"
                     : "bg-admin-bg-surface text-admin-text-secondary border-admin-border hover:text-admin-text-primary"
-                  }`}
+                }`}
               >
-                Exact
+                Full Due
               </button>
               {[500, 1000, 2000].map((denomination) => (
                 <button
                   key={denomination}
                   type="button"
-                  onClick={() => handleSelectCashAmount(denomination)}
-                  disabled={disabled || loading}
-                  className={`shrink-0 px-2.5 py-1 text-xs rounded-md font-semibold border transition-colors ${numAmount === denomination
-                      ? "bg-admin-accent-dim text-admin-accent-text border-admin-accent/30"
-                      : "bg-admin-bg-surface text-admin-text-secondary border-admin-border hover:text-admin-text-primary"
-                    }`}
+                  onClick={() => handleSelectCashShortcut(denomination)}
+                  disabled={disabled || loading || remainingBalance <= 0}
+                  className="shrink-0 px-2.5 py-1 text-xs rounded-md font-semibold border transition-colors bg-admin-bg-surface text-admin-text-secondary border-admin-border hover:text-admin-text-primary disabled:opacity-50 cursor-pointer"
                 >
-                  {RUPEE}{denomination}
+                  {RUPEE}
+                  {Math.min(denomination, remainingBalance)}
                 </button>
               ))}
             </div>
           </div>
 
-          {/* Payment Method Selector */}
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div className="space-y-1.5">
+              <label className="text-xs font-medium text-admin-text-secondary">
+                Payment Method
+              </label>
+              <select
+                value={method}
+                onChange={(e) => setMethod(e.target.value)}
+                disabled={disabled || loading}
+                className="w-full h-10 px-3 rounded-lg bg-admin-bg-surface border border-admin-border text-sm text-admin-text-primary font-medium focus:outline-none focus:ring-2 focus:ring-admin-accent"
+              >
+                <option value="Cash">Cash</option>
+                <option value="Card">Card</option>
+                <option value="UPI">UPI</option>
+                <option value="Bank Transfer">Bank Transfer</option>
+              </select>
+            </div>
+            <div className="space-y-1.5">
+              <label className="text-xs font-medium text-admin-text-secondary">
+                Reference # (Optional)
+              </label>
+              <Input
+                type="text"
+                value={referenceNumber}
+                onChange={(e) => setReferenceNumber(e.target.value)}
+                disabled={disabled || loading}
+                placeholder="UPI / Card / UTR ref"
+              />
+            </div>
+          </div>
+
           <div className="space-y-1.5">
             <label className="text-xs font-medium text-admin-text-secondary">
-              Payment Method
+              Payment Notes (Optional)
             </label>
-            <select
-              value={method}
-              onChange={(e) => setMethod(e.target.value)}
+            <Input
+              type="text"
+              value={notes}
+              onChange={(e) => setNotes(e.target.value)}
               disabled={disabled || loading}
-              className="w-full h-10 px-3 rounded-lg bg-admin-bg-surface border border-admin-border text-sm text-admin-text-primary font-medium focus:outline-none focus:ring-2 focus:ring-admin-accent"
-            >
-              <option value="Cash">Cash</option>
-              <option value="Card">Card</option>
-              <option value="UPI">UPI</option>
-              <option value="Bank Transfer">Bank Transfer</option>
-            </select>
+              placeholder="e.g. 2nd installment, received by desk"
+            />
           </div>
 
-          {/* Balance & Change Due Summary */}
           <div className="space-y-1.5 bg-admin-bg-surface p-2.5 rounded-lg border border-admin-border text-xs">
             <div className="flex justify-between items-center text-admin-text-secondary">
-              <span>Balance Remaining:</span>
+              <span>Balance After This Payment:</span>
               <span
-                className={`font-bold ${balanceDue > 0 ? "text-admin-urgent-fg" : "text-admin-success-fg"
-                  }`}
+                className={`font-bold tabular-nums ${
+                  balanceAfterThisPayment > 0 ? "text-admin-urgent-fg" : "text-admin-success"
+                }`}
               >
-                {formatCurrency(balanceDue)}
+                {formatCurrency(balanceAfterThisPayment)}
               </span>
             </div>
-            {changeDue > 0 && (
-              <div className="flex justify-between items-center pt-1.5 border-t border-admin-border">
-                <span className="font-semibold text-admin-text-primary">Change to Return:</span>
-                <span className="font-extrabold text-admin-accent-text text-sm">
-                  {formatCurrency(changeDue)}
-                </span>
-              </div>
-            )}
           </div>
 
-          {/* Action Button */}
           <Button
             type="button"
             onClick={handleRecordPayment}
@@ -308,19 +394,21 @@ export function PaymentRecordingBox({
             leftIcon={<CheckCircle2 size={16} />}
             className="w-full justify-center h-10 font-semibold"
           >
-            {isFullPaid ? "Update Payment" : "Record Payment"}
+            {numAmount > 0 ? `Record ${formatCurrency(numAmount)} Installment` : "Record Installment"}
           </Button>
-
-          {isFullPaid && isEditingPayment && (
-            <button
-              type="button"
-              onClick={() => setIsEditingPayment(false)}
-              className="text-[11px] text-admin-text-muted hover:underline block text-center w-full"
-            >
-              Done Adjusting
-            </button>
-          )}
         </>
+      )}
+
+      {lastReceipt && (
+        <Button
+          type="button"
+          variant="outline"
+          onClick={() => handlePrintLastReceipt(lastReceipt)}
+          leftIcon={<Printer size={15} />}
+          className="w-full justify-center text-xs"
+        >
+          Print Money Receipt ({lastReceipt.receiptCode || "Latest"})
+        </Button>
       )}
 
       {!invoiceId && (

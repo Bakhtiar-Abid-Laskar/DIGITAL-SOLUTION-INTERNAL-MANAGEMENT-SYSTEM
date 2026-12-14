@@ -153,6 +153,9 @@ export default function SaleDetailPage({ params }: { params: Promise<{ id: strin
         <div className="space-y-6">
           <PaymentRecordingBox
             invoiceId={invoice.id}
+            invoiceCode={invoice.invoice_code}
+            customerName={invoice.customer_name}
+            customerContact={invoice.customer_contact}
             grandTotal={Number(invoice.grand_total) || 0}
             amountPaid={Number(invoice.amount_paid) || 0}
             paymentMethod={invoice.payment_method || "Cash"}

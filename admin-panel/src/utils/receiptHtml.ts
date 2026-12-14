@@ -1,5 +1,5 @@
 import { Payment } from '@/types/salary';
-import { formatCurrency, GRAVITAS_TOKENS } from '@repairshop/shared';
+import { formatCurrency, generateMoneyReceiptHtml, GRAVITAS_TOKENS } from '@repairshop/shared';
 import { formatDate } from './formatDate';
 
 /**
@@ -90,116 +90,59 @@ export function buildMoneyReceiptHtml(
   paymentAmount: number,
   paymentMethod: string,
   paymentRef: string,
-  paymentNotes: string
+  paymentNotes: string,
+  receiptMeta?: {
+    receiptCode?: string | null;
+    amountPaidBefore?: number;
+    balanceDueAfter?: number;
+    paidAt?: string | Date | null;
+  }
 ): string {
-  const c = GRAVITAS_TOKENS.color;
-  const safeRef = escapeHtml(invoice.reference);
-  const safeCustomer = escapeHtml(customerName);
-  const safeContact = escapeHtml(customerContact) || 'N/A';
-  const safeMethod = escapeHtml(paymentMethod);
-  const safePayRef = escapeHtml(paymentRef);
-  const safeNotes = escapeHtml(paymentNotes);
+  const paidBefore = receiptMeta?.amountPaidBefore ?? invoice.amount_paid;
+  const balanceAfter =
+    receiptMeta?.balanceDueAfter ?? Math.max(0, Number(invoice.balance || 0) - Number(paymentAmount || 0));
 
-  return `
-    <html>
-    <head>
-      <title>Money Receipt - ${safeRef}</title>
-      <style>
-        body { font-family: Arial, sans-serif; padding: 40px; color: ${c.text.primary}; }
-        .receipt-container { max-width: 600px; margin: 0 auto; border: 1px solid ${c.border.default}; padding: 30px; border-radius: 8px; }
-        .header { text-align: center; margin-bottom: 30px; border-bottom: 2px solid ${c.border.default}; padding-bottom: 20px; }
-        .title { font-size: 24px; font-weight: bold; margin: 0; letter-spacing: 2px; text-transform: uppercase; }
-        .subtitle { font-size: 14px; color: ${c.text.secondary}; margin-top: 5px; }
-        .details-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 15px; margin-bottom: 30px; }
-        .detail-item { font-size: 14px; }
-        .detail-label { color: ${c.text.muted}; font-size: 12px; text-transform: uppercase; }
-        .detail-value { font-weight: bold; margin-top: 2px; font-size: 15px; }
-        .amount-box { background: ${c.canvas.subtle}; padding: 20px; border-radius: 8px; text-align: center; margin-bottom: 30px; border: 1px solid ${c.border.default}; }
-        .amount-title { font-size: 14px; color: ${c.text.secondary}; text-transform: uppercase; letter-spacing: 1px; margin-bottom: 5px; }
-        .amount-value { font-size: 32px; font-weight: bold; color: ${c.status.success.text}; }
-        .summary-box { border-top: 1px dashed ${c.border.control}; padding-top: 20px; font-size: 14px; }
-        .summary-row { display: flex; justify-content: space-between; margin-bottom: 8px; padding-bottom: 8px; border-bottom: 1px solid ${c.canvas.subtle}; }
-        .summary-row:last-child { border-bottom: none; }
-        .summary-row.total { font-weight: bold; font-size: 16px; border-top: 1px solid ${c.text.primary}; padding-top: 8px; }
-        .footer { text-align: center; margin-top: 40px; font-size: 12px; color: ${c.text.muted}; }
-        .signature { margin-top: 50px; display: flex; justify-content: space-between; }
-        .sig-line { width: 150px; border-top: 1px solid ${c.text.primary}; text-align: center; padding-top: 5px; font-size: 12px; }
-        @media print {
-          body { padding: 0; }
-          .receipt-container { border: none; }
-        }
-      </style>
-    </head>
-    <body>
-      <div class="receipt-container">
-        <div class="header">
-          <h1 class="title">MONEY RECEIPT</h1>
-          <div class="subtitle">Digital Solution - Repair &amp; Service</div>
-        </div>
+  return generateMoneyReceiptHtml({
+    receiptCode: receiptMeta?.receiptCode,
+    invoiceCode: invoice.reference,
+    customerName,
+    customerContact,
+    paymentAmount,
+    paymentMethod,
+    paymentReference: paymentRef,
+    paymentNotes,
+    grandTotal: invoice.grand_total,
+    amountPaidBefore: paidBefore,
+    balanceDueAfter: balanceAfter,
+    paidAt: receiptMeta?.paidAt,
+  });
+}
 
-        <div class="details-grid">
-          <div class="detail-item">
-            <div class="detail-label">Receipt No</div>
-            <div class="detail-value">RCPT-${Math.floor(Date.now() / 1000)}</div>
-          </div>
-          <div class="detail-item">
-            <div class="detail-label">Date</div>
-            <div class="detail-value">${new Date().toLocaleString('en-IN')}</div>
-          </div>
-          <div class="detail-item">
-            <div class="detail-label">Customer Name</div>
-            <div class="detail-value">${safeCustomer}</div>
-          </div>
-          <div class="detail-item">
-            <div class="detail-label">Phone</div>
-            <div class="detail-value">${safeContact}</div>
-          </div>
-          <div class="detail-item">
-            <div class="detail-label">Reference (Invoice)</div>
-            <div class="detail-value">${safeRef}</div>
-          </div>
-          <div class="detail-item">
-            <div class="detail-label">Payment Mode</div>
-            <div class="detail-value">${safeMethod} ${safePayRef ? '(' + safePayRef + ')' : ''}</div>
-          </div>
-        </div>
+export function printHtmlViaIframe(html: string, frameId = 'money-receipt-print-frame'): void {
+  if (typeof document === 'undefined') return;
+  let iframe = document.getElementById(frameId) as HTMLIFrameElement | null;
+  if (!iframe) {
+    iframe = document.createElement('iframe');
+    iframe.id = frameId;
+    iframe.style.position = 'fixed';
+    iframe.style.right = '0';
+    iframe.style.bottom = '0';
+    iframe.style.width = '0';
+    iframe.style.height = '0';
+    iframe.style.border = '0';
+    iframe.style.visibility = 'hidden';
+    document.body.appendChild(iframe);
+  }
 
-        <div class="amount-box">
-          <div class="amount-title">Amount Received</div>
-          <div class="amount-value">₹${paymentAmount.toFixed(2)}</div>
-        </div>
+  const doc = iframe.contentWindow?.document || iframe.contentDocument;
+  if (!doc) return;
 
-        <div class="summary-box">
-          <div class="summary-row">
-            <span>Total Bill Amount:</span>
-            <span>₹${invoice.grand_total.toFixed(2)}</span>
-          </div>
-          <div class="summary-row">
-            <span>Previously Paid:</span>
-            <span>₹${invoice.amount_paid.toFixed(2)}</span>
-          </div>
-          <div class="summary-row">
-            <span>Payment Received:</span>
-            <span style="color: ${c.status.success.text}; font-weight: bold;">₹${paymentAmount.toFixed(2)}</span>
-          </div>
-          <div class="summary-row total">
-            <span>Remaining Balance:</span>
-            <span style="color: ${c.status.danger.text};">₹${Math.max(0, invoice.balance - paymentAmount).toFixed(2)}</span>
-          </div>
-        </div>
+  doc.open();
+  doc.write(html);
+  doc.close();
 
-        ${safeNotes ? `<div style="margin-top: 20px; font-size: 13px; color: ${c.text.secondary};"><strong>Notes:</strong> ${safeNotes}</div>` : ''}
-
-        <div class="signature">
-          <div class="sig-line">Customer Signature</div>
-          <div class="sig-line">Authorized Signatory</div>
-        </div>
-
-        <div class="footer">
-          This is a computer-generated receipt and does not require a physical signature.
-        </div>
-      </div>
-    </body>
-    </html>
-  `;
+  setTimeout(() => {
+    iframe?.contentWindow?.focus();
+    iframe?.contentWindow?.print();
+  }, 250);
 }

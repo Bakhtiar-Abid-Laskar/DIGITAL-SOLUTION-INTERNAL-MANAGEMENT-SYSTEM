@@ -9,14 +9,24 @@ import {
 import {
   RefreshCw,
   FileText,
-  Download
+  Download,
+  Printer,
 } from 'lucide-react-native';
 import * as FileSystem from 'expo-file-system/legacy';
 import * as Sharing from 'expo-sharing';
+import * as Print from 'expo-print';
+import { printHtmlOnWeb } from '../../lib/invoiceService';
 import { AppPressable } from '../common/AppPressable';
 import { supabase } from '../../lib/supabase';
 import { colors, spacing, typography, radius, shadow } from '../../tokens';
-import { Customer, formatCurrency, formatInvoiceCode } from '@repairshop/shared';
+import {
+  Customer,
+  formatCurrency,
+  formatInvoiceCode,
+  generateMoneyReceiptHtml,
+  isInvoiceExcludedFromTotals,
+  POSTGREST_NON_COLLECTIBLE_INVOICE_STATUS_LIST,
+} from '@repairshop/shared';
 import { useToast } from '../../context/ToastContext';
 
 interface InvoicePayment {
@@ -27,6 +37,7 @@ interface InvoicePayment {
   payment_method: string;
   reference_number: string | null;
   recorded_by: string;
+  receipt_code?: string | null;
   notes: string | null;
   created_at: string;
 }
@@ -57,9 +68,12 @@ interface LedgerInstallmentRow {
   amountPaid: number;
   paymentMethod: string;
   referenceNumber: string;
+  receiptCode?: string | null;
+  amountPaidBefore: number;
   amountLeftAfterPayment: number;
   status: 'paid' | 'partial' | 'pending' | 'historical';
   isHistorical: boolean;
+  rawInvoiceCode?: string;
   notes?: string | null;
 }
 
@@ -108,6 +122,7 @@ export default function CustomerLedgerView({ customer }: CustomerLedgerViewProps
             )
           `)
           .eq('customer_id', customer.id)
+          .not('status', 'in', POSTGREST_NON_COLLECTIBLE_INVOICE_STATUS_LIST)
           .order('created_at', { ascending: false }),
 
         supabase
@@ -120,8 +135,14 @@ export default function CustomerLedgerView({ customer }: CustomerLedgerViewProps
       if (invRes.error) throw invRes.error;
       if (payRes.error) throw payRes.error;
 
-      setInvoices((invRes.data as any) || []);
-      setPayments((payRes.data as any) || []);
+      const activeInvoices = ((invRes.data as any[]) || []).filter(
+        (inv) => !isInvoiceExcludedFromTotals(inv.status, { excludeDraft: true })
+      );
+      const activeIds = new Set(activeInvoices.map((inv) => inv.id));
+      const activePayments = ((payRes.data as any[]) || []).filter((p) => activeIds.has(p.invoice_id));
+
+      setInvoices(activeInvoices as any);
+      setPayments(activePayments as any);
     } catch (err: any) {
       console.error('Error fetching mobile customer ledger:', err);
       showToast({ title: 'Error', message: err.message || 'Failed to load ledger.', type: 'error' });
@@ -153,15 +174,16 @@ export default function CustomerLedgerView({ customer }: CustomerLedgerViewProps
     };
   }, [customer.id, fetchLedgerData]);
 
-  // Summary figures
+  // Summary figures derived from active collectible invoices & invoice_payments truth
   const summary = useMemo(() => {
+    const activeIds = new Set(invoices.map((inv) => inv.id));
     let totalInvoiced = 0;
-    let totalPaid = 0;
-
     invoices.forEach((inv) => {
       totalInvoiced += Number(inv.grand_total || 0);
-      totalPaid += Number(inv.amount_paid || 0);
     });
+    const totalPaid = payments
+      .filter((p) => activeIds.has(p.invoice_id))
+      .reduce((sum, p) => sum + (Number(p.amount) || 0), 0);
 
     const pendingBalance = Math.max(0, totalInvoiced - totalPaid);
 
@@ -171,7 +193,7 @@ export default function CustomerLedgerView({ customer }: CustomerLedgerViewProps
       pendingBalance,
       invoiceCount: invoices.length,
     };
-  }, [invoices]);
+  }, [invoices, payments]);
 
   // Grouped ledger installments
   const groupedLedger = useMemo(() => {
@@ -188,6 +210,7 @@ export default function CustomerLedgerView({ customer }: CustomerLedgerViewProps
         let runningPaid = 0;
         sorted.forEach((p) => {
           const amt = Number(p.amount || 0);
+          const beforePaid = runningPaid;
           runningPaid += amt;
           const leftAfter = Math.max(0, grandTotal - runningPaid);
           const isFull = leftAfter <= 0;
@@ -197,12 +220,15 @@ export default function CustomerLedgerView({ customer }: CustomerLedgerViewProps
             invoiceId: inv.id,
             customerName: customer.name,
             invoiceCode: formatInvoiceCode(inv.invoice_code, inv.created_at) || '—',
+            rawInvoiceCode: inv.invoice_code,
             jobCode: (inv.jobs as any)?.job_code || 'Direct Sale',
             totalAmount: grandTotal,
             paymentDate: p.created_at,
             amountPaid: amt,
+            amountPaidBefore: beforePaid,
             paymentMethod: p.payment_method,
             referenceNumber: p.reference_number || '—',
+            receiptCode: p.receipt_code || null,
             amountLeftAfterPayment: leftAfter,
             status: isFull ? 'paid' : 'partial',
             isHistorical: false,
@@ -218,12 +244,15 @@ export default function CustomerLedgerView({ customer }: CustomerLedgerViewProps
             invoiceId: inv.id,
             customerName: customer.name,
             invoiceCode: formatInvoiceCode(inv.invoice_code, inv.created_at) || '—',
+            rawInvoiceCode: inv.invoice_code,
             jobCode: (inv.jobs as any)?.job_code || 'Direct Sale',
             totalAmount: grandTotal,
             paymentDate: inv.created_at,
             amountPaid: storedPaid,
+            amountPaidBefore: 0,
             paymentMethod: inv.payment_method || 'Historical Record',
             referenceNumber: '—',
+            receiptCode: null,
             amountLeftAfterPayment: leftAfter,
             status: 'historical',
             isHistorical: true,
@@ -235,12 +264,15 @@ export default function CustomerLedgerView({ customer }: CustomerLedgerViewProps
             invoiceId: inv.id,
             customerName: customer.name,
             invoiceCode: formatInvoiceCode(inv.invoice_code, inv.created_at) || '—',
+            rawInvoiceCode: inv.invoice_code,
             jobCode: (inv.jobs as any)?.job_code || 'Direct Sale',
             totalAmount: grandTotal,
             paymentDate: null,
             amountPaid: 0,
+            amountPaidBefore: 0,
             paymentMethod: '—',
             referenceNumber: '—',
+            receiptCode: null,
             amountLeftAfterPayment: grandTotal,
             status: 'pending',
             isHistorical: false,
@@ -315,6 +347,36 @@ export default function CustomerLedgerView({ customer }: CustomerLedgerViewProps
       showToast({ title: 'Export Failed', message: err.message || 'Failed to generate XLSX.', type: 'error' });
     } finally {
       setExportingXlsx(false);
+    }
+  };
+
+  const handleReprintReceipt = async (row: LedgerInstallmentRow) => {
+    try {
+      const html = generateMoneyReceiptHtml({
+        receiptCode: row.receiptCode,
+        invoiceCode: row.rawInvoiceCode || row.invoiceCode,
+        customerName: row.customerName,
+        customerContact: customer.phone || undefined,
+        paymentAmount: row.amountPaid,
+        paymentMethod: row.paymentMethod,
+        paymentReference: row.referenceNumber !== '—' ? row.referenceNumber : undefined,
+        paymentNotes: row.notes || undefined,
+        grandTotal: row.totalAmount,
+        amountPaidBefore: row.amountPaidBefore,
+        balanceDueAfter: row.amountLeftAfterPayment,
+        paidAt: row.paymentDate,
+      });
+      if (Platform.OS === 'web') {
+        await printHtmlOnWeb(html);
+      } else {
+        await Print.printAsync({ html });
+      }
+    } catch (err: any) {
+      showToast({
+        title: 'Print Failed',
+        message: err?.message || 'Could not print money receipt.',
+        type: 'error',
+      });
     }
   };
 
@@ -448,10 +510,33 @@ export default function CustomerLedgerView({ customer }: CustomerLedgerViewProps
                           {row.paymentDate ? formatDate(row.paymentDate) : 'Unpaid Entry'}
                         </Text>
                         <Text style={styles.installmentMethod}>
-                          {row.paymentMethod} {row.referenceNumber !== '—' ? `(${row.referenceNumber})` : ''}
+                          {row.paymentMethod}
+                          {row.receiptCode ? ` • ${row.receiptCode}` : ''}
+                          {row.referenceNumber !== '—' ? ` (${row.referenceNumber})` : ''}
                         </Text>
                       </View>
-                      {renderStatusBadge(row.status, row.isHistorical)}
+                      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+                        {renderStatusBadge(row.status, row.isHistorical)}
+                        {row.amountPaid > 0 && !row.isHistorical && (
+                          <AppPressable
+                            onPress={() => handleReprintReceipt(row)}
+                            style={{
+                              flexDirection: 'row',
+                              alignItems: 'center',
+                              gap: 4,
+                              paddingHorizontal: 8,
+                              paddingVertical: 4,
+                              borderRadius: radius.sm,
+                              borderWidth: 1,
+                              borderColor: colors.border,
+                              backgroundColor: colors.surface,
+                            }}
+                          >
+                            <Printer size={11} color={colors.primary} />
+                            <Text style={{ fontSize: 10, fontWeight: '700', color: colors.primary }}>Receipt</Text>
+                          </AppPressable>
+                        )}
+                      </View>
                     </View>
 
                     <View style={styles.installmentFinancials}>

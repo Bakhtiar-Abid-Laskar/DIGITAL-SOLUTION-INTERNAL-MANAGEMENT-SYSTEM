@@ -4,7 +4,7 @@ import { Card } from "@/components/common/Card";
 import { Button } from "@/components/common/Button";
 import { Input } from "@/components/common/Input";
 import { Save, Printer, Wrench, Package, Hash, Tag, MessageCircle, AlertCircle, Plus, Trash2 } from "lucide-react";
-import { formatCurrency, formatInvoiceCode, buildWhatsAppLink, buildWhatsAppMessage, WhatsAppEventType, calculateBillingTotals, forwardCalcLine, reverseCalcLineFromTotal, recalcBill, reverseCalcBillFromGrandTotal, LineItem, sanitizeNumericDraft, parseNumericDraft, resolveTaxPercent, normalizeNumericBlur, createExtraServiceLine, isServiceChargeInvoiceItem } from '@repairshop/shared';
+import { formatCurrency, formatInvoiceCode, buildWhatsAppLink, buildWhatsAppMessage, WhatsAppEventType, calculateBillingTotals, forwardCalcLine, reverseCalcLineFromTotal, recalcBill, reverseCalcBillFromGrandTotal, LineItem, sanitizeNumericDraft, parseNumericDraft, resolveTaxPercent, normalizeNumericBlur, createExtraServiceLine, isServiceChargeInvoiceItem, POSTGREST_EXCLUDED_INVOICE_STATUS_LIST, deriveInvoiceStatus } from '@repairshop/shared';
 import { supabase } from "@/lib/supabase";
 import { useToast } from "@/components/common/ToastProvider";
 import { PaymentRecordingBox } from "@/components/billing/PaymentRecordingBox";
@@ -295,7 +295,7 @@ export function JobBillingCard({
           p_items: itemsToBill,
           p_discount: 0,
           p_payment_method: 'Cash',
-          p_status: billingForm.is_paid ? 'paid' : 'draft',
+          p_status: billingForm.is_paid ? 'paid' : 'unpaid',
           p_job_id: jobId,
         });
         if (error) throw new Error(error.message);
@@ -334,8 +334,12 @@ export function JobBillingCard({
           p_customer_gstin: job?.customer_gstin || null,
           p_items: itemsToBill,
           p_discount: 0,
-          p_payment_method: 'Cash',
-          p_status: billingForm.is_paid ? 'paid' : (billing.status || 'draft'),
+          p_payment_method: billing?.payment_method || 'Cash',
+          p_status: deriveInvoiceStatus({
+            status: billingForm.is_paid ? 'paid' : (billing?.status === 'draft' ? 'unpaid' : billing?.status || 'unpaid'),
+            amountPaid: billingForm.is_paid ? grandTotalPreview : Number(billing?.amount_paid || 0),
+            grandTotal: grandTotalPreview,
+          }),
         });
         if (updateError) throw new Error(updateError.message);
         void updateData; // grand_total / status returned but not used here; UI re-fetches below
@@ -363,7 +367,14 @@ export function JobBillingCard({
         }
       }
 
-      const { data: updatedInvoice } = await supabase.from('invoices').select('*, invoice_items(*)').eq('job_id', jobId).single();
+      const { data: updatedInvoice } = await supabase
+        .from('invoices')
+        .select('*, invoice_items(*)')
+        .eq('job_id', jobId)
+        .not('status', 'in', POSTGREST_EXCLUDED_INVOICE_STATUS_LIST)
+        .order('created_at', { ascending: false })
+        .limit(1)
+        .maybeSingle();
       if (updatedInvoice) onUpdateBilling(updatedInvoice);
       showToast('Billing saved successfully', 'success');
     } catch (err: any) {
@@ -823,6 +834,9 @@ export function JobBillingCard({
           <div className="pt-1">
             <PaymentRecordingBox
               invoiceId={billing?.id}
+              invoiceCode={billing?.invoice_code}
+              customerName={job?.customer_name}
+              customerContact={job?.customer_contact}
               grandTotal={billing?.grand_total ?? grandTotalPreview}
               amountPaid={billing?.amount_paid ?? 0}
               paymentMethod={billing?.payment_method || "Cash"}

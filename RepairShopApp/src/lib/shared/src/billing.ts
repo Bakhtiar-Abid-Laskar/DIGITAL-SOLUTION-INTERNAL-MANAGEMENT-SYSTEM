@@ -1,3 +1,5 @@
+import { GRAVITAS_TOKENS } from './tokens';
+
 /**
  * Calculates the total cost of all materials/parts used in a job.
  * @param materials An array of material objects, each containing a total_cost.
@@ -212,14 +214,14 @@ export function validateDiscount(discount: number, subtotalWithTax: number): { i
 /**
  * Derives the UI payment status label and badge type from amount_paid and grand_total.
  */
-export function derivePaymentStatus(amountPaid: number, grandTotal: number): 'paid' | 'partial' | 'draft' {
+export function derivePaymentStatus(amountPaid: number, grandTotal: number): 'paid' | 'partial' | 'unpaid' {
   const paid = roundMoney(Number(amountPaid) || 0);
   const total = roundMoney(Number(grandTotal) || 0);
 
   if (total === 0) return 'paid';
   if (paid >= total) return 'paid';
   if (paid > 0) return 'partial';
-  return 'draft';
+  return 'unpaid';
 }
 
 export interface ItemizedBillLine {
@@ -654,4 +656,168 @@ export function formatDateKolkata(dateInput: string | Date | number): string {
 export function formatInvoiceSerial(serialNumber?: string | null): string {
   if (!serialNumber || !serialNumber.trim()) return '—';
   return serialNumber.trim();
+}
+
+export interface MoneyReceiptData {
+  receiptCode?: string | null;
+  invoiceCode: string;
+  customerName: string;
+  customerContact?: string | null;
+  paymentAmount: number;
+  paymentMethod: string;
+  paymentReference?: string | null;
+  paymentNotes?: string | null;
+  grandTotal: number;
+  amountPaidBefore: number;
+  balanceDueAfter: number;
+  paidAt?: string | Date | null;
+}
+
+function escapeReceiptHtml(value: string | null | undefined): string {
+  if (!value) return '';
+  return String(value)
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
+
+function formatReceiptDateIST(dateInput?: string | Date | null): string {
+  const d = dateInput ? new Date(dateInput) : new Date();
+  if (isNaN(d.getTime())) return String(dateInput || '');
+  return d.toLocaleString('en-IN', {
+    timeZone: 'Asia/Kolkata',
+    day: '2-digit',
+    month: 'short',
+    year: 'numeric',
+    hour: '2-digit',
+    minute: '2-digit',
+    hour12: true,
+  });
+}
+
+/**
+ * Generates unified Money Receipt HTML shared across Web Admin and Mobile Expo prints/reprints.
+ * Uses persisted database `receipt_code` (RCPT/YYYY-YY/NNNN) and authoritative post-payment balances.
+ */
+export function generateMoneyReceiptHtml(data: MoneyReceiptData): string {
+  const c = GRAVITAS_TOKENS.color;
+  const formattedInvCode = formatInvoiceCode(data.invoiceCode, data.paidAt || undefined);
+  const receiptNo = escapeReceiptHtml((data.receiptCode || '').trim() || 'PENDING');
+  const safeInv = escapeReceiptHtml(formattedInvCode);
+  const safeCustomer = escapeReceiptHtml(data.customerName);
+  const safeContact = escapeReceiptHtml(data.customerContact) || 'N/A';
+  const safeMethod = escapeReceiptHtml(data.paymentMethod || 'Cash');
+  const safePayRef = escapeReceiptHtml(data.paymentReference);
+  const safeNotes = escapeReceiptHtml(data.paymentNotes);
+  const dateStr = escapeReceiptHtml(formatReceiptDateIST(data.paidAt));
+
+  const amt = roundMoney(Number(data.paymentAmount) || 0);
+  const total = roundMoney(Number(data.grandTotal) || 0);
+  const before = roundMoney(Number(data.amountPaidBefore) || 0);
+  const balance = Math.max(0, roundMoney(Number(data.balanceDueAfter) || 0));
+
+  return `<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="UTF-8"/>
+  <title>Money Receipt - ${receiptNo}</title>
+  <style>
+    * { box-sizing: border-box; }
+    body { font-family: Arial, Helvetica, sans-serif; padding: 32px; color: ${c.text.primary}; margin: 0; }
+    .receipt-container { max-width: 600px; margin: 0 auto; border: 1px solid ${c.border.default}; padding: 28px; border-radius: 8px; background: #FFFFFF; }
+    .header { text-align: center; margin-bottom: 24px; border-bottom: 2px solid ${c.border.default}; padding-bottom: 16px; }
+    .title { font-size: 22px; font-weight: bold; margin: 0; letter-spacing: 1.5px; text-transform: uppercase; color: ${c.text.primary}; }
+    .subtitle { font-size: 13px; color: ${c.text.secondary}; margin-top: 4px; }
+    .details-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; margin-bottom: 24px; }
+    .detail-label { color: ${c.text.muted}; font-size: 11px; text-transform: uppercase; letter-spacing: 0.4px; }
+    .detail-value { font-weight: bold; margin-top: 2px; font-size: 14px; color: ${c.text.primary}; word-break: break-word; }
+    .amount-box { background: ${c.canvas.subtle}; padding: 18px; border-radius: 8px; text-align: center; margin-bottom: 24px; border: 1px solid ${c.border.default}; }
+    .amount-title { font-size: 12px; color: ${c.text.secondary}; text-transform: uppercase; letter-spacing: 1px; margin-bottom: 4px; }
+    .amount-value { font-size: 30px; font-weight: bold; color: ${c.status.success.text}; }
+    .summary-box { border-top: 1px dashed ${c.border.control}; padding-top: 16px; font-size: 14px; }
+    .summary-row { display: flex; justify-content: space-between; margin-bottom: 8px; padding-bottom: 8px; border-bottom: 1px solid ${c.canvas.subtle}; }
+    .summary-row:last-child { border-bottom: none; margin-bottom: 0; }
+    .summary-row.total { font-weight: bold; font-size: 15px; border-top: 1px solid ${c.text.primary}; padding-top: 10px; }
+    .footer { text-align: center; margin-top: 28px; font-size: 11px; color: ${c.text.muted}; }
+    .signature { margin-top: 44px; display: flex; justify-content: space-between; gap: 24px; }
+    .sig-line { width: 160px; border-top: 1px solid ${c.text.primary}; text-align: center; padding-top: 6px; font-size: 12px; color: ${c.text.secondary}; }
+    @media print {
+      body { padding: 0; }
+      .receipt-container { border: none; }
+    }
+  </style>
+</head>
+<body>
+  <div class="receipt-container">
+    <div class="header">
+      <h1 class="title">MONEY RECEIPT</h1>
+      <div class="subtitle">Digital Solution - Repair &amp; Service</div>
+    </div>
+
+    <div class="details-grid">
+      <div>
+        <div class="detail-label">Receipt No</div>
+        <div class="detail-value">${receiptNo}</div>
+      </div>
+      <div>
+        <div class="detail-label">Date (IST)</div>
+        <div class="detail-value">${dateStr}</div>
+      </div>
+      <div>
+        <div class="detail-label">Customer Name</div>
+        <div class="detail-value">${safeCustomer}</div>
+      </div>
+      <div>
+        <div class="detail-label">Phone</div>
+        <div class="detail-value">${safeContact}</div>
+      </div>
+      <div>
+        <div class="detail-label">Invoice Reference</div>
+        <div class="detail-value">${safeInv}</div>
+      </div>
+      <div>
+        <div class="detail-label">Payment Mode</div>
+        <div class="detail-value">${safeMethod}${safePayRef ? ' (' + safePayRef + ')' : ''}</div>
+      </div>
+    </div>
+
+    <div class="amount-box">
+      <div class="amount-title">Amount Received</div>
+      <div class="amount-value">&#8377;${amt.toFixed(2)}</div>
+    </div>
+
+    <div class="summary-box">
+      <div class="summary-row">
+        <span>Total Bill Amount:</span>
+        <span>&#8377;${total.toFixed(2)}</span>
+      </div>
+      <div class="summary-row">
+        <span>Previously Paid:</span>
+        <span>&#8377;${before.toFixed(2)}</span>
+      </div>
+      <div class="summary-row">
+        <span>Payment Received:</span>
+        <span style="color: ${c.status.success.text}; font-weight: bold;">&#8377;${amt.toFixed(2)}</span>
+      </div>
+      <div class="summary-row total">
+        <span>Remaining Balance:</span>
+        <span style="color: ${balance > 0 ? c.status.danger.text : c.status.success.text};">&#8377;${balance.toFixed(2)}</span>
+      </div>
+    </div>
+
+    ${safeNotes ? `<div style="margin-top: 16px; font-size: 13px; color: ${c.text.secondary};"><strong>Notes:</strong> ${safeNotes}</div>` : ''}
+
+    <div class="signature">
+      <div class="sig-line">Customer Signature</div>
+      <div class="sig-line">Authorized Signatory</div>
+    </div>
+
+    <div class="footer">
+      This is a computer-generated receipt and does not require a physical signature.
+    </div>
+  </div>
+</body>
+</html>`;
 }

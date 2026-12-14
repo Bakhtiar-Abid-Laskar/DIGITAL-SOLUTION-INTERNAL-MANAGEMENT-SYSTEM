@@ -6,11 +6,20 @@ import {
   RefreshCw,
   FileText,
   AlertCircle,
-  FileSpreadsheet
+  FileSpreadsheet,
+  Printer,
 } from 'lucide-react';
 import { supabase } from '@/lib/supabase';
-import { Customer, formatCurrency, formatInvoiceCode } from '@repairshop/shared';
+import {
+  Customer,
+  formatCurrency,
+  formatInvoiceCode,
+  generateMoneyReceiptHtml,
+  isInvoiceExcludedFromTotals,
+  POSTGREST_NON_COLLECTIBLE_INVOICE_STATUS_LIST,
+} from '@repairshop/shared';
 import { formatDate } from '@/utils/formatDate';
+import { printHtmlViaIframe } from '@/utils/receiptHtml';
 import { Button } from '@/components/common/Button';
 import { useToast } from '@/components/common/ToastProvider';
 
@@ -22,6 +31,7 @@ interface InvoicePayment {
   payment_method: string;
   reference_number: string | null;
   recorded_by: string;
+  receipt_code?: string | null;
   notes: string | null;
   created_at: string;
   users?: {
@@ -56,9 +66,12 @@ interface LedgerInstallmentRow {
   amountPaid: number;
   paymentMethod: string;
   referenceNumber: string;
+  receiptCode?: string | null;
+  amountPaidBefore: number;
   amountLeftAfterPayment: number;
   status: 'paid' | 'partial' | 'pending' | 'historical';
   isHistorical: boolean;
+  rawInvoiceCode?: string;
   notes?: string | null;
   recordedBy?: string;
 }
@@ -98,6 +111,7 @@ export function CustomerLedgerTab({ customer }: CustomerLedgerTabProps) {
             )
           `)
           .eq('customer_id', customer.id)
+          .not('status', 'in', POSTGREST_NON_COLLECTIBLE_INVOICE_STATUS_LIST)
           .order('created_at', { ascending: false }),
 
         supabase
@@ -109,6 +123,7 @@ export function CustomerLedgerTab({ customer }: CustomerLedgerTabProps) {
             amount,
             payment_method,
             reference_number,
+            receipt_code,
             notes,
             created_at,
             recorded_by,
@@ -124,8 +139,14 @@ export function CustomerLedgerTab({ customer }: CustomerLedgerTabProps) {
       if (invRes.error) throw invRes.error;
       if (payRes.error) throw payRes.error;
 
-      setInvoices((invRes.data as any) || []);
-      setPayments((payRes.data as any) || []);
+      const activeInvoices = ((invRes.data as any[]) || []).filter(
+        (inv) => !isInvoiceExcludedFromTotals(inv.status, { excludeDraft: true })
+      );
+      const activeIds = new Set(activeInvoices.map((inv) => inv.id));
+      const activePayments = ((payRes.data as any[]) || []).filter((p) => activeIds.has(p.invoice_id));
+
+      setInvoices(activeInvoices as any);
+      setPayments(activePayments as any);
     } catch (err: any) {
       console.error('Error fetching customer ledger:', err);
       showToast(err.message || 'Failed to load customer ledger.', 'error');
@@ -157,15 +178,16 @@ export function CustomerLedgerTab({ customer }: CustomerLedgerTabProps) {
     };
   }, [customer.id, fetchLedgerData]);
 
-  // Aggregate totals across all invoices
+  // Aggregate totals across all active collectible invoices & invoice_payments truth
   const summary = useMemo(() => {
+    const activeIds = new Set(invoices.map((inv) => inv.id));
     let totalInvoiced = 0;
-    let totalPaid = 0;
-
     invoices.forEach((inv) => {
       totalInvoiced += Number(inv.grand_total || 0);
-      totalPaid += Number(inv.amount_paid || 0);
     });
+    const totalPaid = payments
+      .filter((p) => activeIds.has(p.invoice_id))
+      .reduce((sum, p) => sum + (Number(p.amount) || 0), 0);
 
     const pendingBalance = Math.max(0, totalInvoiced - totalPaid);
 
@@ -175,7 +197,7 @@ export function CustomerLedgerTab({ customer }: CustomerLedgerTabProps) {
       pendingBalance,
       invoiceCount: invoices.length,
     };
-  }, [invoices]);
+  }, [invoices, payments]);
 
   // Build grouped ledger rows per invoice with live-calculated running balance
   const groupedLedger = useMemo(() => {
@@ -193,6 +215,7 @@ export function CustomerLedgerTab({ customer }: CustomerLedgerTabProps) {
         let runningPaid = 0;
         sorted.forEach((p) => {
           const amt = Number(p.amount || 0);
+          const beforePaid = runningPaid;
           runningPaid += amt;
           const leftAfter = Math.max(0, grandTotal - runningPaid);
           const isFull = leftAfter <= 0;
@@ -202,12 +225,15 @@ export function CustomerLedgerTab({ customer }: CustomerLedgerTabProps) {
             invoiceId: inv.id,
             customerName: customer.name,
             invoiceCode: formatInvoiceCode(inv.invoice_code, inv.created_at) || '—',
+            rawInvoiceCode: inv.invoice_code,
             jobCode: (inv.jobs as any)?.job_code || 'Direct Sale',
             totalAmount: grandTotal,
             paymentDate: p.created_at,
             amountPaid: amt,
+            amountPaidBefore: beforePaid,
             paymentMethod: p.payment_method,
             referenceNumber: p.reference_number || '—',
+            receiptCode: p.receipt_code || null,
             amountLeftAfterPayment: leftAfter,
             status: isFull ? 'paid' : 'partial',
             isHistorical: false,
@@ -226,12 +252,15 @@ export function CustomerLedgerTab({ customer }: CustomerLedgerTabProps) {
             invoiceId: inv.id,
             customerName: customer.name,
             invoiceCode: formatInvoiceCode(inv.invoice_code, inv.created_at) || '—',
+            rawInvoiceCode: inv.invoice_code,
             jobCode: (inv.jobs as any)?.job_code || 'Direct Sale',
             totalAmount: grandTotal,
             paymentDate: inv.created_at,
             amountPaid: storedPaid,
+            amountPaidBefore: 0,
             paymentMethod: inv.payment_method || 'Historical Record',
             referenceNumber: '—',
+            receiptCode: null,
             amountLeftAfterPayment: leftAfter,
             status: 'historical',
             isHistorical: true,
@@ -244,12 +273,15 @@ export function CustomerLedgerTab({ customer }: CustomerLedgerTabProps) {
             invoiceId: inv.id,
             customerName: customer.name,
             invoiceCode: formatInvoiceCode(inv.invoice_code, inv.created_at) || '—',
+            rawInvoiceCode: inv.invoice_code,
             jobCode: (inv.jobs as any)?.job_code || 'Direct Sale',
             totalAmount: grandTotal,
             paymentDate: null,
             amountPaid: 0,
+            amountPaidBefore: 0,
             paymentMethod: '—',
             referenceNumber: '—',
+            receiptCode: null,
             amountLeftAfterPayment: grandTotal,
             status: 'pending',
             isHistorical: false,
@@ -300,6 +332,24 @@ export function CustomerLedgerTab({ customer }: CustomerLedgerTabProps) {
     } finally {
       setExportingXlsx(false);
     }
+  };
+
+  const handleReprintReceipt = (row: LedgerInstallmentRow) => {
+    const html = generateMoneyReceiptHtml({
+      receiptCode: row.receiptCode,
+      invoiceCode: row.rawInvoiceCode || row.invoiceCode,
+      customerName: row.customerName,
+      customerContact: customer.phone || undefined,
+      paymentAmount: row.amountPaid,
+      paymentMethod: row.paymentMethod,
+      paymentReference: row.referenceNumber !== '—' ? row.referenceNumber : undefined,
+      paymentNotes: row.notes || undefined,
+      grandTotal: row.totalAmount,
+      amountPaidBefore: row.amountPaidBefore,
+      balanceDueAfter: row.amountLeftAfterPayment,
+      paidAt: row.paymentDate,
+    });
+    printHtmlViaIframe(html);
   };
 
   const getStatusBadge = (status: LedgerInstallmentRow['status'], isHistorical: boolean) => {
@@ -506,8 +556,8 @@ export function CustomerLedgerTab({ customer }: CustomerLedgerTabProps) {
                         <td className="px-2.5 py-2.5 text-admin-text-secondary hidden lg:table-cell truncate">
                           {row.paymentMethod}
                         </td>
-                        <td className="px-2.5 py-2.5 font-mono text-admin-text-muted text-xs hidden xl:table-cell truncate" title={row.referenceNumber}>
-                          {row.referenceNumber}
+                        <td className="px-2.5 py-2.5 font-mono text-admin-text-muted text-xs hidden xl:table-cell truncate" title={row.receiptCode || row.referenceNumber}>
+                          {row.receiptCode || row.referenceNumber}
                         </td>
                         <td className="px-2.5 py-2.5 text-right font-mono font-bold truncate">
                           <span className={row.amountLeftAfterPayment > 0 ? 'text-rose-600' : 'text-emerald-700'}>
@@ -515,7 +565,19 @@ export function CustomerLedgerTab({ customer }: CustomerLedgerTabProps) {
                           </span>
                         </td>
                         <td className="px-2.5 py-2.5 text-center">
-                          {getStatusBadge(row.status, row.isHistorical)}
+                          <div className="flex items-center justify-center gap-1.5">
+                            {getStatusBadge(row.status, row.isHistorical)}
+                            {row.amountPaid > 0 && !row.isHistorical && (
+                              <button
+                                type="button"
+                                onClick={() => handleReprintReceipt(row)}
+                                title={row.receiptCode ? `Print Receipt (${row.receiptCode})` : 'Print Money Receipt'}
+                                className="p-1 rounded border border-admin-border text-admin-text-secondary hover:text-admin-accent-text hover:border-admin-accent cursor-pointer"
+                              >
+                                <Printer size={12} />
+                              </button>
+                            )}
+                          </div>
                         </td>
                       </tr>
                     ))}
@@ -542,9 +604,20 @@ export function CustomerLedgerTab({ customer }: CustomerLedgerTabProps) {
                       <span>Paid: <strong className="text-emerald-700 font-mono">{formatCurrency(row.amountPaid)}</strong> ({row.paymentMethod})</span>
                       <span>Left: <strong className={row.amountLeftAfterPayment > 0 ? 'text-rose-600 font-mono' : 'text-emerald-700 font-mono'}>{formatCurrency(row.amountLeftAfterPayment)}</strong></span>
                     </div>
-                    <div className="text-[11px] text-admin-text-muted flex justify-between">
-                      <span>{row.paymentDate ? formatDate(row.paymentDate) : '—'}</span>
-                      <span>{row.referenceNumber !== '—' ? `Ref: ${row.referenceNumber}` : ''}</span>
+                    <div className="text-[11px] text-admin-text-muted flex items-center justify-between gap-2">
+                      <span>{row.paymentDate ? formatDate(row.paymentDate) : '—'}{row.receiptCode ? ` · ${row.receiptCode}` : ''}</span>
+                      {row.amountPaid > 0 && !row.isHistorical ? (
+                        <button
+                          type="button"
+                          onClick={() => handleReprintReceipt(row)}
+                          className="inline-flex items-center gap-1 text-[11px] font-semibold text-admin-accent-text hover:underline cursor-pointer"
+                        >
+                          <Printer size={11} />
+                          Receipt
+                        </button>
+                      ) : (
+                        <span>{row.referenceNumber !== '—' ? `Ref: ${row.referenceNumber}` : ''}</span>
+                      )}
                     </div>
                   </div>
                 ))}

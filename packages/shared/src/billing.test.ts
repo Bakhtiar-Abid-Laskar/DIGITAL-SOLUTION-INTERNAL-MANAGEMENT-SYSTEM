@@ -23,6 +23,7 @@ import {
   sanitizeInvoiceFilename,
   formatDateKolkata,
   formatInvoiceSerial,
+  generateMoneyReceiptHtml,
 } from './billing';
 
 
@@ -139,8 +140,8 @@ describe('Billing Calculation Engine (@repairshop/shared/billing.ts)', () => {
       expect(derivePaymentStatus(500, 1000)).toBe('partial');
     });
 
-    it('returns draft when unpaid', () => {
-      expect(derivePaymentStatus(0, 1000)).toBe('draft');
+    it('returns unpaid when unpaid', () => {
+      expect(derivePaymentStatus(0, 1000)).toBe('unpaid');
     });
 
     it('handles zero total edge case', () => {
@@ -593,6 +594,31 @@ describe('Billing Calculation Engine (@repairshop/shared/billing.ts)', () => {
       expect(formatInvoiceSerial(null)).toBe('—');
       expect(formatInvoiceSerial(undefined)).toBe('—');
       expect(formatInvoiceSerial('SN-1, SN-2')).toBe('SN-1, SN-2');
+    });
+
+    it('renders unified Money Receipt HTML with persisted receipt_code and balances', () => {
+      const html = generateMoneyReceiptHtml({
+        receiptCode: 'RCPT/2026-27/0016',
+        invoiceCode: 'INV-2026-0059',
+        customerName: 'Sabaz <Test>',
+        customerContact: '9876543210',
+        paymentAmount: 2900,
+        paymentMethod: 'UPI',
+        paymentReference: 'UTR12345',
+        paymentNotes: '2nd installment',
+        grandTotal: 5900,
+        amountPaidBefore: 3000,
+        balanceDueAfter: 0,
+        paidAt: '2026-12-14T00:00:00Z',
+      });
+      expect(html).toContain('RCPT/2026-27/0016');
+      expect(html).toContain('DS/2026-27/0059');
+      expect(html).toContain('Sabaz &lt;Test&gt;');
+      expect(html).toContain('UPI (UTR12345)');
+      expect(html).toContain('2900.00');
+      expect(html).toContain('3000.00');
+      expect(html).toContain('0.00');
+      expect(html).toContain('5900.00');
     });
   });
 
