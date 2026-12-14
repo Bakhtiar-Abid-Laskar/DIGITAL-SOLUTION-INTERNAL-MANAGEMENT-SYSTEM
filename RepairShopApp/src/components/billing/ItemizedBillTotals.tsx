@@ -1,10 +1,15 @@
 import React, { useState } from 'react';
-import { View, Text, StyleSheet, TextInput, Platform } from 'react-native';
-import { formatCurrency } from '@repairshop/shared';
+import { View, Text, StyleSheet, TextInput, Platform, TouchableOpacity } from 'react-native';
+import { formatCurrency, formatSignedCurrency, DiscountType, sanitizeNumericDraft, normalizeNumericBlur } from '@repairshop/shared';
 import { colors, radius, spacing, typography, shadow } from '../../tokens';
 
 interface ItemizedBillTotalsProps {
   subtotal: number;
+  discount?: number;
+  discountType?: DiscountType;
+  discountInput?: string;
+  onChangeDiscountType?: (type: DiscountType) => void;
+  onChangeDiscountInput?: (val: string) => void;
   totalTax: number;
   roundOff?: number;
   grandTotal: number;
@@ -14,6 +19,11 @@ interface ItemizedBillTotalsProps {
 
 export default function ItemizedBillTotals({
   subtotal,
+  discount = 0,
+  discountType = 'flat',
+  discountInput = '',
+  onChangeDiscountType,
+  onChangeDiscountInput,
   totalTax,
   roundOff = 0,
   grandTotal,
@@ -22,10 +32,7 @@ export default function ItemizedBillTotals({
 }: ItemizedBillTotalsProps) {
   const [grandTotalInput, setGrandTotalInput] = useState<string | null>(null);
 
-  const formattedRoundOff =
-    roundOff !== 0
-      ? `${roundOff > 0 ? '+' : ''}${roundOff.toFixed(2)}`
-      : '+0.00';
+  const formattedRoundOff = formatSignedCurrency(roundOff);
 
   return (
     <View style={styles.card}>
@@ -36,6 +43,48 @@ export default function ItemizedBillTotals({
         <Text style={styles.label}>Subtotal (Pre-Tax)</Text>
         <Text style={styles.value}>{formatCurrency(subtotal)}</Text>
       </View>
+
+      {/* Discount (Pre-GST) */}
+      {onChangeDiscountInput ? (
+        <View style={styles.discountBox}>
+          <View style={styles.discountHeader}>
+            <Text style={styles.label}>Discount (Pre-GST)</Text>
+            {onChangeDiscountType && (
+              <View style={styles.discountToggle}>
+                <TouchableOpacity
+                  style={[styles.toggleBtn, discountType === 'flat' && styles.toggleBtnActive]}
+                  onPress={() => onChangeDiscountType('flat')}
+                >
+                  <Text style={[styles.toggleText, discountType === 'flat' && styles.toggleTextActive]}>₹</Text>
+                </TouchableOpacity>
+                <TouchableOpacity
+                  style={[styles.toggleBtn, discountType === 'percent' && styles.toggleBtnActive]}
+                  onPress={() => onChangeDiscountType('percent')}
+                >
+                  <Text style={[styles.toggleText, discountType === 'percent' && styles.toggleTextActive]}>%</Text>
+                </TouchableOpacity>
+              </View>
+            )}
+          </View>
+          <View style={styles.discountInputRow}>
+            <TextInput
+              style={styles.discountInput}
+              keyboardType="decimal-pad"
+              value={discountInput}
+              onChangeText={(txt) => onChangeDiscountInput(sanitizeNumericDraft(txt, true))}
+              onBlur={() => onChangeDiscountInput(normalizeNumericBlur(discountInput, { min: 0, max: discountType === 'percent' ? 100 : undefined, keepEmptyOnBlur: true }).text)}
+              placeholder={discountType === 'percent' ? '0 %' : '0.00'}
+              placeholderTextColor={colors.textMuted}
+            />
+            <Text style={[styles.value, { color: colors.error }]}>- {formatCurrency(discount)}</Text>
+          </View>
+        </View>
+      ) : discount > 0 ? (
+        <View style={styles.row}>
+          <Text style={styles.label}>Discount (Pre-Tax)</Text>
+          <Text style={[styles.value, { color: colors.error }]}>- {formatCurrency(discount)}</Text>
+        </View>
+      ) : null}
 
       {/* Tax Amount */}
       <View style={styles.row}>
@@ -131,6 +180,62 @@ const styles = StyleSheet.create({
   roundOffValue: {
     color: colors.textSecondary,
     fontFamily: Platform.OS === 'ios' ? 'Courier' : 'monospace',
+  },
+  discountBox: {
+    backgroundColor: colors.background,
+    borderRadius: radius.md,
+    borderWidth: 1,
+    borderColor: colors.border,
+    padding: spacing.sm,
+    marginVertical: spacing.xs,
+    gap: 6,
+  },
+  discountHeader: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+  },
+  discountToggle: {
+    flexDirection: 'row',
+    borderRadius: radius.sm,
+    borderWidth: 1,
+    borderColor: colors.border,
+    overflow: 'hidden',
+    backgroundColor: colors.surface,
+  },
+  toggleBtn: {
+    paddingHorizontal: 10,
+    paddingVertical: 4,
+  },
+  toggleBtnActive: {
+    backgroundColor: colors.primary,
+  },
+  toggleText: {
+    fontSize: 12,
+    fontWeight: '700',
+    color: colors.textSecondary,
+  },
+  toggleTextActive: {
+    color: '#FFFFFF',
+  },
+  discountInputRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: spacing.sm,
+  },
+  discountInput: {
+    flex: 1,
+    backgroundColor: colors.surface,
+    borderWidth: 1,
+    borderColor: colors.borderStrong,
+    borderRadius: radius.sm,
+    paddingHorizontal: spacing.sm,
+    height: 36,
+    textAlign: 'right',
+    fontSize: 13,
+    fontWeight: '600',
+    color: colors.textPrimary,
   },
   divider: {
     height: 1,

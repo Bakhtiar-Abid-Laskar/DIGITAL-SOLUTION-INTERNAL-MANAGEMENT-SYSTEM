@@ -12,6 +12,7 @@ import {
   buildWhatsAppMessage,
   WhatsAppEventType,
   calculateBillingTotals,
+  DiscountType,
   ItemizedBillLine,
   reverseCalcBillFromGrandTotal,
   LineItem,
@@ -56,6 +57,8 @@ export default function BillingScreen() {
   // Step 1 = Review; Step 2 = Itemized Bill
   const [step, setStep] = useState<'review' | 'itemized'>('review');
   const [itemizedLines, setItemizedLines] = useState<ItemizedLineItem[]>([]);
+  const [discountType, setDiscountType] = useState<DiscountType>('flat');
+  const [discountInput, setDiscountInput] = useState<string>('');
 
   const fetchBillingData = async () => {
     try {
@@ -98,6 +101,9 @@ export default function BillingScreen() {
 
       if (invData) {
         setInvoice(invData);
+        setDiscountType(invData.discount_type === 'percent' ? 'percent' : 'flat');
+        const loadedDisc = Number(invData.discount_value ?? invData.discount ?? 0);
+        setDiscountInput(loadedDisc > 0 ? String(loadedDisc) : '');
         setStep('itemized'); // Open directly into itemized view if invoice exists
 
         // Map existing invoice_items into itemized lines
@@ -214,13 +220,15 @@ export default function BillingScreen() {
   };
 
   // Calculations via shared billing functions
-  const billingTotals = useMemo(() => calculateBillingTotals({ items: itemizedLines }), [itemizedLines]);
+  const discountValueParsed = Math.max(0, parseNumericDraft(discountInput, 0));
+  const billingTotals = useMemo(
+    () => calculateBillingTotals({ items: itemizedLines, discount: discountValueParsed, discountType }),
+    [itemizedLines, discountValueParsed, discountType]
+  );
   const subtotal = billingTotals.subtotal;
   const totalTax = billingTotals.taxAmount;
   const grandTotal = billingTotals.grandTotal;
-  const roundOff = invoice?.round_off !== undefined && invoice?.round_off !== null
-    ? Number(invoice.round_off)
-    : (billingTotals.roundOff ?? 0);
+  const roundOff = billingTotals.roundOff ?? 0;
 
   const handleSaveBill = async () => {
     if (invoice?.id && invoice?.status === 'paid') {
@@ -280,7 +288,9 @@ export default function BillingScreen() {
         const { data: revData, error: revErr } = await supabase.rpc('create_revised_invoice', {
           p_original_invoice_id: invoice.id,
           p_items: itemsToBill,
-          p_discount: 0,
+          p_discount: billingTotals.discount,
+          p_discount_type: discountType,
+          p_discount_value: discountValueParsed,
           p_payment_method: invoice?.payment_method || 'Cash',
           p_notes: `Revision for Job ${job?.job_code || ''}`,
         });
@@ -319,7 +329,9 @@ export default function BillingScreen() {
           p_customer_email: job?.customer_email || null,
           p_customer_gstin: job?.customer_gstin || null,
           p_items: itemsToBill,
-          p_discount: 0,
+          p_discount: billingTotals.discount,
+          p_discount_type: discountType,
+          p_discount_value: discountValueParsed,
           p_payment_method: 'Cash',
           p_status: 'unpaid',
           p_job_id: jobId,
@@ -363,7 +375,9 @@ export default function BillingScreen() {
           p_customer_email: job?.customer_email || null,
           p_customer_gstin: job?.customer_gstin || null,
           p_items: itemsToBill,
-          p_discount: 0,
+          p_discount: billingTotals.discount,
+          p_discount_type: discountType,
+          p_discount_value: discountValueParsed,
           p_payment_method: invoice?.payment_method || 'Cash',
           p_status: invoice?.status === 'draft' ? 'unpaid' : (invoice?.status || 'unpaid'),
         });
@@ -611,9 +625,14 @@ export default function BillingScreen() {
               onUpdateItem={handleUpdateLine}
             />
 
-            {/* 2. Totals Card (Subtotal → Tax Amount → Round Off → Total) */}
+            {/* 2. Totals Card (Subtotal → Discount → Tax Amount → Round Off → Total) */}
             <ItemizedBillTotals
               subtotal={subtotal}
+              discount={billingTotals.discount}
+              discountType={discountType}
+              discountInput={discountInput}
+              onChangeDiscountType={setDiscountType}
+              onChangeDiscountInput={setDiscountInput}
               totalTax={totalTax}
               roundOff={roundOff}
               grandTotal={grandTotal}

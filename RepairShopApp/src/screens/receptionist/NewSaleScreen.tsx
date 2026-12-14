@@ -18,6 +18,7 @@ import {
   formatInvoiceCode,
   WhatsAppEventType,
   calculateBillingTotals,
+  DiscountType,
   reverseCalcBillFromGrandTotal,
   LineItem,
   parseNumericDraft,
@@ -117,6 +118,8 @@ export default function NewSaleScreen() {
   const [activeItemIndex, setActiveItemIndex] = useState<number | null>(null);
   const [inventorySuggestions, setInventorySuggestions] = useState<InventorySuggestion[]>([]);
   const [inventoryLoading, setInventoryLoading] = useState(false);
+  const [discountType, setDiscountType] = useState<DiscountType>('flat');
+  const [discountInput, setDiscountInput] = useState<string>('');
 
   // Map SaleItems to ItemizedLineItems for Step 2
   const itemizedLines: ItemizedLineItem[] = useMemo(() => {
@@ -139,7 +142,11 @@ export default function NewSaleScreen() {
   }, [items]);
 
   // Calculations via shared billing engine
-  const billingTotals = useMemo(() => calculateBillingTotals({ items: itemizedLines }), [itemizedLines]);
+  const discountValueParsed = Math.max(0, parseNumericDraft(discountInput, 0));
+  const billingTotals = useMemo(
+    () => calculateBillingTotals({ items: itemizedLines, discount: discountValueParsed, discountType }),
+    [itemizedLines, discountValueParsed, discountType]
+  );
   const subtotal = billingTotals.subtotal;
   const totalTax = billingTotals.taxAmount;
   const grandTotal = billingTotals.grandTotal;
@@ -396,7 +403,9 @@ export default function NewSaleScreen() {
         p_customer_address: form.customer_address.trim() || null,
         p_tax_regime: 'intra_state',
         p_items: payloadItems,
-        p_discount: 0,
+        p_discount: billingTotals.discount,
+        p_discount_type: discountType,
+        p_discount_value: discountValueParsed,
         p_payment_method: form.payment_method,
         p_status: derivedStatus,
         p_notes: form.notes.trim() || null,
@@ -516,9 +525,14 @@ export default function NewSaleScreen() {
               onUpdateItem={handleUpdateItemizedLine}
             />
 
-            {/* Shared Bill Totals (Subtotal → Tax Amount → Round Off → Total) */}
+            {/* Shared Bill Totals (Subtotal → Discount → Tax Amount → Round Off → Total) */}
             <ItemizedBillTotals
               subtotal={subtotal}
+              discount={billingTotals.discount}
+              discountType={discountType}
+              discountInput={discountInput}
+              onChangeDiscountType={setDiscountType}
+              onChangeDiscountInput={setDiscountInput}
               totalTax={totalTax}
               roundOff={billingTotals.roundOff}
               grandTotal={grandTotal}

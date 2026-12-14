@@ -7,7 +7,7 @@ import { PageHeader } from "@/components/common/PageHeader";
 import { Card, CardHeader, CardTitle } from "@/components/common/Card";
 import { Button } from "@/components/common/Button";
 import { ErrorState } from "@/components/common/ErrorState";
-import { formatCurrency, formatInvoiceCode } from '@repairshop/shared';
+import { formatCurrency, formatInvoiceCode, formatSignedCurrency } from '@repairshop/shared';
 import { formatDate } from "@/utils/formatDate";
 import { ArrowLeft, Receipt, CreditCard, Printer } from "lucide-react";
 import { Badge } from "@/components/common/Badge";
@@ -224,9 +224,21 @@ export default function SaleDetailPage({ params }: { params: Promise<{ id: strin
                 <td colSpan={6} className="px-3 py-2.5 text-right text-admin-text-secondary">Subtotal (Pre-Tax)</td>
                 <td className="px-3 py-2.5 text-right font-medium text-admin-text-primary tabular-nums">{formatCurrency(invoice.subtotal)}</td>
               </tr>
+              {Number(invoice.discount || 0) > 0 && (
+                <tr>
+                  <td colSpan={6} className="px-3 py-2.5 text-right text-admin-text-secondary">Discount (Pre-Tax)</td>
+                  <td className="px-3 py-2.5 text-right font-medium text-admin-danger tabular-nums">- {formatCurrency(invoice.discount)}</td>
+                </tr>
+              )}
               <tr>
                 <td colSpan={6} className="px-3 py-2.5 text-right text-admin-text-secondary">Total Tax</td>
                 <td className="px-3 py-2.5 text-right font-medium text-admin-text-primary tabular-nums">{formatCurrency(invoice.total_tax)}</td>
+              </tr>
+              <tr>
+                <td colSpan={6} className="px-3 py-2.5 text-right text-admin-text-secondary">Round Off</td>
+                <td className="px-3 py-2.5 text-right font-mono text-admin-text-secondary tabular-nums">
+                  {formatSignedCurrency(Number(invoice.round_off || 0))}
+                </td>
               </tr>
               <tr>
                 <td colSpan={6} className="px-3 py-2.5 text-right font-bold text-admin-text-primary">TOTAL</td>
@@ -260,9 +272,21 @@ export default function SaleDetailPage({ params }: { params: Promise<{ id: strin
               <span className="text-admin-text-secondary">Subtotal (Pre-Tax)</span>
               <span className="font-medium text-admin-text-primary tabular-nums">{formatCurrency(invoice.subtotal)}</span>
             </div>
+            {Number(invoice.discount || 0) > 0 && (
+              <div className="flex justify-between">
+                <span className="text-admin-text-secondary">Discount (Pre-Tax)</span>
+                <span className="font-medium text-admin-danger tabular-nums">- {formatCurrency(invoice.discount)}</span>
+              </div>
+            )}
             <div className="flex justify-between">
               <span className="text-admin-text-secondary">Total Tax</span>
               <span className="font-medium text-admin-text-primary tabular-nums">{formatCurrency(invoice.total_tax)}</span>
+            </div>
+            <div className="flex justify-between">
+              <span className="text-admin-text-secondary">Round Off</span>
+              <span className="font-mono text-admin-text-secondary tabular-nums">
+                {formatSignedCurrency(Number(invoice.round_off || 0))}
+              </span>
             </div>
             <div className="flex justify-between pt-1.5 border-t border-admin-border font-bold">
               <span className="text-admin-text-primary">TOTAL</span>

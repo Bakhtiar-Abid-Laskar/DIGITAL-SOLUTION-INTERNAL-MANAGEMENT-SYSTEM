@@ -10,7 +10,7 @@ import { Select } from "@/components/common/Select";
 import { Button } from "@/components/common/Button";
 import { Textarea } from "@/components/common/Textarea";
 import { useToast } from "@/components/common/ToastProvider";
-import { formatCurrency, formatInvoiceCode, Customer, reverseCalcBillFromGrandTotal, roundMoney, LineItem, parseNumericDraft, resolveTaxPercent } from "@repairshop/shared";
+import { formatCurrency, formatInvoiceCode, formatSignedCurrency, calculateBillingTotals, DiscountType, Customer, reverseCalcBillFromGrandTotal, roundMoney, LineItem, sanitizeNumericDraft, parseNumericDraft, resolveTaxPercent, normalizeNumericBlur } from "@repairshop/shared";
 import { openInvoicePrint } from '@/lib/invoiceClient';
 import { CustomerTypeahead } from "@/components/customers/CustomerTypeahead";
 import { PrintProgressModal, PrintProgressState } from "@/components/common/PrintProgressModal";
@@ -103,7 +103,8 @@ export default function CreateSalePage() {
     status: "paid" as 'paid' | 'unpaid' | 'partial' | 'draft',
     payment_method: "Cash" as 'Cash' | 'Card' | 'UPI' | 'Bank Transfer' | 'Other',
     tax_regime: "intra_state" as 'intra_state' | 'inter_state',
-    discount: "0",
+    discount_type: "flat" as DiscountType,
+    discount: "",
     notes: "",
     amount_paid: "" // Leave empty for auto-fill based on grand_total
   });
@@ -261,54 +262,69 @@ export default function CreateSalePage() {
           return;
         }
 
+        const parsedDisc = Math.max(0, parseNumericDraft(form.discount, 0));
         const { data, error } = await supabase.rpc('preview_invoice', {
           p_items: payloadItems,
           p_tax_regime: form.tax_regime,
-          p_discount: 0
+          p_discount: form.discount_type === 'flat' ? parsedDisc : 0,
+          p_discount_type: form.discount_type,
+          p_discount_value: parsedDisc,
         });
 
         if (error) {
           console.warn("Preview RPC notice:", error.message || error);
-          let subtotal = 0;
-          let totalTax = 0;
-          const calculatedItems = payloadItems.map(item => {
+          const preLines = payloadItems.map(item => {
             const qty = Math.max(1, Number(item.quantity) || 1);
             const rate = Number(item.selling_rate) || (item.selling_amount ? item.selling_amount / qty : 0);
             const taxPct = Number(item.tax_percent) ?? 18;
-            const calc = computeSaleLineTotals({
+            const grossLine = computeSaleLineTotals({
               quantity: qty,
               rate_input: String(rate),
               tax_percent: taxPct,
               tax_mode: item.tax_mode === 'inclusive' ? 'inclusive' : 'exclusive',
             });
-            subtotal += calc.subtotal;
-            totalTax += calc.taxAmount;
             return {
               item_name: item.item_name || 'Item',
               quantity: qty,
-              selling_rate: rate,
-              taxable_amount: calc.subtotal,
-              hsn_code: item.hsn_code || undefined,
+              selling_rate: qty > 0 ? roundMoney(grossLine.subtotal / qty) : 0,
               tax_percent: taxPct,
-              cgst_rate: form.tax_regime === 'intra_state' ? taxPct / 2 : 0,
-              cgst_amount: form.tax_regime === 'intra_state' ? calc.taxAmount / 2 : 0,
-              sgst_rate: form.tax_regime === 'intra_state' ? taxPct / 2 : 0,
-              sgst_amount: form.tax_regime === 'intra_state' ? calc.taxAmount / 2 : 0,
-              igst_rate: form.tax_regime === 'inter_state' ? taxPct : 0,
-              igst_amount: form.tax_regime === 'inter_state' ? calc.taxAmount : 0,
-              line_total: calc.lineTotal
+              hsn_code: item.hsn_code || undefined,
             };
           });
-          const grandTotal = Math.max(0, subtotal + totalTax);
+          const fallbackTotals = calculateBillingTotals({
+            items: preLines.map(l => ({ quantity: l.quantity, unit_price: l.selling_rate, tax_percent: l.tax_percent })),
+            discount: parsedDisc,
+            discountType: form.discount_type,
+            taxRegime: form.tax_regime,
+          });
+          const calculatedItems = preLines.map(item => {
+            const taxable = roundMoney(item.quantity * item.selling_rate);
+            const taxAmt = roundMoney(taxable * (item.tax_percent / 100));
+            return {
+              item_name: item.item_name,
+              quantity: item.quantity,
+              selling_rate: item.selling_rate,
+              taxable_amount: taxable,
+              hsn_code: item.hsn_code,
+              tax_percent: item.tax_percent,
+              cgst_rate: form.tax_regime === 'intra_state' ? item.tax_percent / 2 : 0,
+              cgst_amount: form.tax_regime === 'intra_state' ? roundMoney(taxAmt / 2) : 0,
+              sgst_rate: form.tax_regime === 'intra_state' ? item.tax_percent / 2 : 0,
+              sgst_amount: form.tax_regime === 'intra_state' ? roundMoney(taxAmt / 2) : 0,
+              igst_rate: form.tax_regime === 'inter_state' ? item.tax_percent : 0,
+              igst_amount: form.tax_regime === 'inter_state' ? taxAmt : 0,
+              line_total: roundMoney(taxable + taxAmt)
+            };
+          });
           setPreview({
-            subtotal,
-            total_cgst: form.tax_regime === 'intra_state' ? totalTax / 2 : 0,
-            total_sgst: form.tax_regime === 'intra_state' ? totalTax / 2 : 0,
-            total_igst: form.tax_regime === 'inter_state' ? totalTax : 0,
-            total_tax: totalTax,
-            discount: 0,
-            round_off: 0,
-            grand_total: grandTotal,
+            subtotal: fallbackTotals.subtotal,
+            total_cgst: fallbackTotals.cgst,
+            total_sgst: fallbackTotals.sgst,
+            total_igst: fallbackTotals.igst,
+            total_tax: fallbackTotals.taxAmount,
+            discount: fallbackTotals.discount,
+            round_off: fallbackTotals.roundOff,
+            grand_total: fallbackTotals.grandTotal,
             items: calculatedItems
           });
           return;
@@ -325,7 +341,7 @@ export default function CreateSalePage() {
 
     const timeout = setTimeout(runPreview, 300);
     return () => clearTimeout(timeout);
-  }, [items, form.tax_regime]);
+  }, [items, form.tax_regime, form.discount, form.discount_type]);
 
   const validate = () => {
     const newErrors: Record<string, string> = {};
@@ -426,6 +442,7 @@ export default function CreateSalePage() {
         throw new Error('Customer could not be resolved. Please enter valid customer details.');
       }
 
+      const parsedDisc = Math.max(0, parseNumericDraft(form.discount, 0));
       const { data, error } = await supabase.rpc('create_invoice', {
         p_customer_name: form.customer_name,
         p_customer_id: customerId,
@@ -435,7 +452,9 @@ export default function CreateSalePage() {
         p_customer_address: form.customer_address || null,
         p_tax_regime: form.tax_regime,
         p_items: payloadItems,
-        p_discount: 0,
+        p_discount: form.discount_type === 'flat' ? parsedDisc : 0,
+        p_discount_type: form.discount_type,
+        p_discount_value: parsedDisc,
         p_payment_method: form.payment_method,
         p_status: form.status,
         p_notes: form.notes || null,
@@ -689,6 +708,44 @@ export default function CreateSalePage() {
                     {formatCurrency(preview?.subtotal || 0)}
                   </span>
                 </div>
+
+                {/* Pre-GST Discount (Flat Rs or %) */}
+                <div className="py-2 px-2.5 rounded-lg bg-admin-bg-subtle border border-admin-border-subtle space-y-2">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-xs font-semibold text-admin-text-secondary">Discount (Pre-GST)</span>
+                    <div className="inline-flex rounded-md border border-admin-border overflow-hidden bg-admin-bg-surface">
+                      <button
+                        type="button"
+                        onClick={() => setForm({ ...form, discount_type: 'flat' })}
+                        className={`px-2 py-0.5 text-xs font-semibold cursor-pointer ${form.discount_type === 'flat' ? 'bg-admin-accent text-admin-text-inverse' : 'text-admin-text-secondary hover:bg-admin-bg-subtle'}`}
+                      >
+                        ₹
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setForm({ ...form, discount_type: 'percent' })}
+                        className={`px-2 py-0.5 text-xs font-semibold cursor-pointer ${form.discount_type === 'percent' ? 'bg-admin-accent text-admin-text-inverse' : 'text-admin-text-secondary hover:bg-admin-bg-subtle'}`}
+                      >
+                        %
+                      </button>
+                    </div>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <Input
+                      type="text"
+                      inputMode="decimal"
+                      aria-label="Pre-GST Discount"
+                      placeholder={form.discount_type === 'percent' ? '0 %' : '0.00'}
+                      value={form.discount}
+                      onChange={(e) => setForm({ ...form, discount: sanitizeNumericDraft(e.target.value, true) })}
+                      onBlur={() => setForm({ ...form, discount: normalizeNumericBlur(form.discount, { min: 0, max: form.discount_type === 'percent' ? 100 : undefined, keepEmptyOnBlur: true }).text })}
+                      className="h-8 text-xs text-right tabular-nums"
+                    />
+                    <span className="text-xs font-medium text-admin-danger shrink-0 tabular-nums">
+                      - {formatCurrency(preview?.discount || 0)}
+                    </span>
+                  </div>
+                </div>
                 
                 {form.tax_regime === 'intra_state' ? (
                   <>
@@ -723,10 +780,8 @@ export default function CreateSalePage() {
 
                 <div className="flex justify-between text-sm">
                   <span className="text-admin-text-secondary">Round Off:</span>
-                  <span className="font-mono text-admin-text-secondary">
-                    {preview?.round_off !== undefined && Number(preview.round_off) !== 0
-                      ? `${Number(preview.round_off) > 0 ? '+' : ''}₹${Number(preview.round_off).toFixed(2)}`
-                      : '+₹0.00'}
+                  <span className="font-mono text-admin-text-secondary tabular-nums">
+                    {formatSignedCurrency(Number(preview?.round_off || 0))}
                   </span>
                 </div>
                 

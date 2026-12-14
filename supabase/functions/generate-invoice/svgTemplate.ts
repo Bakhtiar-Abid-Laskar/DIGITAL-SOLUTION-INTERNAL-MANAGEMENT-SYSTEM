@@ -446,12 +446,28 @@ function buildSvgPage(
   const clientGstin   = x(customerGstin || '—');
   const deviceSerialNo = deviceSerialNumber ? x(trunc(deviceSerialNumber, 36)) : '';
 
-  const subtotalTxt  = x(formatINR(totals.subtotal));
-  const discountTxt  = x(totals.discount > 0 ? `- ${formatINR(totals.discount)}` : '—');
-  const taxTxt       = x(formatINR(totals.tax));
-  const roundOffVal  = Number(totals.roundOff || 0);
-  const roundOffTxt  = x(roundOffVal !== 0 ? `${roundOffVal > 0 ? '+' : '-'}${formatINR(Math.abs(roundOffVal))}` : `${RUPEE}0.00`);
-  const totalTxt     = x(formatINR(totals.total));
+  const subtotalVal  = Math.round((Number(totals.subtotal) || 0) * 100) / 100;
+  const discountVal  = Math.round((Number(totals.discount) || 0) * 100) / 100;
+  const taxVal       = Math.round((Number(totals.tax) || 0) * 100) / 100;
+  const exactTotal   = Math.round(Math.max(0, subtotalVal - discountVal + taxVal) * 100) / 100;
+  const computedTotal = totals.total !== undefined && totals.total !== null
+    ? Math.round(Number(totals.total) * 100) / 100
+    : Math.round(exactTotal);
+  const roundOffVal  = totals.roundOff !== undefined && totals.roundOff !== null
+    ? Math.round(Number(totals.roundOff) * 100) / 100
+    : Math.round((computedTotal - exactTotal) * 100) / 100;
+
+  const subtotalTxt  = x(formatINR(subtotalVal));
+  const discountTxt  = x(discountVal > 0 ? `- ${formatINR(discountVal)}` : '—');
+  const taxTxt       = x(formatINR(taxVal));
+  const roundOffTxt  = x(
+    roundOffVal > 0
+      ? `+${formatINR(roundOffVal)}`
+      : roundOffVal < 0
+        ? `-${formatINR(Math.abs(roundOffVal))}`
+        : `${RUPEE}0.00`
+  );
+  const totalTxt     = x(formatINR(computedTotal));
 
   const bankName  = x(BANK.name);
   const accountNo = x(BANK.accountNo);
@@ -506,7 +522,7 @@ function buildSvgPage(
   <text id="total" x="730" y="${baseTotalsY+102}" font-family="Inter, Roboto, 'Noto Sans', 'Segoe UI', Arial, sans-serif" font-size="15" font-weight="800" fill="#ffffff" text-anchor="end">${totalTxt}</text>
 
   <text id="amount-in-words" x="397" y="${baseTotalsY+128}" font-family="Inter, Roboto, 'Noto Sans', 'Segoe UI', Arial, sans-serif" font-size="9" font-weight="600" fill="#3a3f4c" text-anchor="middle">
-    <tspan fill="#64748B" font-weight="400">Amount in Words: </tspan>${x(amountToWordsIndian(totals.total))}
+    <tspan fill="#64748B" font-weight="400">Amount in Words: </tspan>${x(amountToWordsIndian(computedTotal))}
   </text>
 
   <!-- ===================== CLOSING NOTES ===================== -->

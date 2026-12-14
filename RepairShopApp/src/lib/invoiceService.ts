@@ -122,7 +122,7 @@ export type InlineInvoiceData = {
   customerEmail: string;
   customerGstin?: string;
   items: InlineLineItem[];
-  totals: { subtotal: number; discount: number; tax: number; total: number };
+  totals: { subtotal: number; discount: number; tax: number; roundOff?: number; total: number };
 };
 
 export type PdfProgressStage = 'init' | 'generating' | 'rendering' | 'complete';

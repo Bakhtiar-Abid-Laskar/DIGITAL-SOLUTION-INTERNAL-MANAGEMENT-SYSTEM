@@ -36,7 +36,7 @@ export type InlineInvoiceData = {
   customerGstin?: string;
   deviceSerialNumber?: string;
   items: InlineLineItem[];
-  totals: { subtotal: number; discount: number; tax: number; total: number };
+  totals: { subtotal: number; discount: number; tax: number; roundOff?: number; total: number };
 };
 
 export type AdminInvoiceRequest =

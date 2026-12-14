@@ -275,6 +275,8 @@ export interface Invoice {
   total_igst: number;
   total_tax: number;
   discount: number;
+  discount_type?: 'flat' | 'percent';
+  discount_value?: number;
   round_off: number;
   grand_total: number;
   amount_paid?: number;

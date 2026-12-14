@@ -143,11 +143,16 @@ async function fetchJobReceiptData(
   }
 
   const partsTotal = (job.job_materials || []).reduce((s: number, m: any) => s + (Number(m.quantity) || 1) * (Number(m.unit_cost) || 0), 0);
-  const subtotal = partsTotal + serviceCharge;
+  const subtotal = Math.round((partsTotal + serviceCharge) * 100) / 100;
   const taxPct = Number(billing.tax_percent) || 0;
-  const tax = subtotal * taxPct / 100;
-  const discount = Number(billing.discount) || 0;
-  const total = Number(billing.grand_total) || (subtotal + tax - discount);
+  const discount = Math.min(subtotal, Math.max(0, Math.round((Number(billing.discount) || 0) * 100) / 100));
+  const netTaxable = Math.max(0, subtotal - discount);
+  const tax = Math.round(netTaxable * (taxPct / 100) * 100) / 100;
+  const exactTotal = Math.round(Math.max(0, netTaxable + tax) * 100) / 100;
+  const roundedTotal = billing.grand_total ? Number(billing.grand_total) : Math.round(exactTotal);
+  const roundOff = billing.round_off !== undefined && billing.round_off !== null
+    ? Number(billing.round_off)
+    : Math.round((roundedTotal - exactTotal) * 100) / 100;
 
   return {
     invoiceNo: job.job_code || jobId.slice(0, 8).toUpperCase(),
@@ -161,7 +166,7 @@ async function fetchJobReceiptData(
       sn: 1, description: serviceTitle || 'Service / Repair', qty: 1,
       rate: subtotal, amount: subtotal,
     }],
-    totals: { subtotal, discount, tax, total },
+    totals: { subtotal, discount, tax, roundOff, total: roundedTotal },
   };
 }
 
@@ -190,10 +195,15 @@ async function fetchSaleData(
     };
   });
 
-  const subtotal = Number(sale.subtotal) || items.reduce((s, i) => s + i.amount, 0);
-  const tax = subtotal * (Number(sale.tax_percent) || 0) / 100;
-  const discount = Number(sale.discount) || 0;
-  const total = Number(sale.grand_total) || (subtotal + tax - discount);
+  const subtotal = Math.round((Number(sale.subtotal) || items.reduce((s, i) => s + i.amount, 0)) * 100) / 100;
+  const discount = Math.min(subtotal, Math.max(0, Math.round((Number(sale.discount) || 0) * 100) / 100));
+  const netTaxable = Math.max(0, subtotal - discount);
+  const tax = Math.round(netTaxable * ((Number(sale.tax_percent) || 0) / 100) * 100) / 100;
+  const exactTotal = Math.round(Math.max(0, netTaxable + tax) * 100) / 100;
+  const total = Number(sale.grand_total) || Math.round(exactTotal);
+  const roundOff = sale.round_off !== undefined && sale.round_off !== null
+    ? Number(sale.round_off)
+    : Math.round((total - exactTotal) * 100) / 100;
 
   return {
     invoiceNo: sale.invoice_number || sale.sale_code || '—',
@@ -204,7 +214,7 @@ async function fetchSaleData(
     customerEmail: sale.customer_email || sale.customer?.email || '',
     customerGstin: sale.customer_gstin || sale.customer?.gstin || undefined,
     items,
-    totals: { subtotal, discount, tax, total },
+    totals: { subtotal, discount, tax, roundOff, total },
   };
 }
 

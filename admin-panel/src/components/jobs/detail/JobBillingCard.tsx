@@ -4,7 +4,7 @@ import { Card } from "@/components/common/Card";
 import { Button } from "@/components/common/Button";
 import { Input } from "@/components/common/Input";
 import { Save, Printer, Wrench, Package, Hash, Tag, MessageCircle, AlertCircle, Plus, Trash2 } from "lucide-react";
-import { formatCurrency, formatInvoiceCode, buildWhatsAppLink, buildWhatsAppMessage, WhatsAppEventType, calculateBillingTotals, forwardCalcLine, reverseCalcLineFromTotal, recalcBill, reverseCalcBillFromGrandTotal, LineItem, sanitizeNumericDraft, parseNumericDraft, resolveTaxPercent, normalizeNumericBlur, createExtraServiceLine, isServiceChargeInvoiceItem, POSTGREST_EXCLUDED_INVOICE_STATUS_LIST, deriveInvoiceStatus } from '@repairshop/shared';
+import { formatCurrency, formatInvoiceCode, formatSignedCurrency, buildWhatsAppLink, buildWhatsAppMessage, WhatsAppEventType, calculateBillingTotals, forwardCalcLine, reverseCalcLineFromTotal, recalcBill, reverseCalcBillFromGrandTotal, LineItem, DiscountType, sanitizeNumericDraft, parseNumericDraft, resolveTaxPercent, normalizeNumericBlur, createExtraServiceLine, isServiceChargeInvoiceItem, POSTGREST_EXCLUDED_INVOICE_STATUS_LIST, deriveInvoiceStatus } from '@repairshop/shared';
 import { supabase } from "@/lib/supabase";
 import { useToast } from "@/components/common/ToastProvider";
 import { PaymentRecordingBox } from "@/components/billing/PaymentRecordingBox";
@@ -60,9 +60,20 @@ export function JobBillingCard({
 
   // Line items state
   const [lines, setLines] = useState<AdminItemizedLine[]>([]);
+  const [discountType, setDiscountType] = useState<DiscountType>('flat');
+  const [discountInput, setDiscountInput] = useState<string>('');
 
-  // Initialize or synchronize line items
+  // Initialize or synchronize discount & line items
   useEffect(() => {
+    if (billing) {
+      const nextType: DiscountType = billing.discount_type === 'percent' ? 'percent' : 'flat';
+      const nextVal = Number(billing.discount_value ?? billing.discount ?? 0);
+      setDiscountType(nextType);
+      setDiscountInput(nextVal > 0 ? String(nextVal) : '');
+    } else {
+      setDiscountType('flat');
+      setDiscountInput('');
+    }
     if (billing?.invoice_items && billing.invoice_items.length > 0) {
       const loaded: AdminItemizedLine[] = billing.invoice_items.map((it: any) => {
         const qtyVal = Number(it.quantity) || 1;
@@ -215,8 +226,13 @@ export function JobBillingCard({
     }
   };
 
-  const billingTotals = useMemo(() => calculateBillingTotals({ items: lines }), [lines]);
+  const discountValueParsed = Math.max(0, parseNumericDraft(discountInput, 0));
+  const billingTotals = useMemo(
+    () => calculateBillingTotals({ items: lines, discount: discountValueParsed, discountType }),
+    [lines, discountValueParsed, discountType]
+  );
   const subtotal = billingTotals.subtotal;
+  const discountAmount = billingTotals.discount;
   const totalTax = billingTotals.taxAmount;
   const grandTotalPreview = billingTotals.grandTotal;
 
@@ -262,7 +278,9 @@ export function JobBillingCard({
         const { data: revData, error: revError } = await supabase.rpc('create_revised_invoice', {
           p_original_invoice_id: billing.id,
           p_items: itemsToBill,
-          p_discount: 0,
+          p_discount: discountAmount,
+          p_discount_type: discountType,
+          p_discount_value: discountValueParsed,
           p_payment_method: 'Cash',
           p_notes: `Revision for job ${jobCode}`,
         });
@@ -293,7 +311,9 @@ export function JobBillingCard({
           p_customer_email: job?.customer_email || null,
           p_customer_gstin: job?.customer_gstin || null,
           p_items: itemsToBill,
-          p_discount: 0,
+          p_discount: discountAmount,
+          p_discount_type: discountType,
+          p_discount_value: discountValueParsed,
           p_payment_method: 'Cash',
           p_status: billingForm.is_paid ? 'paid' : 'unpaid',
           p_job_id: jobId,
@@ -333,7 +353,9 @@ export function JobBillingCard({
           p_customer_email: job?.customer_email || null,
           p_customer_gstin: job?.customer_gstin || null,
           p_items: itemsToBill,
-          p_discount: 0,
+          p_discount: discountAmount,
+          p_discount_type: discountType,
+          p_discount_value: discountValueParsed,
           p_payment_method: billing?.payment_method || 'Cash',
           p_status: deriveInvoiceStatus({
             status: billingForm.is_paid ? 'paid' : (billing?.status === 'draft' ? 'unpaid' : billing?.status || 'unpaid'),
@@ -436,8 +458,9 @@ export function JobBillingCard({
         items: inlineItems,
         totals: {
           subtotal: subtotal,
-          discount: 0,
+          discount: discountAmount,
           tax: totalTax,
+          roundOff: billing?.round_off !== undefined && billing?.round_off !== null ? Number(billing.round_off) : billingTotals.roundOff,
           total: grandTotalPreview,
         },
       };
@@ -785,16 +808,57 @@ export function JobBillingCard({
               <span className="text-admin-text-secondary">Subtotal</span>
               <span className="font-medium text-admin-text-primary">{formatCurrency(subtotal)}</span>
             </div>
+
+            {/* Pre-GST Discount Control */}
+            <div className="p-2.5 rounded-lg bg-admin-bg-subtle border border-admin-border-subtle space-y-1.5">
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-xs font-semibold text-admin-text-secondary">Discount (Pre-GST)</span>
+                <div className="inline-flex rounded-md border border-admin-border overflow-hidden bg-admin-bg-surface">
+                  <button
+                    type="button"
+                    onClick={() => setDiscountType('flat')}
+                    className={`px-2 py-0.5 text-xs font-semibold cursor-pointer ${discountType === 'flat' ? 'bg-admin-accent text-admin-text-inverse' : 'text-admin-text-secondary hover:bg-admin-bg-subtle'}`}
+                  >
+                    ₹
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setDiscountType('percent')}
+                    className={`px-2 py-0.5 text-xs font-semibold cursor-pointer ${discountType === 'percent' ? 'bg-admin-accent text-admin-text-inverse' : 'text-admin-text-secondary hover:bg-admin-bg-subtle'}`}
+                  >
+                    %
+                  </button>
+                </div>
+              </div>
+              <div className="flex items-center gap-2">
+                <Input
+                  type="text"
+                  inputMode="decimal"
+                  aria-label="Job Discount"
+                  placeholder={discountType === 'percent' ? '0 %' : '0.00'}
+                  value={discountInput}
+                  onChange={e => setDiscountInput(sanitizeNumericDraft(e.target.value, true))}
+                  onBlur={() => setDiscountInput(normalizeNumericBlur(discountInput, { min: 0, max: discountType === 'percent' ? 100 : undefined, keepEmptyOnBlur: true }).text)}
+                  className="h-8 text-xs text-right tabular-nums"
+                />
+                <span className="text-xs font-medium text-admin-danger shrink-0 tabular-nums">
+                  - {formatCurrency(discountAmount)}
+                </span>
+              </div>
+            </div>
+
             <div className="flex justify-between items-center text-sm">
               <span className="text-admin-text-secondary">Total Tax</span>
               <span className="font-medium text-admin-text-primary">{formatCurrency(totalTax)}</span>
             </div>
             <div className="flex justify-between items-center text-sm">
               <span className="text-admin-text-secondary">Round Off</span>
-              <span className="font-mono text-admin-text-secondary">
-                {(billing?.round_off !== undefined && billing?.round_off !== null ? Number(billing.round_off) : billingTotals.roundOff) !== 0
-                  ? `${(billing?.round_off !== undefined && billing?.round_off !== null ? Number(billing.round_off) : billingTotals.roundOff) > 0 ? '+' : ''}₹${(billing?.round_off !== undefined && billing?.round_off !== null ? Number(billing.round_off) : billingTotals.roundOff).toFixed(2)}`
-                  : '+₹0.00'}
+              <span className="font-mono text-admin-text-secondary tabular-nums">
+                {formatSignedCurrency(
+                  billing?.round_off !== undefined && billing?.round_off !== null
+                    ? Number(billing.round_off)
+                    : billingTotals.roundOff
+                )}
               </span>
             </div>
             <div className="pt-2.5 border-t border-admin-border flex justify-between items-center gap-2">

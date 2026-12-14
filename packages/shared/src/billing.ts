@@ -25,45 +25,92 @@ export function calculateTaxAmount(partsTotal: number, labourCharge: number, tax
   return (p + l) * (t / 100);
 }
 
+export type DiscountType = 'flat' | 'percent';
+
+/**
+ * Resolves pre-GST discount in rupees from a discount value and mode ('flat' | 'percent').
+ */
+export function computePreGstDiscountAmount(
+  subtotal: number,
+  discountValue: number,
+  discountType: DiscountType = 'flat'
+): number {
+  const sub = Math.max(0, roundMoney(Number(subtotal) || 0));
+  const raw = Math.max(0, Number(discountValue) || 0);
+  if (sub <= 0 || raw <= 0) return 0;
+  if (discountType === 'percent') {
+    const pct = Math.min(100, raw);
+    return roundMoney(sub * (pct / 100));
+  }
+  return roundMoney(raw);
+}
+
+/**
+ * Proportionally distributes a pre-GST rupee discount across line taxable amounts
+ * with penny reconciliation on the last eligible positive line.
+ */
+export function allocatePreGstDiscount(
+  lineGrossTaxables: number[],
+  billDiscount: number
+): number[] {
+  const n = lineGrossTaxables.length;
+  if (n === 0) return [];
+  const subtotal = roundMoney(lineGrossTaxables.reduce((s, v) => s + Math.max(0, roundMoney(v)), 0));
+  const targetDisc = Math.min(subtotal, Math.max(0, roundMoney(Number(billDiscount) || 0)));
+  if (subtotal <= 0 || targetDisc <= 0) return new Array(n).fill(0);
+
+  let lastEligIdx = -1;
+  for (let i = 0; i < n; i++) {
+    if (roundMoney(lineGrossTaxables[i]) > 0) lastEligIdx = i;
+  }
+  if (lastEligIdx === -1) return new Array(n).fill(0);
+
+  const allocs = new Array(n).fill(0);
+  let allocSum = 0;
+  for (let i = 0; i < n; i++) {
+    const gross = Math.max(0, roundMoney(lineGrossTaxables[i]));
+    if (gross <= 0) {
+      allocs[i] = 0;
+    } else if (i === lastEligIdx) {
+      const remain = roundMoney(targetDisc - allocSum);
+      allocs[i] = Math.max(0, Math.min(gross, remain));
+    } else {
+      const share = roundMoney(targetDisc * (gross / subtotal));
+      const clamped = Math.max(0, Math.min(gross, share));
+      allocs[i] = clamped;
+      allocSum = roundMoney(allocSum + clamped);
+    }
+  }
+  return allocs;
+}
+
 /**
  * Calculates the final grand total for an invoice/job.
- * Formula: (partsTotal + labourCharge) * (1 + taxPercent / 100) - discount
- * @param partsTotal The total cost of all parts.
- * @param labourCharge The fixed or hourly labour charge applied.
- * @param taxPercent The tax percentage to apply (e.g., 18 for 18%).
- * @param discount The flat discount amount to subtract.
- * @returns The final grand total. Will not return less than 0.
+ * Pre-GST discount is subtracted before applying GST, then rounded to nearest Re 1.
  */
 export function calculateGrandTotal(
   partsTotal: number,
   labourCharge: number,
   taxPercent: number,
-  discount: number
+  discount: number,
+  discountType: DiscountType = 'flat'
 ): number {
   const p = Number(partsTotal) || 0;
   const l = Number(labourCharge) || 0;
   const t = Number(taxPercent) || 0;
-  const d = Number(discount) || 0;
-  const base = p + l;
-  const withTax = base * (1 + t / 100);
-  const exact = roundMoney(Math.max(0, withTax - d));
-  return roundToNearestTen(exact).grandTotal;
+  const base = roundMoney(Math.max(0, p + l));
+  const discAmt = computePreGstDiscountAmount(base, discount, discountType);
+  const netTaxable = roundMoney(Math.max(0, base - discAmt));
+  const exact = roundMoney(netTaxable * (1 + t / 100));
+  return roundToNearestRupee(exact).grandTotal;
 }
 
 
 /**
- * Rounds exact total to the nearest 10 rupees, with half (e.g. 5.00) rounding up.
- * Implemented using integer paise arithmetic to avoid floating-point inaccuracies.
- *
- * Examples:
- * - 1121 -> 1120 (roundOff: -1.00)
- * - 3328 -> 3330 (roundOff: +2.00)
- * - 1125 -> 1130 (roundOff: +5.00)
- * - 1124.99 -> 1120 (roundOff: -4.99)
- * - 1120 -> 1120 (roundOff: 0.00)
- * - 13056.70 -> 13060.00 (roundOff: +3.30)
+ * Rounds exact total to the nearest Re 1 (paise-only rounding), with .50 rounding up.
+ * Example: 22679.60 -> 22680.00 (roundOff: +0.40); 100.25 -> 100.00 (roundOff: -0.25).
  */
-export function roundToNearestTen(exactRupees: number): {
+export function roundToNearestRupee(exactRupees: number): {
   exactTotal: number;
   grandTotal: number;
   roundOff: number;
@@ -72,14 +119,24 @@ export function roundToNearestTen(exactRupees: number): {
   if (exactPaise <= 0) {
     return { exactTotal: 0, grandTotal: 0, roundOff: 0 };
   }
-  const roundedPaise = Math.floor((exactPaise + 500) / 1000) * 1000;
+  const roundedPaise = Math.floor((exactPaise + 50) / 100) * 100;
   const roundOffPaise = roundedPaise - exactPaise;
 
   return {
-    exactTotal: Math.round(exactPaise) / 100,
-    grandTotal: Math.round(roundedPaise) / 100,
-    roundOff: Math.round(roundOffPaise) / 100,
+    exactTotal: roundMoney(exactPaise / 100),
+    grandTotal: roundedPaise / 100,
+    roundOff: roundMoney(roundOffPaise / 100),
   };
+}
+
+/**
+ * Formats signed INR amounts with leading +/- before the Rupee symbol (e.g. "+₹0.40", "-₹0.25", "₹0.00").
+ */
+export function formatSignedCurrency(amount: number): string {
+  const val = roundMoney(Number(amount) || 0);
+  if (val > 0) return `+₹${val.toFixed(2)}`;
+  if (val < 0) return `-₹${Math.abs(val).toFixed(2)}`;
+  return '₹0.00';
 }
 
 export function roundMoney(value: number): number {
@@ -252,14 +309,15 @@ export function calculateItemizedTaxAmount(items: ItemizedBillLine[]): number {
 }
 
 /**
- * Calculates itemized grand total: Subtotal + sum of per-line taxes minus optional discount.
+ * Calculates itemized grand total: Pre-GST proportional discount + per-line GST,
+ * then rounded to the nearest Re 1.
  */
-export function calculateItemizedGrandTotal(items: ItemizedBillLine[], discount = 0): number {
-  const subtotal = calculateItemizedSubtotal(items);
-  const tax = calculateItemizedTaxAmount(items);
-  const d = roundMoney(Number(discount) || 0);
-  const exact = roundMoney(Math.max(0, subtotal + tax - d));
-  return roundToNearestTen(exact).grandTotal;
+export function calculateItemizedGrandTotal(
+  items: ItemizedBillLine[],
+  discount = 0,
+  discountType: DiscountType = 'flat'
+): number {
+  return calculateBillingTotals({ items, discount, discountType }).grandTotal;
 }
 
 export interface BillingTotalsParams {
@@ -267,13 +325,20 @@ export interface BillingTotalsParams {
   labourCharge?: number;
   taxPercent?: number;
   discount?: number;
+  discountType?: DiscountType;
   items?: ItemizedBillLine[];
+  taxRegime?: BillingTaxRegime;
 }
 
 export interface BillingTotalsResult {
   subtotal: number;
   taxAmount: number;
+  cgst: number;
+  sgst: number;
+  igst: number;
   discount: number;
+  discountType: DiscountType;
+  discountValue: number;
   exactTotal: number;
   roundOff: number;
   grandTotal: number;
@@ -281,28 +346,86 @@ export interface BillingTotalsResult {
 
 /**
  * Single source of truth for unified billing calculations across web admin and mobile app.
+ * Pre-GST discount (flat or percent) is allocated proportionally across taxable lines
+ * before computing GST, and paise-only rounding is applied to the nearest Re 1.
  */
 export function calculateBillingTotals(params: BillingTotalsParams): BillingTotalsResult {
-  const discount = roundMoney(Number(params.discount) || 0);
-
-  let subtotal = 0;
-  let taxAmount = 0;
+  const discountType: DiscountType = params.discountType === 'percent' ? 'percent' : 'flat';
+  const discountValue = Math.max(0, roundMoney(Number(params.discount) || 0));
+  const taxRegime = params.taxRegime || 'intra_state';
+  const isIntra = taxRegime === 'intra' || taxRegime === 'intra_state';
 
   if (params.items && params.items.length > 0) {
-    subtotal = calculateItemizedSubtotal(params.items);
-    taxAmount = calculateItemizedTaxAmount(params.items);
-  } else {
-    const parts = Number(params.partsTotal) || 0;
-    const labour = Number(params.labourCharge) || 0;
-    const tax = Number(params.taxPercent) || 0;
-    subtotal = roundMoney(parts + labour);
-    taxAmount = roundMoney(calculateTaxAmount(parts, labour, tax));
+    const grossTaxables = params.items.map((it) =>
+      roundMoney((Number(it.quantity) || 0) * (Number(it.unit_price) || 0))
+    );
+    const subtotal = roundMoney(grossTaxables.reduce((s, v) => s + v, 0));
+    const billDiscount = computePreGstDiscountAmount(subtotal, discountValue, discountType);
+    const lineDiscounts = allocatePreGstDiscount(grossTaxables, billDiscount);
+
+    let cgst = 0;
+    let sgst = 0;
+    let igst = 0;
+
+    params.items.forEach((it, idx) => {
+      const netTaxable = roundMoney(Math.max(0, grossTaxables[idx] - lineDiscounts[idx]));
+      const taxPct = Math.max(0, Number(it.tax_percent) || 0);
+      const lineTax = roundMoney(netTaxable * (taxPct / 100));
+      if (isIntra) {
+        const half = roundMoney(lineTax / 2);
+        cgst = roundMoney(cgst + half);
+        sgst = roundMoney(sgst + roundMoney(lineTax - half));
+      } else {
+        igst = roundMoney(igst + lineTax);
+      }
+    });
+
+    const taxAmount = roundMoney(cgst + sgst + igst);
+    const effectiveDiscount = roundMoney(lineDiscounts.reduce((s, v) => s + v, 0));
+    const exactTotal = roundMoney(Math.max(0, subtotal - effectiveDiscount + taxAmount));
+    const { grandTotal, roundOff } = roundToNearestRupee(exactTotal);
+
+    return {
+      subtotal,
+      taxAmount,
+      cgst,
+      sgst,
+      igst,
+      discount: effectiveDiscount,
+      discountType,
+      discountValue,
+      exactTotal,
+      roundOff,
+      grandTotal,
+    };
   }
 
-  const exactTotal = roundMoney(Math.max(0, subtotal + taxAmount - discount));
-  const { grandTotal, roundOff } = roundToNearestTen(exactTotal);
+  const parts = Number(params.partsTotal) || 0;
+  const labour = Number(params.labourCharge) || 0;
+  const taxPct = Math.max(0, Number(params.taxPercent) || 0);
+  const subtotal = roundMoney(Math.max(0, parts + labour));
+  const billDiscount = Math.min(subtotal, computePreGstDiscountAmount(subtotal, discountValue, discountType));
+  const netTaxable = roundMoney(Math.max(0, subtotal - billDiscount));
+  const taxAmount = roundMoney(netTaxable * (taxPct / 100));
+  const cgst = isIntra ? roundMoney(taxAmount / 2) : 0;
+  const sgst = isIntra ? roundMoney(taxAmount - cgst) : 0;
+  const igst = isIntra ? 0 : taxAmount;
+  const exactTotal = roundMoney(Math.max(0, subtotal - billDiscount + taxAmount));
+  const { grandTotal, roundOff } = roundToNearestRupee(exactTotal);
 
-  return { subtotal, taxAmount, discount, exactTotal, roundOff, grandTotal };
+  return {
+    subtotal,
+    taxAmount,
+    cgst,
+    sgst,
+    igst,
+    discount: billDiscount,
+    discountType,
+    discountValue,
+    exactTotal,
+    roundOff,
+    grandTotal,
+  };
 }
 
 
@@ -324,6 +447,7 @@ export interface CalculatedLine {
 export interface BillRecalcResult {
   items: (LineItem & CalculatedLine)[];
   billSubtotal: number;
+  discount: number;
   cgst: number;
   sgst: number;
   igst: number;
@@ -384,37 +508,56 @@ export function reverseCalcLineFromTotal(
 }
 
 /**
- * Re-runs bill-level rollups from line items and tax regime.
+ * Re-runs bill-level rollups from line items, tax regime, and optional pre-GST discount.
  */
 export function recalcBill(
   items: LineItem[],
-  taxRegime: BillingTaxRegime = 'intra_state'
+  taxRegime: BillingTaxRegime = 'intra_state',
+  discountOpts?: { discount?: number; discountType?: DiscountType }
 ): BillRecalcResult {
-  const computedItems = items.map((it) => {
-    const calc = forwardCalcLine(it);
+  const grossTaxables = items.map((it) =>
+    roundMoney((Math.max(0, Number(it.qty) || 0)) * (Math.max(0, Number(it.rate) || 0)))
+  );
+  const billSubtotal = roundMoney(grossTaxables.reduce((acc, v) => acc + v, 0));
+  const discountType: DiscountType = discountOpts?.discountType === 'percent' ? 'percent' : 'flat';
+  const rawDisc = Math.max(0, roundMoney(Number(discountOpts?.discount) || 0));
+  const targetDisc = computePreGstDiscountAmount(billSubtotal, rawDisc, discountType);
+  const lineDiscounts = allocatePreGstDiscount(grossTaxables, targetDisc);
+  const isIntra = taxRegime === 'intra' || taxRegime === 'intra_state';
+
+  let cgst = 0;
+  let sgst = 0;
+  let igst = 0;
+
+  const computedItems = items.map((it, idx) => {
+    const subtotal = grossTaxables[idx];
+    const netTaxable = roundMoney(Math.max(0, subtotal - lineDiscounts[idx]));
+    const taxPct = Math.max(0, Number(it.taxPct) || 0);
+    const taxAmount = roundMoney(netTaxable * (taxPct / 100));
+    if (isIntra) {
+      const half = roundMoney(taxAmount / 2);
+      cgst = roundMoney(cgst + half);
+      sgst = roundMoney(sgst + roundMoney(taxAmount - half));
+    } else {
+      igst = roundMoney(igst + taxAmount);
+    }
     return {
       ...it,
-      ...calc,
+      subtotal,
+      taxAmount,
+      lineTotal: roundMoney(netTaxable + taxAmount),
     };
   });
 
-  const billSubtotal = roundMoney(
-    computedItems.reduce((acc, it) => acc + it.subtotal, 0)
-  );
-  const billTax = roundMoney(
-    computedItems.reduce((acc, it) => acc + it.taxAmount, 0)
-  );
-  const exactTotal = roundMoney(billSubtotal + billTax);
-  const { grandTotal, roundOff } = roundToNearestTen(exactTotal);
-
-  const isIntra = taxRegime === 'intra' || taxRegime === 'intra_state';
-  const cgst = isIntra ? roundMoney(billTax / 2) : 0;
-  const sgst = isIntra ? roundMoney(billTax - cgst) : 0;
-  const igst = isIntra ? 0 : billTax;
+  const billDiscount = roundMoney(lineDiscounts.reduce((acc, v) => acc + v, 0));
+  const billTax = roundMoney(cgst + sgst + igst);
+  const exactTotal = roundMoney(Math.max(0, billSubtotal - billDiscount + billTax));
+  const { grandTotal, roundOff } = roundToNearestRupee(exactTotal);
 
   return {
     items: computedItems,
     billSubtotal,
+    discount: billDiscount,
     cgst,
     sgst,
     igst,
@@ -441,6 +584,7 @@ export function reverseCalcBillFromGrandTotal(
     return {
       items: [],
       billSubtotal: 0,
+      discount: 0,
       cgst: 0,
       sgst: 0,
       igst: 0,
@@ -466,6 +610,7 @@ export function reverseCalcBillFromGrandTotal(
     return {
       items: [single],
       billSubtotal,
+      discount: 0,
       cgst,
       sgst,
       igst,
@@ -533,6 +678,7 @@ export function reverseCalcBillFromGrandTotal(
   return {
     items: scaledItems,
     billSubtotal,
+    discount: 0,
     cgst,
     sgst,
     igst,

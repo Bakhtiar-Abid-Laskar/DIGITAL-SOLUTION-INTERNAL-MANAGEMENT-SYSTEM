@@ -9,6 +9,10 @@ import {
   calculateItemizedTaxAmount,
   calculateItemizedGrandTotal,
   calculateBillingTotals,
+  roundToNearestRupee,
+  formatSignedCurrency,
+  computePreGstDiscountAmount,
+  allocatePreGstDiscount,
   roundMoney,
   forwardCalcLine,
   reverseCalcLineFromTotal,
@@ -28,12 +32,14 @@ import {
 
 
 describe('Billing Calculation Engine (@repairshop/shared/billing.ts)', () => {
-  describe('calculateGrandTotal', () => {
-    it('calculates the grand total correctly according to the standard project formula', () => {
-      // Formula: (parts + labour) * (1 + tax / 100) - discount
-      // parts = 500, labour = 300, tax = 18%, discount = 50 -> (800 * 1.18) - 50 = 944 - 50 = 894
+  describe('calculateGrandTotal (Pre-GST Discount & Re 1 Round-Off)', () => {
+    it('applies discount BEFORE GST and rounds to nearest Re 1', () => {
+      // parts = 500, labour = 300 (subtotal = 800), discount = 50 -> net 750 @ 18% = 885
       const result = calculateGrandTotal(500, 300, 18, 50);
-      expect(result).toBe(894);
+      expect(result).toBe(885);
+
+      // percent discount: 10% of 800 = 80 -> net 720 @ 18% = 849.60 -> rounded to 850
+      expect(calculateGrandTotal(500, 300, 18, 10, 'percent')).toBe(850);
     });
 
     it('handles zero tax and zero discount correctly', () => {
@@ -47,26 +53,61 @@ describe('Billing Calculation Engine (@repairshop/shared/billing.ts)', () => {
     });
 
     it('handles zero labour charge (parts-only sale)', () => {
-      // parts = 1000, labour = 0, tax = 18%, discount = 100 -> (1000 * 1.18) - 100 = 1080
+      // parts = 1000, labour = 0, discount = 100 -> net 900 @ 18% = 1062
       const result = calculateGrandTotal(1000, 0, 18, 100);
-      expect(result).toBe(1080);
+      expect(result).toBe(1062);
     });
 
     it('handles zero parts (labour-only repair)', () => {
-      // parts = 0, labour = 400, tax = 18%, discount = 0 -> 400 * 1.18 = 472
+      // parts = 0, labour = 400, tax = 18%, discount = 0 -> 472
       const result = calculateGrandTotal(0, 400, 18, 0);
       expect(result).toBe(472);
     });
 
-    it('rounds money consistently to 2 decimal places', () => {
-      // parts = 33.33, labour = 66.66, tax = 5%, discount = 0 -> 99.99 * 1.05 = 104.9895 -> 104.99
+    it('rounds paise to nearest Re 1 consistently', () => {
+      // parts = 33.33, labour = 66.66, tax = 5%, discount = 0 -> 99.99 * 1.05 = 104.99 -> 105
       const result = calculateGrandTotal(33.33, 66.66, 5, 0);
-      expect(result).toBe(104.99);
+      expect(result).toBe(105);
     });
 
     it('handles string numeric inputs gracefully if passed by form inputs', () => {
       const result = calculateGrandTotal('500' as any, '300' as any, '18' as any, '50' as any);
-      expect(result).toBe(894);
+      expect(result).toBe(885);
+    });
+  });
+
+  describe('roundToNearestRupee & formatSignedCurrency (#9)', () => {
+    it('rounds paise-only to nearest Re 1 and reports signed round-off between -0.50 and +0.50', () => {
+      // Owner spec example: 22,679.60 -> 22,680.00 (+0.40)
+      const r1 = roundToNearestRupee(22679.6);
+      expect(r1.grandTotal).toBe(22680);
+      expect(r1.roundOff).toBe(0.4);
+
+      const r2 = roundToNearestRupee(100.25);
+      expect(r2.grandTotal).toBe(100);
+      expect(r2.roundOff).toBe(-0.25);
+
+      // Half (.50) rounds up (+0.50) matching PostgreSQL round(numeric, 0)
+      const r3 = roundToNearestRupee(100.5);
+      expect(r3.grandTotal).toBe(101);
+      expect(r3.roundOff).toBe(0.5);
+    });
+
+    it('formats signed round-off with leading +/- before Rupee symbol (never ₹-0.25)', () => {
+      expect(formatSignedCurrency(0.4)).toBe('+₹0.40');
+      expect(formatSignedCurrency(-0.25)).toBe('-₹0.25');
+      expect(formatSignedCurrency(0)).toBe('₹0.00');
+    });
+
+    it('allocates pre-GST discount proportionally with penny reconciliation', () => {
+      const allocs = allocatePreGstDiscount([333, 333, 334], 100);
+      expect(allocs).toEqual([33.3, 33.3, 33.4]);
+      expect(allocs.reduce((a, b) => a + b, 0)).toBe(100);
+
+      const oddAllocs = allocatePreGstDiscount([100, 100, 100], 10);
+      expect(oddAllocs.reduce((a, b) => Math.round((a + b) * 100) / 100, 0)).toBe(10);
+      expect(oddAllocs).toEqual([3.33, 3.33, 3.34]);
+      expect(computePreGstDiscountAmount(1000, 10, 'percent')).toBe(100);
     });
   });
 
@@ -179,9 +220,11 @@ describe('Billing Calculation Engine (@repairshop/shared/billing.ts)', () => {
       expect(calculateItemizedGrandTotal([])).toBe(0);
     });
 
-    it('calculates grand total with discount applied', () => {
-      // 1500 + 216 = 1716 - 216 discount = 1500
-      expect(calculateItemizedGrandTotal(sampleItems, 216)).toBe(1500);
+    it('calculates grand total with pre-GST discount applied proportionally', () => {
+      // subtotal 1500, flat discount 200 -> net 1300; proportionally reduced taxes + Re 1 round-off
+      const res = calculateBillingTotals({ items: sampleItems, discount: 200 });
+      expect(roundMoney(res.subtotal - res.discount + res.taxAmount + res.roundOff)).toBe(res.grandTotal);
+      expect(calculateItemizedGrandTotal(sampleItems, 200)).toBe(res.grandTotal);
     });
   });
 
@@ -200,8 +243,8 @@ describe('Billing Calculation Engine (@repairshop/shared/billing.ts)', () => {
       expect(res.grandTotal).toBe(944);
     });
 
-    // Case 2: Standard project verification from GEMINI.md
-    it('Case 2: exactly matches GEMINI.md verification example (500 + 300 @ 18% - 50 = 894)', () => {
+    // Case 2: Pre-GST discount (500 + 300 - 50) @ 18% = 885
+    it('Case 2: applies pre-GST flat discount before 18% GST (800 - 50 @ 18% = 885)', () => {
       const res = calculateBillingTotals({
         partsTotal: 500,
         labourCharge: 300,
@@ -209,13 +252,14 @@ describe('Billing Calculation Engine (@repairshop/shared/billing.ts)', () => {
         discount: 50,
       });
       expect(res.subtotal).toBe(800);
-      expect(res.taxAmount).toBe(144);
       expect(res.discount).toBe(50);
-      expect(res.grandTotal).toBe(894);
+      expect(res.taxAmount).toBe(135);
+      expect(res.roundOff).toBe(0);
+      expect(res.grandTotal).toBe(885);
     });
 
-    // Case 3: Max discount clamp (prevents negative totals)
-    it('Case 3: clamps grand total to 0 when discount exceeds gross total', () => {
+    // Case 3: Discount clamped to subtotal
+    it('Case 3: clamps discount to subtotal so grand total is 0 when discount >= subtotal', () => {
       const res = calculateBillingTotals({
         partsTotal: 200,
         labourCharge: 100,
@@ -223,38 +267,40 @@ describe('Billing Calculation Engine (@repairshop/shared/billing.ts)', () => {
         discount: 1000,
       });
       expect(res.subtotal).toBe(300);
-      expect(res.taxAmount).toBe(54);
-      expect(res.discount).toBe(1000);
+      expect(res.discount).toBe(300);
+      expect(res.taxAmount).toBe(0);
       expect(res.grandTotal).toBe(0);
     });
 
-    // Case 4: Itemized bill with mixed tax rates and discount
-    it('Case 4: computes itemized bill with per-line taxes and discount', () => {
+    // Case 4: Itemized bill with percent pre-GST discount and mixed tax rates
+    it('Case 4: computes itemized bill with percent pre-GST discount and mixed tax rates', () => {
       const res = calculateBillingTotals({
         items: [
-          { quantity: 1, unit_price: 1000, tax_percent: 18 }, // sub 1000, tax 180
-          { quantity: 2, unit_price: 250, tax_percent: 12 },  // sub 500, tax 60
+          { quantity: 1, unit_price: 1000, tax_percent: 18 },
+          { quantity: 2, unit_price: 250, tax_percent: 12 },
         ],
-        discount: 140,
+        discount: 10,
+        discountType: 'percent',
       });
+      // subtotal 1500, 10% = 150 (100 off line 1, 50 off line 2) -> net taxes: 900*0.18=162 + 450*0.12=54 = 216
       expect(res.subtotal).toBe(1500);
-      expect(res.taxAmount).toBe(240);
-      expect(res.discount).toBe(140);
-      expect(res.grandTotal).toBe(1600); // 1500 + 240 - 140 = 1600
+      expect(res.discount).toBe(150);
+      expect(res.taxAmount).toBe(216);
+      expect(res.roundOff).toBe(0);
+      expect(res.grandTotal).toBe(1566);
     });
 
-    // Case 5: Rounding edge cases (fractional decimals)
-    it('Case 5: rounds money consistently to two decimal places on odd fractions', () => {
+    // Case 5: Paise-only rounding to nearest Re 1
+    it('Case 5: rounds paise to nearest Re 1 consistently (22679.60 -> 22680.00, +0.40)', () => {
       const res = calculateBillingTotals({
-        partsTotal: 33.33,
-        labourCharge: 66.66,
-        taxPercent: 5,
-        discount: 0.05,
+        items: [{ quantity: 1, unit_price: 19220, tax_percent: 18 }],
       });
-      // 99.99 * 1.05 = 104.9895 - 0.05 = 104.9395 -> 104.94
-      expect(res.subtotal).toBe(99.99);
-      expect(res.taxAmount).toBe(5.00);
-      expect(res.grandTotal).toBe(104.94);
+      // 19220 * 1.18 = 22679.60 -> grandTotal 22680, roundOff +0.40
+      expect(res.subtotal).toBe(19220);
+      expect(res.taxAmount).toBe(3459.6);
+      expect(res.exactTotal).toBe(22679.6);
+      expect(res.roundOff).toBe(0.4);
+      expect(res.grandTotal).toBe(22680);
     });
   });
 
@@ -491,12 +537,9 @@ describe('Billing Calculation Engine (@repairshop/shared/billing.ts)', () => {
   });
 
   describe('Phase 4 — Bill & Tax Invoice Generation Audit Suite', () => {
-    it('verifies standard project billing formula (500 + 300 @ 18% - 50 = 894.00)', () => {
-      // (parts 500 + labour 300) = 800
-      // 800 * 1.18 = 944
-      // 944 - 50 discount = 894
+    it('verifies pre-GST billing formula ((500 + 300 - 50) @ 18% = 885.00)', () => {
       const grandTotal = calculateGrandTotal(500, 300, 18, 50);
-      expect(grandTotal).toBe(894);
+      expect(grandTotal).toBe(885);
 
       const totals = calculateBillingTotals({
         partsTotal: 500,
@@ -505,9 +548,10 @@ describe('Billing Calculation Engine (@repairshop/shared/billing.ts)', () => {
         discount: 50,
       });
       expect(totals.subtotal).toBe(800);
-      expect(totals.taxAmount).toBe(144);
       expect(totals.discount).toBe(50);
-      expect(totals.grandTotal).toBe(894);
+      expect(totals.taxAmount).toBe(135);
+      expect(totals.roundOff).toBe(0);
+      expect(totals.grandTotal).toBe(885);
     });
 
     it('verifies intra-state GST split into exact CGST and SGST down to the paisa', () => {
