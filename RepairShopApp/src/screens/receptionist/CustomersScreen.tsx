@@ -29,10 +29,13 @@ import {
   Edit3, 
   Check, 
   X,
-  Plus
+  Plus,
+  Printer,
+  Eye,
 } from 'lucide-react-native';
 import { useNavigation, useRoute } from '@react-navigation/native';
-import { Customer, CustomerAuditLog, formatCurrency } from '@repairshop/shared';
+import { Customer, CustomerAuditLog, formatCurrency, formatInvoiceCode, normalizeInvoiceStatus } from '@repairshop/shared';
+import { usePdfGenerator } from '../../context/PdfProgressContext';
 import AppHeader from '../../components/common/AppHeader';
 import Button from '../../components/common/Button';
 import EmptyState from '../../components/common/EmptyState';
@@ -46,6 +49,7 @@ export default function CustomersScreen() {
   const [search, setSearch] = useState('');
   const [debouncedSearch, setDebouncedSearch] = useState('');
   const { showToast } = useToast();
+  const { generatePdf } = usePdfGenerator();
   const navigation = useNavigation<any>();
   const route = useRoute<any>();
 
@@ -53,11 +57,12 @@ export default function CustomersScreen() {
   const [selectedCust, setSelectedCust] = useState<Customer | null>(null);
   const [linkedJobs, setLinkedJobs] = useState<any[]>([]);
   const [linkedSales, setLinkedSales] = useState<any[]>([]);
+  const [linkedInvoices, setLinkedInvoices] = useState<any[]>([]);
   const [loadingDetails, setLoadingDetails] = useState(false);
   const [isEditing, setIsEditing] = useState(false);
   const [editForm, setEditForm] = useState<Partial<Customer>>({});
   const [savingEdit, setSavingEdit] = useState(false);
-  const [activeTab, setActiveTab] = useState<'overview' | 'ledger' | 'jobs' | 'sales'>('overview');
+  const [activeTab, setActiveTab] = useState<'overview' | 'ledger' | 'invoices' | 'jobs' | 'sales'>('overview');
 
   useEffect(() => {
     const timer = setTimeout(() => {
@@ -119,7 +124,7 @@ export default function CustomersScreen() {
 
   const handleSelectCustomer = useCallback(async (
     cust: Customer,
-    initialTab: 'overview' | 'ledger' | 'jobs' | 'sales' = 'overview'
+    initialTab: 'overview' | 'ledger' | 'invoices' | 'jobs' | 'sales' = 'overview'
   ) => {
     setSelectedCust(cust);
     setEditForm({ ...cust });
@@ -128,7 +133,7 @@ export default function CustomersScreen() {
     setLoadingDetails(true);
 
     try {
-      const [jobsRes, salesRes] = await Promise.all([
+      const [jobsRes, salesRes, invoicesRes] = await Promise.all([
         supabase
           .from('jobs')
           .select('id, job_code, status, priority, device_type_id, reported_issue, created_at')
@@ -139,10 +144,16 @@ export default function CustomersScreen() {
           .select('id, sale_code, invoice_number, grand_total, status, created_at')
           .eq('customer_id', cust.id)
           .order('created_at', { ascending: false }),
+        supabase
+          .from('invoices')
+          .select('id, invoice_code, job_id, jobs(job_code), status, grand_total, amount_paid, created_at')
+          .eq('customer_id', cust.id)
+          .order('created_at', { ascending: false }),
       ]);
 
       setLinkedJobs(jobsRes.data || []);
       setLinkedSales(salesRes.data || []);
+      setLinkedInvoices(invoicesRes.data || []);
     } catch (err) {
       console.error('Error loading customer details:', err);
     } finally {
@@ -158,8 +169,8 @@ export default function CustomersScreen() {
 
     if (!incomingCustomerId && !incomingSearch && !incomingTab) return;
 
-    const targetTab: 'overview' | 'ledger' | 'jobs' | 'sales' =
-      incomingTab === 'ledger' ? 'ledger' : 'overview';
+    const targetTab: 'overview' | 'ledger' | 'invoices' | 'jobs' | 'sales' =
+      incomingTab === 'ledger' ? 'ledger' : incomingTab === 'invoices' ? 'invoices' : 'overview';
 
     if (incomingCustomerId) {
       let active = true;
@@ -415,8 +426,13 @@ export default function CustomersScreen() {
                 </View>
               </View>
 
-              {/* Tabs */}
-              <View style={styles.tabsRow}>
+              {/* Horizontally Scrollable Tabs (#3) */}
+              <ScrollView
+                horizontal
+                showsHorizontalScrollIndicator={false}
+                style={styles.tabsScroll}
+                contentContainerStyle={styles.tabsRow}
+              >
                 <AppPressable
                   style={[styles.tabBtn, activeTab === 'overview' && styles.activeTabBtn]}
                   onPress={() => setActiveTab('overview')}
@@ -431,6 +447,14 @@ export default function CustomersScreen() {
                 >
                   <Text style={[styles.tabBtnText, activeTab === 'ledger' && styles.activeTabText]}>
                     Ledger
+                  </Text>
+                </AppPressable>
+                <AppPressable
+                  style={[styles.tabBtn, activeTab === 'invoices' && styles.activeTabBtn]}
+                  onPress={() => setActiveTab('invoices')}
+                >
+                  <Text style={[styles.tabBtnText, activeTab === 'invoices' && styles.activeTabText]}>
+                    Invoices ({linkedInvoices.length})
                   </Text>
                 </AppPressable>
                 <AppPressable
@@ -449,7 +473,7 @@ export default function CustomersScreen() {
                     Sales ({linkedSales.length})
                   </Text>
                 </AppPressable>
-              </View>
+              </ScrollView>
 
               <ScrollView style={styles.modalBody} contentContainerStyle={styles.modalBodyContent}>
                 {activeTab === 'overview' && (
@@ -603,6 +627,67 @@ export default function CustomersScreen() {
                           </Text>
                         </AppPressable>
                       ))
+                    )}
+                  </View>
+                )}
+
+                {activeTab === 'invoices' && (
+                  <View style={styles.tabSection}>
+                    {loadingDetails ? (
+                      <ActivityIndicator size="small" color={colors.primary} style={{ margin: spacing.lg }} />
+                    ) : linkedInvoices.length === 0 ? (
+                      <Text style={styles.emptyTabText}>No invoices found for this customer.</Text>
+                    ) : (
+                      linkedInvoices.map((inv) => {
+                        const normStatus = normalizeInvoiceStatus(inv.status);
+                        const totalAmt = Number(inv.grand_total || 0);
+                        const paidAmt = Number(inv.amount_paid || 0);
+                        const dueAmt = Math.max(0, totalAmt - paidAmt);
+
+                        return (
+                          <View key={inv.id} style={styles.historyCard}>
+                            <View style={styles.historyCardHeader}>
+                              <Text style={styles.historyCode}>
+                                {formatInvoiceCode(inv.invoice_code, inv.created_at)}
+                              </Text>
+                              <Text style={[styles.historyAmount, { textTransform: 'capitalize' }]}>
+                                {normStatus}
+                              </Text>
+                            </View>
+                            <Text style={styles.historyDate}>
+                              {(inv.jobs as any)?.job_code ? `Job ${(inv.jobs as any).job_code}` : 'Direct Sale'} · {new Date(inv.created_at).toLocaleDateString()}
+                            </Text>
+                            <Text style={styles.historyIssue}>
+                              Total: {formatCurrency(totalAmt)} · Paid: {formatCurrency(paidAmt)} · Due: {formatCurrency(dueAmt)}
+                            </Text>
+                            <View style={styles.invoiceActionsRow}>
+                              <AppPressable
+                                style={styles.invoiceActionBtn}
+                                onPress={() => {
+                                  setSelectedCust(null);
+                                  navigation.navigate('SaleDetail', { invoiceId: inv.id });
+                                }}
+                              >
+                                <Eye size={14} color={colors.primary} />
+                                <Text style={styles.invoiceActionText}>View</Text>
+                              </AppPressable>
+                              <AppPressable
+                                style={styles.invoiceActionBtn}
+                                onPress={() =>
+                                  generatePdf({
+                                    request: { docType: 'final', invoiceId: inv.id },
+                                    title: 'Generating Tax Invoice',
+                                    mode: 'print',
+                                  })
+                                }
+                              >
+                                <Printer size={14} color={colors.primary} />
+                                <Text style={styles.invoiceActionText}>Print</Text>
+                              </AppPressable>
+                            </View>
+                          </View>
+                        );
+                      })
                     )}
                   </View>
                 )}
@@ -869,17 +954,44 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  tabsRow: {
-    flexDirection: 'row',
+  tabsScroll: {
+    flexGrow: 0,
     borderBottomWidth: 1,
     borderBottomColor: colors.border,
   },
+  tabsRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingHorizontal: spacing.sm,
+  },
   tabBtn: {
-    flex: 1,
     paddingVertical: spacing.md,
+    paddingHorizontal: spacing.md,
     alignItems: 'center',
     borderBottomWidth: 2,
     borderBottomColor: 'transparent',
+  },
+  invoiceActionsRow: {
+    flexDirection: 'row',
+    gap: spacing.sm,
+    marginTop: spacing.sm,
+    paddingTop: spacing.xs,
+    borderTopWidth: 1,
+    borderTopColor: colors.border,
+  },
+  invoiceActionBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    paddingHorizontal: spacing.sm,
+    paddingVertical: 6,
+    borderRadius: radius.sm,
+    backgroundColor: colors.accentSubtle,
+  },
+  invoiceActionText: {
+    fontSize: 12,
+    fontWeight: '700',
+    color: colors.primary,
   },
   activeTabBtn: {
     borderBottomColor: colors.primary,

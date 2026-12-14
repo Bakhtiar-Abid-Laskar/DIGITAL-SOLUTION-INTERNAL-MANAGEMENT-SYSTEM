@@ -20,11 +20,14 @@ import {
   Clock, 
   History, 
   ArrowRight,
-  UserCheck
+  UserCheck,
+  Printer,
 } from 'lucide-react';
 import { supabase } from '@/lib/supabase';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { Customer, CustomerAuditLog, Job, formatCurrency, useDebounceValue } from '@repairshop/shared';
+import { Customer, CustomerAuditLog, Job, formatCurrency, formatInvoiceCode, normalizeInvoiceStatus, useDebounceValue } from '@repairshop/shared';
+import { openInvoicePrint } from '@/lib/invoiceClient';
+import { PrintProgressModal, PrintProgressState } from '@/components/common/PrintProgressModal';
 import { PageHeader } from '@/components/common/PageHeader';
 import { StatCard } from '@/components/common/StatCard';
 import { Card } from '@/components/common/Card';
@@ -58,6 +61,7 @@ interface CustomerDetailState {
   customer: Customer;
   jobs: any[];
   sales: any[];
+  invoices: any[];
   auditLogs: CustomerAuditLog[];
   loadingDetails: boolean;
 }
@@ -157,16 +161,18 @@ function CustomersDirectoryContent() {
   const [isEditing, setIsEditing] = useState(false);
   const [editForm, setEditForm] = useState<Partial<Customer>>({});
   const [savingEdit, setSavingEdit] = useState(false);
-  const [activeTab, setActiveTab] = useState<'overview' | 'ledger' | 'jobs' | 'sales' | 'audit'>('overview');
+  const [activeTab, setActiveTab] = useState<'overview' | 'ledger' | 'invoices' | 'jobs' | 'sales' | 'audit'>('overview');
+  const [printState, setPrintState] = useState<PrintProgressState | null>(null);
 
   const loadCustomerDetails = useCallback(async (
     cust: Customer,
-    initialTab: 'overview' | 'ledger' | 'jobs' | 'sales' | 'audit' = 'overview'
+    initialTab: 'overview' | 'ledger' | 'invoices' | 'jobs' | 'sales' | 'audit' = 'overview'
   ) => {
     setSelectedCustomer({
       customer: cust,
       jobs: [],
       sales: [],
+      invoices: [],
       auditLogs: [],
       loadingDetails: true,
     });
@@ -175,7 +181,7 @@ function CustomersDirectoryContent() {
     setActiveTab(initialTab);
 
     try {
-      const [jobsRes, salesRes, auditRes] = await Promise.all([
+      const [jobsRes, salesRes, invoicesRes, auditRes] = await Promise.all([
         supabase
           .from('jobs')
           .select('id, job_code, status, priority, device_type_id, reported_issue, created_at')
@@ -184,6 +190,11 @@ function CustomersDirectoryContent() {
         supabase
           .from('sales')
           .select('id, sale_code, invoice_number, grand_total, status, payment_mode, created_at')
+          .eq('customer_id', cust.id)
+          .order('created_at', { ascending: false }),
+        supabase
+          .from('invoices')
+          .select('id, invoice_code, job_id, jobs(job_code), status, grand_total, amount_paid, created_at')
           .eq('customer_id', cust.id)
           .order('created_at', { ascending: false }),
         supabase
@@ -197,6 +208,7 @@ function CustomersDirectoryContent() {
         customer: cust,
         jobs: jobsRes.data || [],
         sales: salesRes.data || [],
+        invoices: invoicesRes.data || [],
         auditLogs: (auditRes.data || []) as CustomerAuditLog[],
         loadingDetails: false,
       });
@@ -213,8 +225,8 @@ function CustomersDirectoryContent() {
 
     if (!incomingCustomerId && !incomingSearch && !incomingTab) return;
 
-    const targetTab: 'overview' | 'ledger' | 'jobs' | 'sales' | 'audit' =
-      incomingTab === 'ledger' ? 'ledger' : 'overview';
+    const targetTab: 'overview' | 'ledger' | 'invoices' | 'jobs' | 'sales' | 'audit' =
+      incomingTab === 'ledger' ? 'ledger' : incomingTab === 'invoices' ? 'invoices' : 'overview';
 
     if (incomingCustomerId) {
       let active = true;
@@ -608,10 +620,10 @@ function CustomersDirectoryContent() {
         >
           <div className="space-y-6">
             {/* Tabs */}
-            <div className="flex items-center gap-2 border-b border-admin-border pb-1">
+            <div className="flex items-center gap-2 border-b border-admin-border pb-1 overflow-x-auto">
               <button
                 onClick={() => setActiveTab('overview')}
-                className={`px-4 py-2 text-sm font-semibold border-b-2 transition-colors cursor-pointer ${
+                className={`px-4 py-2 text-sm font-semibold border-b-2 transition-colors cursor-pointer whitespace-nowrap ${
                   activeTab === 'overview'
                     ? 'border-admin-accent text-admin-accent'
                     : 'border-transparent text-admin-text-muted hover:text-admin-text-primary'
@@ -621,13 +633,23 @@ function CustomersDirectoryContent() {
               </button>
               <button
                 onClick={() => setActiveTab('ledger')}
-                className={`px-4 py-2 text-sm font-semibold border-b-2 transition-colors cursor-pointer flex items-center gap-1.5 ${
+                className={`px-4 py-2 text-sm font-semibold border-b-2 transition-colors cursor-pointer flex items-center gap-1.5 whitespace-nowrap ${
                   activeTab === 'ledger'
                     ? 'border-admin-accent text-admin-accent'
                     : 'border-transparent text-admin-text-muted hover:text-admin-text-primary'
                 }`}
               >
                 <span>Financial Ledger</span>
+              </button>
+              <button
+                onClick={() => setActiveTab('invoices')}
+                className={`px-4 py-2 text-sm font-semibold border-b-2 transition-colors cursor-pointer whitespace-nowrap ${
+                  activeTab === 'invoices'
+                    ? 'border-admin-accent text-admin-accent'
+                    : 'border-transparent text-admin-text-muted hover:text-admin-text-primary'
+                }`}
+              >
+                Invoices ({selectedCustomer.invoices.length})
               </button>
               <button
                 onClick={() => setActiveTab('jobs')}
@@ -862,6 +884,95 @@ function CustomersDirectoryContent() {
               </div>
             )}
 
+            {/* TAB CONTENT: Invoices */}
+            {activeTab === 'invoices' && (
+              <div className="space-y-3">
+                {selectedCustomer.loadingDetails ? (
+                  <p className="text-sm text-admin-text-muted text-center py-8">
+                    Loading customer invoices...
+                  </p>
+                ) : selectedCustomer.invoices.length === 0 ? (
+                  <p className="text-sm text-admin-text-muted text-center py-8">
+                    No invoices found for this customer yet.
+                  </p>
+                ) : (
+                  <div className="border border-admin-border rounded-xl overflow-hidden divide-y divide-admin-border">
+                    {selectedCustomer.invoices.map((inv) => {
+                      const normStatus = normalizeInvoiceStatus(inv.status);
+                      const grandTotal = Number(inv.grand_total || 0);
+                      const amountPaid = Number(inv.amount_paid || 0);
+                      const due = Math.max(0, grandTotal - amountPaid);
+                      const badgeVariant =
+                        normStatus === 'paid'
+                          ? 'success'
+                          : normStatus === 'partial' || normStatus === 'draft'
+                            ? 'warning'
+                            : normStatus === 'cancelled' || normStatus === 'amended'
+                              ? 'neutral'
+                              : 'danger';
+
+                      return (
+                        <div key={inv.id} className="p-3.5 bg-admin-bg-surface flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                          <div className="min-w-0">
+                            <div className="flex flex-wrap items-center gap-2">
+                              <span className="font-bold font-mono text-sm text-admin-text-primary">
+                                {formatInvoiceCode(inv.invoice_code, inv.created_at)}
+                              </span>
+                              <Badge variant={badgeVariant} className="text-xs capitalize">
+                                {normStatus}
+                              </Badge>
+                              <span className="text-xs text-admin-text-muted">
+                                {(inv.jobs as any)?.job_code ? `Job ${(inv.jobs as any).job_code}` : 'Direct Sale'}
+                              </span>
+                            </div>
+                            <p className="text-xs text-admin-text-secondary mt-1 tabular-nums">
+                              Total: {formatCurrency(grandTotal)} · Paid: {formatCurrency(amountPaid)} · Due:{' '}
+                              <span className={due > 0 ? 'font-semibold text-admin-danger' : 'font-semibold text-admin-success'}>
+                                {formatCurrency(due)}
+                              </span>
+                              {' · '}{formatDate(inv.created_at)}
+                            </p>
+                          </div>
+                          <div className="flex items-center gap-2 shrink-0">
+                            <Button
+                              variant="outline"
+                              size="sm"
+                              onClick={async () => {
+                                setPrintState({ isOpen: true, percent: 20, message: 'Preparing invoice PDF...' });
+                                try {
+                                  await openInvoicePrint(
+                                    { docType: 'final', invoiceId: inv.id },
+                                    (percent, message) => setPrintState({ isOpen: true, percent, message })
+                                  );
+                                  setPrintState({ isOpen: true, percent: 100, message: 'Print dialog opened', isComplete: true });
+                                  setTimeout(() => setPrintState(null), 1000);
+                                } catch (e: any) {
+                                  setPrintState(null);
+                                  showToast(e?.message || 'Failed to print invoice', 'error');
+                                }
+                              }}
+                              leftIcon={<Printer size={13} />}
+                            >
+                              Print
+                            </Button>
+                            <Button
+                              variant="ghost"
+                              size="sm"
+                              onClick={() => router.push(`/sales/${inv.id}`)}
+                              className="text-xs text-admin-accent"
+                              rightIcon={<ArrowRight size={13} />}
+                            >
+                              View
+                            </Button>
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
+              </div>
+            )}
+
             {/* TAB CONTENT: Audit Log */}
             {activeTab === 'audit' && (
               <div className="space-y-3">
@@ -897,6 +1008,8 @@ function CustomersDirectoryContent() {
           </div>
         </Modal>
       )}
+
+      <PrintProgressModal state={printState} onClose={() => setPrintState(null)} />
     </div>
   );
 }
