@@ -11,11 +11,12 @@ import {
   Image,
   Platform,
 } from 'react-native';
-import { useFocusEffect, useNavigation } from '@react-navigation/native';
+import { useFocusEffect, useNavigation, useRoute } from '@react-navigation/native';
 import { Search, Plus, PackageOpen, Layers, History, Building2, ChevronRight, Edit2, PackagePlus, Trash2, AlertCircle, X } from 'lucide-react-native';
 import { supabase } from '../../lib/supabase';
 import { useAuth } from '../../context/AuthContext';
 import {
+  inventoryStockFilterToMobileTab,
   InventoryStockViewRow,
   PurchaseWithDetails,
   getImageThumbnailUrl,
@@ -43,6 +44,7 @@ const PAGE_SIZE = 20;
 
 export default function InventoryScreen() {
   const navigation = useNavigation<any>();
+  const route = useRoute<any>();
   const bottomPadding = useBottomInsetPadding('nav');
   const channelName = useRef(`inventory-admin-${Date.now()}`).current;
   const { role } = useAuth();
@@ -237,6 +239,27 @@ export default function InventoryScreen() {
       .subscribe();
     return () => { supabase.removeChannel(channel); };
   }, []);
+
+  useEffect(() => {
+    const nextFilter = route.params?.filter;
+    const nextSearch = route.params?.search;
+    const nextSection = route.params?.section;
+    if (nextFilter !== undefined || nextSearch !== undefined || nextSection !== undefined) {
+      if (nextSection === 'stock' || nextSection === 'purchases') {
+        setMainSection(nextSection);
+      }
+      const mappedTab = inventoryStockFilterToMobileTab(nextFilter);
+      if (mappedTab) {
+        setMainSection('stock');
+        setActiveTab(mappedTab);
+      }
+      if (typeof nextSearch === 'string') {
+        setSearchQuery(nextSearch);
+      }
+      setPage(0);
+      navigation.setParams({ filter: undefined, search: undefined, section: undefined });
+    }
+  }, [route.params?.filter, route.params?.search, route.params?.section, navigation]);
 
   useFocusEffect(useCallback(() => {
     setPage(0); setLoading(true);

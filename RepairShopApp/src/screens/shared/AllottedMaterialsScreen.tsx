@@ -1,4 +1,4 @@
-import React, { useState, useCallback, useMemo } from 'react';
+import React, { useState, useCallback, useMemo, useEffect } from 'react';
 import { View, Text, StyleSheet, TextInput, FlatList, RefreshControl } from 'react-native';
 import { useNavigation, useRoute, useFocusEffect } from '@react-navigation/native';
 import { Search, Package, X } from 'lucide-react-native';
@@ -33,8 +33,47 @@ export default function AllottedMaterialsScreen({ mode: propMode }: AllottedMate
   const [error, setError] = useState<string | null>(null);
   const [allotments, setAllotments] = useState<AllottedMaterialRecord[]>([]);
   const [searchQuery, setSearchQuery] = useState('');
+  const [jobIdFilter, setJobIdFilter] = useState<string | null>(null);
   const debouncedSearchQuery = useDebounceValue(searchQuery, 300);
   const [returningId, setReturningId] = useState<string | null>(null);
+
+  useEffect(() => {
+    const nextSearch = route.params?.search;
+    const nextJobCode = route.params?.jobCode;
+    const nextJobId = route.params?.jobId;
+    const nextStatus = route.params?.status;
+    if (
+      nextSearch !== undefined ||
+      nextJobCode !== undefined ||
+      nextJobId !== undefined ||
+      nextStatus !== undefined
+    ) {
+      const searchText =
+        typeof nextSearch === 'string'
+          ? nextSearch
+          : typeof nextJobCode === 'string'
+          ? nextJobCode
+          : null;
+      if (searchText !== null) {
+        setSearchQuery(searchText);
+        setJobIdFilter(null);
+      } else if (typeof nextJobId === 'string' && nextJobId.trim()) {
+        setJobIdFilter(nextJobId.trim());
+      }
+      navigation.setParams({
+        search: undefined,
+        jobCode: undefined,
+        jobId: undefined,
+        status: undefined,
+      });
+    }
+  }, [
+    route.params?.search,
+    route.params?.jobCode,
+    route.params?.jobId,
+    route.params?.status,
+    navigation,
+  ]);
 
   const fetchAllotments = useCallback(async (isRefresh = false) => {
     if (!user) return;
@@ -173,14 +212,17 @@ export default function AllottedMaterialsScreen({ mode: propMode }: AllottedMate
 
   const filteredAllotments = useMemo(() => {
     const q = debouncedSearchQuery.toLowerCase().trim();
-    if (!q) return allotments;
-    return allotments.filter((item) =>
-      item.material_name.toLowerCase().includes(q) ||
-      (item.technician_name && item.technician_name.toLowerCase().includes(q)) ||
-      (item.job_code && item.job_code.toLowerCase().includes(q)) ||
-      (item.customer_name && item.customer_name.toLowerCase().includes(q))
-    );
-  }, [allotments, debouncedSearchQuery]);
+    return allotments.filter((item) => {
+      if (jobIdFilter && item.job_id !== jobIdFilter) return false;
+      if (!q) return true;
+      return (
+        item.material_name.toLowerCase().includes(q) ||
+        (item.technician_name && item.technician_name.toLowerCase().includes(q)) ||
+        (item.job_code && item.job_code.toLowerCase().includes(q)) ||
+        (item.customer_name && item.customer_name.toLowerCase().includes(q))
+      );
+    });
+  }, [allotments, debouncedSearchQuery, jobIdFilter]);
 
   const totalHeldUnits = useMemo(() => {
     return allotments.reduce((sum, item) => sum + item.quantity, 0);
@@ -202,13 +244,19 @@ export default function AllottedMaterialsScreen({ mode: propMode }: AllottedMate
             placeholder={isScoped ? 'Search your held materials...' : 'Search by material, technician, or job...'}
             placeholderTextColor={colors.textMuted}
             value={searchQuery}
-            onChangeText={setSearchQuery}
+            onChangeText={(text) => {
+              setSearchQuery(text);
+              if (jobIdFilter) setJobIdFilter(null);
+            }}
             returnKeyType="search"
           />
-          {searchQuery.length > 0 && (
+          {(searchQuery.length > 0 || jobIdFilter) && (
             <AppPressable
               style={styles.clearSearchBtn}
-              onPress={() => setSearchQuery('')}
+              onPress={() => {
+                setSearchQuery('');
+                setJobIdFilter(null);
+              }}
               accessibilityRole="button"
               accessibilityLabel="Clear search"
             >

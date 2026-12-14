@@ -1,7 +1,7 @@
 import React, { useState, useCallback, useEffect, useMemo } from 'react';
 import { View, Text, StyleSheet, SectionList, FlatList, RefreshControl, Platform, TextInput } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
-import { useNavigation } from '@react-navigation/native';
+import { useNavigation, useRoute } from '@react-navigation/native';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { supabase } from '../../lib/supabase';
 import AppHeader from '../../components/common/AppHeader';
@@ -19,6 +19,7 @@ import {
   buildSafeOrIlikeClause,
   buildInvoiceSearchOrClause,
   normalizeInvoiceStatus,
+  parseSaleTabFilter,
 } from '@repairshop/shared';
 import { Receipt, FileText, Search, X } from 'lucide-react-native';
 
@@ -162,12 +163,28 @@ const SaleListItem = React.memo(function SaleListItem({ item, onPress }: SaleLis
 
 export default function SalesListScreen() {
   const navigation = useNavigation<any>();
+  const route = useRoute<any>();
   const queryClient = useQueryClient();
   const bottomPadding = useBottomInsetPadding('nav');
   const [searchQuery, setSearchQuery] = useState('');
   const [statusFilter, setStatusFilter] = useState<SaleFilterTab>('all');
   const [isSearchFocused, setIsSearchFocused] = useState(false);
   const debouncedSearchQuery = useDebounceValue(searchQuery, 300);
+
+  useEffect(() => {
+    const nextStatus = route.params?.status;
+    const nextSearch = route.params?.search;
+    if (nextStatus !== undefined || nextSearch !== undefined) {
+      const parsed = parseSaleTabFilter(nextStatus);
+      if (parsed) {
+        setStatusFilter(parsed);
+      }
+      if (typeof nextSearch === 'string') {
+        setSearchQuery(nextSearch);
+      }
+      navigation.setParams({ status: undefined, search: undefined });
+    }
+  }, [route.params?.status, route.params?.search, navigation]);
 
   // TanStack Query with caching for Sales List
   const {

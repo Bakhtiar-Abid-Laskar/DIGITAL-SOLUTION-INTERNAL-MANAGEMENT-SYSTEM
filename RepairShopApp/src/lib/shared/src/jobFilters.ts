@@ -153,9 +153,62 @@ export function getInvoiceStatusFilterValues(
 export function normalizeJobTabFilter(raw: string | null | undefined): string {
   const trimmed = (raw || '').trim();
   if (!trimmed) return 'All';
+  const lower = trimmed.toLowerCase();
+  if (lower === 'active' || lower === 'open') return 'Active';
+  if (lower === 'urgent') return 'Urgent';
   if (trimmed === 'Waiting') return 'Waiting for Materials';
   if (trimmed === 'Completed Today') return 'Completed';
   return trimmed;
+}
+
+export type InventoryStockFilterParam = 'all' | 'low_stock' | 'out_of_stock';
+export type MobileInventoryTabParam = 'All' | 'Low Stock' | 'Out of Stock';
+export type MaterialTabParam = 'allotted' | 'returned' | 'all';
+export type SaleTabParam = 'all' | 'paid' | 'unpaid' | 'partial' | 'draft' | 'amended' | 'cancelled';
+
+/**
+ * Parses URL/route stock filter params (`low`, `low_stock`, `Low Stock`, `out`, `out_of_stock`, `Out of Stock`).
+ * Returns null if param is omitted or unrecognized.
+ */
+export function parseInventoryStockFilter(raw: string | null | undefined): InventoryStockFilterParam | null {
+  const normalized = (raw || '').trim().toLowerCase().replace(/[\s-]+/g, '_');
+  if (!normalized) return null;
+  if (normalized === 'low' || normalized === 'low_stock') return 'low_stock';
+  if (normalized === 'out' || normalized === 'out_of_stock') return 'out_of_stock';
+  if (normalized === 'all') return 'all';
+  return null;
+}
+
+export function inventoryStockFilterToMobileTab(raw: string | null | undefined): MobileInventoryTabParam | null {
+  const parsed = parseInventoryStockFilter(raw);
+  if (parsed === 'low_stock') return 'Low Stock';
+  if (parsed === 'out_of_stock') return 'Out of Stock';
+  if (parsed === 'all') return 'All';
+  return null;
+}
+
+export function parseMaterialTabFilter(raw: string | null | undefined): MaterialTabParam | null {
+  const normalized = (raw || '').trim().toLowerCase();
+  if (normalized === 'allotted' || normalized === 'returned' || normalized === 'all') {
+    return normalized;
+  }
+  return null;
+}
+
+export function parseSaleTabFilter(raw: string | null | undefined): SaleTabParam | null {
+  const normalized = (raw || '').trim().toLowerCase();
+  if (
+    normalized === 'all' ||
+    normalized === 'paid' ||
+    normalized === 'unpaid' ||
+    normalized === 'partial' ||
+    normalized === 'draft' ||
+    normalized === 'amended' ||
+    normalized === 'cancelled'
+  ) {
+    return normalized;
+  }
+  return null;
 }
 
 /**

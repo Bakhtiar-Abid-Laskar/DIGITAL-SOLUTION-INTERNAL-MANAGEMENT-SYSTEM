@@ -198,7 +198,7 @@ export default function OverviewScreen() {
         userName={displayName || 'Admin'}
         workloadText={urgentJobsCount > 0 ? `${urgentJobsCount} urgent jobs need attention` : 'All systems normal'}
         isAlertWorkload={urgentJobsCount > 0}
-        onWorkloadPress={() => navigation.navigate('Jobs', { screen: 'JobList', params: { filter: 'Urgent' } })}
+        onWorkloadPress={() => navigation.navigate('Jobs', { filter: 'Active' })}
         bannerColor={colors.brand.blueDark}
         avatarUrl={avatarUrl}
         avatarElement={<BarChart3 size={24} color={colors.textInverse} />}
@@ -241,7 +241,7 @@ export default function OverviewScreen() {
           <Text style={styles.sectionTitle}>Alerts</Text>
           <View style={styles.alertsContainer}>
             {urgentJobsCount > 0 && (
-              <AppPressable style={styles.alertCard} onPress={() => navigation.navigate('Jobs')}>
+              <AppPressable style={styles.alertCard} onPress={() => navigation.navigate('Jobs', { filter: 'Urgent' })}>
                 <View style={[styles.alertIconBox, { backgroundColor: colors.statusUrgentBg }]}>
                   <AlertTriangle size={20} color={colors.statusUrgentFg} />
                 </View>
@@ -249,7 +249,7 @@ export default function OverviewScreen() {
               </AppPressable>
             )}
             {lowStockCount > 0 && (
-              <AppPressable style={styles.alertCard} onPress={() => navigation.navigate('Inventory')}>
+              <AppPressable style={styles.alertCard} onPress={() => navigation.navigate('Inventory', { filter: 'Low Stock' })}>
                 <View style={[styles.alertIconBox, { backgroundColor: colors.statusWaitingBg }]}>
                   <AlertCircle size={20} color={colors.statusWaitingFg} />
                 </View>

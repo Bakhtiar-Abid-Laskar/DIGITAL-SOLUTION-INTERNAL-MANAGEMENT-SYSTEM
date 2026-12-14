@@ -1,4 +1,5 @@
 import React, { useState, useCallback, useRef, useEffect } from 'react';
+import { View, Text, StyleSheet } from 'react-native';
 import { useFocusEffect, useNavigation, useRoute } from '@react-navigation/native';
 import { supabase } from '../../lib/supabase';
 import { Job } from '../../types/job';
@@ -9,7 +10,9 @@ import {
   buildSafeOrIlikeClause,
 } from '@repairshop/shared';
 import JobList, { TabDefinition } from '../../components/jobs/JobList';
+import { AppPressable } from '../../components/common/AppPressable';
 import { useRealtimeSubscription } from '../../hooks/useRealtimeSubscription';
+import { colors, radius, spacing, typography } from '../../tokens';
 
 const PAGE_SIZE = 20;
 
@@ -24,12 +27,14 @@ export default function AdminJobsScreen() {
   const [searchQuery, setSearchQuery] = useState('');
   const debouncedSearchQuery = useDebounceValue(searchQuery, 300);
   const [activeTab, setActiveTab] = useState(normalizeJobTabFilter(route.params?.filter));
+  const [technicianFilter, setTechnicianFilter] = useState<string | null>(route.params?.technicianId || null);
   const [page, setPage] = useState(0);
   const [hasMore, setHasMore] = useState(true);
 
   // Status counts — server-side, not derived from loaded page
   const [counts, setCounts] = useState<Record<string, number>>({
     All: 0,
+    Active: 0,
     Received: 0,
     'In Progress': 0,
     'Waiting for Materials': 0,
@@ -53,8 +58,10 @@ export default function AdminJobsScreen() {
       if (error) throw error;
       if (data) {
         const countsObj = (data as any).counts || {};
+        const activeTotal = OPEN_JOB_STATUSES.reduce((sum, s) => sum + (Number(countsObj[s]) || 0), 0);
         setCounts({
           All: Number((data as any).total) || 0,
+          Active: activeTotal,
           Received: Number(countsObj['Received']) || 0,
           'In Progress': Number(countsObj['In Progress']) || 0,
           'Waiting for Materials': Number(countsObj['Waiting for Materials']) || 0,
@@ -85,8 +92,16 @@ export default function AdminJobsScreen() {
           supabase.from('jobs').select('id', { count: 'exact', head: true }).eq('priority', 'Urgent').in('status', [...OPEN_JOB_STATUSES]),
         ]);
 
+        const activeTotal =
+          (recRes.count ?? 0) +
+          (progRes.count ?? 0) +
+          (waitRes.count ?? 0) +
+          (delayRes.count ?? 0) +
+          (otherRes.count ?? 0);
+
         setCounts({
           All: allRes.count ?? 0,
+          Active: activeTotal,
           Received: recRes.count ?? 0,
           'In Progress': progRes.count ?? 0,
           'Waiting for Materials': waitRes.count ?? 0,
@@ -120,10 +135,30 @@ export default function AdminJobsScreen() {
       const currentTab = normalizeJobTabFilter(activeTab);
 
       // Server-side status filter
-      if (currentTab === 'Urgent') {
+      if (currentTab === 'Active') {
+        query = query.in('status', [...OPEN_JOB_STATUSES]);
+      } else if (currentTab === 'Urgent') {
         query = query.eq('priority', 'Urgent').in('status', [...OPEN_JOB_STATUSES]);
       } else if (currentTab !== 'All') {
         query = query.eq('status', currentTab);
+      }
+
+      if (technicianFilter) {
+        const { data: assignedRows, error: assignErr } = await supabase
+          .from('job_technicians')
+          .select('job_id')
+          .eq('technician_id', technicianFilter)
+          .is('removed_at', null);
+        if (assignErr) throw assignErr;
+
+        const assignedIds = Array.from(
+          new Set((assignedRows || []).map((r: { job_id: string }) => r.job_id).filter(Boolean))
+        );
+        if (assignedIds.length > 0) {
+          query = query.or(`technician_id.eq.${technicianFilter},id.in.(${assignedIds.join(',')})`);
+        } else {
+          query = query.eq('technician_id', technicianFilter);
+        }
       }
 
       // Server-side search filter (escaped LIKE + phone digit variants)
@@ -173,12 +208,19 @@ export default function AdminJobsScreen() {
   };
 
   useEffect(() => {
-    if (route.params?.filter) {
-      setActiveTab(normalizeJobTabFilter(route.params.filter));
+    const nextFilter = route.params?.filter;
+    const nextTechId = route.params?.technicianId;
+    if (nextFilter !== undefined || nextTechId !== undefined) {
+      if (nextFilter !== undefined) {
+        setActiveTab(normalizeJobTabFilter(nextFilter));
+      }
+      if (nextTechId !== undefined) {
+        setTechnicianFilter(nextTechId || null);
+      }
       setPage(0);
-      navigation.setParams({ filter: undefined });
+      navigation.setParams({ filter: undefined, technicianId: undefined });
     }
-  }, [route.params?.filter, navigation]);
+  }, [route.params?.filter, route.params?.technicianId, navigation]);
 
   // ── Realtime updates on jobs table ──
   useRealtimeSubscription('jobs', () => {
@@ -194,7 +236,7 @@ export default function AdminJobsScreen() {
       setLoading(true);
       fetchTabCounts();
       fetchJobs(0, true);
-    }, [activeTab, debouncedSearchQuery])
+    }, [activeTab, debouncedSearchQuery, technicianFilter])
   );
 
   // ── Pull-to-refresh ──
@@ -228,6 +270,7 @@ export default function AdminJobsScreen() {
 
   const statusTabs: TabDefinition[] = [
     { label: 'All', value: 'All', count: counts['All'] },
+    { label: 'Active', value: 'Active', count: counts['Active'] },
     { label: 'Received', value: 'Received', count: counts['Received'] },
     { label: 'In Progress', value: 'In Progress', count: counts['In Progress'] },
     { label: 'Waiting', value: 'Waiting for Materials', count: counts['Waiting for Materials'] },
@@ -241,25 +284,78 @@ export default function AdminJobsScreen() {
   ];
 
   return (
-    <JobList
-      title="All Jobs"
-      jobs={jobs}
-      loading={loading}
-      refreshing={refreshing}
-      onRefresh={onRefresh}
-      onJobPress={(jobId) => navigation.navigate('AdminJobDetail', { jobId })}
-      statusTabs={statusTabs}
-      activeStatusTab={activeTab}
-      onStatusTabChange={handleTabChange}
-      searchQuery={searchQuery}
-      onSearchQueryChange={handleSearchChange}
-      showPriorityFilter={false}
-      isDashboard={false}
-      onLoadMore={onLoadMore}
-      loadingMore={loadingMore}
-      hasMore={hasMore}
-      canMarkDelivered
-      onJobDelivered={onRefresh}
-    />
+    <View style={adminJobsStyles.container}>
+      {technicianFilter ? (
+        <View style={adminJobsStyles.techBanner}>
+          <Text style={adminJobsStyles.techBannerText} numberOfLines={1}>
+            Filtered by assigned technician
+          </Text>
+          <AppPressable
+            onPress={() => {
+              setTechnicianFilter(null);
+              setPage(0);
+            }}
+            accessibilityRole="button"
+            accessibilityLabel="Clear technician filter"
+            style={adminJobsStyles.techBannerBtn}
+          >
+            <Text style={adminJobsStyles.techBannerBtnText}>Clear</Text>
+          </AppPressable>
+        </View>
+      ) : null}
+      <JobList
+        title="All Jobs"
+        jobs={jobs}
+        loading={loading}
+        refreshing={refreshing}
+        onRefresh={onRefresh}
+        onJobPress={(jobId) => navigation.navigate('AdminJobDetail', { jobId })}
+        statusTabs={statusTabs}
+        activeStatusTab={activeTab}
+        onStatusTabChange={handleTabChange}
+        searchQuery={searchQuery}
+        onSearchQueryChange={handleSearchChange}
+        showPriorityFilter={false}
+        isDashboard={false}
+        onLoadMore={onLoadMore}
+        loadingMore={loadingMore}
+        hasMore={hasMore}
+        canMarkDelivered
+        onJobDelivered={onRefresh}
+      />
+    </View>
   );
 }
+
+const adminJobsStyles = StyleSheet.create({
+  container: { flex: 1 },
+  techBanner: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    backgroundColor: colors.tintBlue,
+    borderBottomWidth: 1,
+    borderBottomColor: colors.borderBlueTint,
+    paddingHorizontal: spacing.md,
+    paddingVertical: spacing.xs,
+  },
+  techBannerText: {
+    ...typography.caption,
+    color: colors.primary,
+    fontWeight: '600',
+    flex: 1,
+  },
+  techBannerBtn: {
+    paddingHorizontal: spacing.sm,
+    paddingVertical: 4,
+    borderRadius: radius.sm,
+    backgroundColor: colors.surface,
+    borderWidth: 1,
+    borderColor: colors.borderBlueTint,
+  },
+  techBannerBtnText: {
+    ...typography.caption,
+    color: colors.primary,
+    fontWeight: '700',
+  },
+});

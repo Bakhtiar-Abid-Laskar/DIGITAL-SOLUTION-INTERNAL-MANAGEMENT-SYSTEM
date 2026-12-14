@@ -151,7 +151,7 @@ const isCurrentMonth = (isoDate: string | null | undefined) => {
 const isActiveJob = (job: Job) => ACTIVE_JOB_STATUSES.includes(job.status as any);
 
 const statusQuery = (status: string) => `/jobs?status=${encodeURIComponent(status)}`;
-const technicianQuery = (id: string) => `/jobs?technician=${encodeURIComponent(id)}`;
+const technicianQuery = (id: string) => `/jobs?technician=${encodeURIComponent(id)}&status=active`;
 
 export default function OverviewPage() {
   const router = useRouter();
@@ -441,28 +441,28 @@ export default function OverviewPage() {
         id: `material-${material.id}`,
         label: `${material.material_name} awaiting return`,
         detail: `${material.quantity} unit(s) · ${material.technician_name}`,
-        href: "/materials",
+        href: `/materials?status=allotted&search=${encodeURIComponent(material.job_code || material.material_name)}`,
         tone: "info" as const,
       })),
       ...pendingInvoices.map((invoice) => ({
         id: `invoice-${invoice.id}`,
         label: `${formatInvoiceCode(invoice.invoice_code, invoice.created_at)} payment pending`,
         detail: `${invoice.customer_name} · Due ${formatCurrency(invoiceBalance(invoice))}`,
-        href: "/sales?status=unpaid",
+        href: `/sales/${invoice.id}`,
         tone: "critical" as const,
       })),
       ...criticalStock.map((item) => ({
         id: `critical-${item.id}`,
         label: `${item.name} is out of stock`,
         detail: `Current ${item.quantity} · Min ${item.threshold}`,
-        href: `/inventory?search=${encodeURIComponent(item.sku || item.name)}`,
+        href: `/inventory?stock=out&search=${encodeURIComponent(item.sku || item.name)}`,
         tone: "critical" as const,
       })),
       ...lowStock.map((item) => ({
         id: `low-${item.id}`,
         label: `${item.name} is low`,
         detail: `Current ${item.quantity} · Min ${item.threshold}`,
-        href: `/inventory?search=${encodeURIComponent(item.sku || item.name)}`,
+        href: `/inventory?stock=low&search=${encodeURIComponent(item.sku || item.name)}`,
         tone: "warning" as const,
       })),
     ].slice(0, 10);
@@ -496,14 +496,14 @@ export default function OverviewPage() {
         label: `${formatInvoiceCode(invoice.invoice_code, invoice.created_at)} · ${invoice.status}`,
         detail: `${formatCurrency(numberValue(invoice.grand_total))} invoice`,
         time: invoice.paid_at || invoice.created_at,
-        href: "/sales",
+        href: `/sales/${invoice.id}`,
       })),
       ...data.materialReturns.slice(0, 4).map((material) => ({
         id: `mat-${material.id}`,
         label: `${material.material_name} allotted`,
         detail: `${material.technician_name} · ${material.job_code || "No job"}`,
         time: material.created_at,
-        href: "/materials",
+        href: `/materials?status=allotted&search=${encodeURIComponent(material.job_code || material.material_name)}`,
       })),
     ].sort((a, b) => new Date(b.time).getTime() - new Date(a.time).getTime()).slice(0, 8);
 
@@ -972,7 +972,7 @@ function StockPanel({ title, items, empty }: { title: string; items: InventoryAl
           <p className="p-4 text-sm text-admin-text-secondary">{empty}</p>
         ) : (
           items.slice(0, 6).map((item) => (
-            <Link key={item.id} href={`/inventory?search=${encodeURIComponent(item.sku || item.name)}`} className="flex items-center justify-between gap-3 p-3 hover:bg-admin-bg-subtle transition-colors">
+            <Link key={item.id} href={`/inventory?stock=${item.quantity <= 0 ? 'out' : 'low'}&search=${encodeURIComponent(item.sku || item.name)}`} className="flex items-center justify-between gap-3 p-3 hover:bg-admin-bg-subtle transition-colors">
               <span className="min-w-0">
                 <span className="block text-sm font-semibold text-admin-text-primary truncate">{item.name}</span>
                 <span className="block text-xs text-admin-text-secondary truncate">{item.sku || item.unit || "Stock item"}</span>

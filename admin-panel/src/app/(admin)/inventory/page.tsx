@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState, useCallback, useRef } from "react";
+import { Suspense, useEffect, useState, useCallback, useRef } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { supabase } from "@/lib/supabase";
 import {
@@ -8,6 +8,7 @@ import {
   InventorySummaryCounts,
   EMPTY_INVENTORY_SUMMARY,
   inventoryViewRowToWithProduct,
+  parseInventoryStockFilter,
   parseInventorySummary,
   buildSafeOrIlikeClause,
   sanitizeSearchTerm,
@@ -54,11 +55,15 @@ import { formatDate } from "@/utils/formatDate";
 
 type StockFilter = 'all' | 'low_stock' | 'out_of_stock';
 
-export default function InventoryPage() {
+function InventoryPageContent() {
   const router = useRouter();
   const searchParams = useSearchParams();
-  const [activeTab, setActiveTab] = useState<'inventory' | 'purchases'>('inventory');
-  const [stockFilter, setStockFilter] = useState<StockFilter>('all');
+  const [activeTab, setActiveTab] = useState<'inventory' | 'purchases'>(() =>
+    searchParams.get("tab") === "purchases" ? "purchases" : "inventory"
+  );
+  const [stockFilter, setStockFilter] = useState<StockFilter>(() =>
+    parseInventoryStockFilter(searchParams.get("stock")) || "all"
+  );
   const [inventory, setInventory] = useState<InventoryStockViewRow[]>([]);
   const [summary, setSummary] = useState<InventorySummaryCounts>(EMPTY_INVENTORY_SUMMARY);
   const [loading, setLoading] = useState(true);
@@ -136,6 +141,13 @@ export default function InventoryPage() {
 
   useEffect(() => {
     setSearchQuery(searchParams.get("search") || "");
+    const parsedStock = parseInventoryStockFilter(searchParams.get("stock"));
+    setStockFilter(parsedStock || "all");
+    if (searchParams.has("tab")) {
+      setActiveTab(searchParams.get("tab") === "purchases" ? "purchases" : "inventory");
+    } else if (searchParams.has("stock")) {
+      setActiveTab("inventory");
+    }
     setCurrentPage(1);
   }, [searchParams]);
 
@@ -569,5 +581,13 @@ export default function InventoryPage() {
         />
       )}
     </div>
+  );
+}
+
+export default function InventoryPage() {
+  return (
+    <Suspense fallback={<div className="p-6 text-sm text-admin-text-muted">Loading inventory...</div>}>
+      <InventoryPageContent />
+    </Suspense>
   );
 }

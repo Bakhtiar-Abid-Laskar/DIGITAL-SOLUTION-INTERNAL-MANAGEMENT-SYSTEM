@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState, useCallback, useMemo, useRef } from "react";
+import { Suspense, useEffect, useState, useCallback, useMemo, useRef } from "react";
 import { supabase } from "@/lib/supabase";
 import {
   Job,
@@ -37,7 +37,7 @@ import { exportJobsToCSV } from "@/utils/csv";
 import { formatDate } from "@/utils/formatDate";
 import { cn } from "@/lib/utils";
 
-export default function JobsPage() {
+function JobsPageContent() {
   const router = useRouter();
   const searchParams = useSearchParams();
   const { role } = useAuth();
@@ -880,5 +880,13 @@ export default function JobsPage() {
         />
       )}
     </div>
+  );
+}
+
+export default function JobsPage() {
+  return (
+    <Suspense fallback={<div className="p-6 text-sm text-admin-text-muted">Loading jobs...</div>}>
+      <JobsPageContent />
+    </Suspense>
   );
 }

@@ -12,10 +12,14 @@ import {
   escapePostgrestLike,
   extractPhoneSearchVariants,
   getInvoiceStatusFilterValues,
+  inventoryStockFilterToMobileTab,
   isInvoiceExcludedFromTotals,
   matchesPhoneSearch,
   normalizeInvoiceStatus,
   normalizeJobTabFilter,
+  parseInventoryStockFilter,
+  parseMaterialTabFilter,
+  parseSaleTabFilter,
   quotePostgrestValue,
   sanitizeSearchTerm,
   sanitizeSpreadsheetCell,
@@ -53,11 +57,38 @@ describe('jobFilters shared constants & query helpers', () => {
     ]);
   });
 
-  it('normalizes job tab aliases', () => {
+  it('normalizes job tab aliases including active/open & urgent (#16)', () => {
     expect(normalizeJobTabFilter('')).toBe('All');
+    expect(normalizeJobTabFilter('active')).toBe('Active');
+    expect(normalizeJobTabFilter('open')).toBe('Active');
+    expect(normalizeJobTabFilter('urgent')).toBe('Urgent');
     expect(normalizeJobTabFilter('Waiting')).toBe('Waiting for Materials');
     expect(normalizeJobTabFilter('Completed Today')).toBe('Completed');
     expect(normalizeJobTabFilter('Delay for Customer Response')).toBe('Delay for Customer Response');
+  });
+
+  it('parses web & mobile route deep-link params consistently (#16)', () => {
+    expect(parseInventoryStockFilter('low')).toBe('low_stock');
+    expect(parseInventoryStockFilter('low_stock')).toBe('low_stock');
+    expect(parseInventoryStockFilter('Low Stock')).toBe('low_stock');
+    expect(parseInventoryStockFilter('out')).toBe('out_of_stock');
+    expect(parseInventoryStockFilter('out_of_stock')).toBe('out_of_stock');
+    expect(parseInventoryStockFilter('all')).toBe('all');
+    expect(parseInventoryStockFilter('')).toBeNull();
+
+    expect(inventoryStockFilterToMobileTab('low')).toBe('Low Stock');
+    expect(inventoryStockFilterToMobileTab('out_of_stock')).toBe('Out of Stock');
+    expect(inventoryStockFilterToMobileTab('All')).toBe('All');
+    expect(inventoryStockFilterToMobileTab('unknown')).toBeNull();
+
+    expect(parseMaterialTabFilter('allotted')).toBe('allotted');
+    expect(parseMaterialTabFilter('Returned')).toBe('returned');
+    expect(parseMaterialTabFilter('ALL')).toBe('all');
+    expect(parseMaterialTabFilter('invalid')).toBeNull();
+
+    expect(parseSaleTabFilter('unpaid')).toBe('unpaid');
+    expect(parseSaleTabFilter('PARTIAL')).toBe('partial');
+    expect(parseSaleTabFilter('bad')).toBeNull();
   });
 
   it('escapes %, _, and \\ and safely quotes commas/parens in PostgREST .or() filters', () => {

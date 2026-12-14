@@ -1,7 +1,7 @@
 "use client";
 
-import { useEffect, useState, useMemo, useCallback } from "react";
-import { useRouter } from "next/navigation";
+import { Suspense, useEffect, useState, useMemo, useCallback } from "react";
+import { useRouter, useSearchParams } from "next/navigation";
 import { 
   Package, 
   Download, 
@@ -27,7 +27,7 @@ import { EmptyState } from "@/components/common/EmptyState";
 import { ConfirmationModal } from "@/components/common/ConfirmationModal";
 import { Pagination } from "@/components/common/Pagination";
 import { useToast } from "@/components/common/ToastProvider";
-import { formatCurrency, sanitizeSearchTerm, useDebounceValue } from '@repairshop/shared';
+import { formatCurrency, parseMaterialTabFilter, sanitizeSearchTerm, useDebounceValue } from '@repairshop/shared';
 import { formatDate } from "@/utils/formatDate";
 import { exportMaterialsToCSV, MaterialExportRow } from "@/utils/materialsCsv";
 
@@ -50,17 +50,30 @@ interface AllottedMaterialRow {
   source: 'material_allotments' | 'job_materials';
 }
 
-export default function MaterialsPage() {
+function MaterialsPageContent() {
   const router = useRouter();
+  const searchParams = useSearchParams();
   const { showToast } = useToast();
 
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [allotments, setAllotments] = useState<AllottedMaterialRow[]>([]);
-  const [activeTab, setActiveTab] = useState<'allotted' | 'returned' | 'all'>('allotted');
-  const [searchQuery, setSearchQuery] = useState("");
+  const [activeTab, setActiveTab] = useState<'allotted' | 'returned' | 'all'>(
+    () => parseMaterialTabFilter(searchParams.get("status")) || "allotted"
+  );
+  const [searchQuery, setSearchQuery] = useState(() => searchParams.get("search") || "");
   const debouncedSearchQuery = useDebounceValue(searchQuery, 300);
-  const [selectedTech, setSelectedTech] = useState<string>("ALL");
+  const [selectedTech, setSelectedTech] = useState<string>(() => searchParams.get("technician") || "ALL");
+
+  useEffect(() => {
+    const parsedTab = parseMaterialTabFilter(searchParams.get("status"));
+    if (parsedTab) {
+      setActiveTab(parsedTab);
+    }
+    setSearchQuery(searchParams.get("search") || "");
+    setSelectedTech(searchParams.get("technician") || "ALL");
+    setCurrentPage(1);
+  }, [searchParams]);
   const [returningId, setReturningId] = useState<string | null>(null);
   const [notifyingId, setNotifyingId] = useState<string | null>(null);
   const [returnConfirmRow, setReturnConfirmRow] = useState<AllottedMaterialRow | null>(null);
@@ -496,6 +509,9 @@ export default function MaterialsPage() {
             setSearchQuery("");
             setSelectedTech("ALL");
             setCurrentPage(1);
+            if (searchParams.toString()) {
+              router.replace('/materials');
+            }
           }}
         >
           <div className={FILTER_FIELD_CLASSES.select}>
@@ -763,5 +779,13 @@ export default function MaterialsPage() {
         />
       )}
     </div>
+  );
+}
+
+export default function MaterialsPage() {
+  return (
+    <Suspense fallback={<div className="p-6 text-sm text-admin-text-muted">Loading allocated materials...</div>}>
+      <MaterialsPageContent />
+    </Suspense>
   );
 }
